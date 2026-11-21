@@ -9,10 +9,10 @@ import {
 const topic=(s:string)=>"0x"+Array.from(keccak_256(new TextEncoder().encode(s)),b=>b.toString(16).padStart(2,"0")).join("");
 const wordAddress=(a:string)=>"0x"+a.slice(2).toLowerCase().padStart(64,"0");
 const wordUint=(n:bigint)=>"0x"+n.toString(16).padStart(64,"0");
-const SAFE="0x"+"1".repeat(40), TOKEN="0x"+"2".repeat(40), BUYER="0x"+"3".repeat(40), PLATFORM="0x"+"4".repeat(40);
+const SAFE="0x"+"1".repeat(40), TOKEN="0x"+"2".repeat(40), BUYER="0x"+"3".repeat(40), SELLER="0x"+"4".repeat(40), PLATFORM="0x"+"4".repeat(40);
 const expected:BnbSafeRefundReceiptExpectation={
   broadcastTxHash:"0x"+"5".repeat(64),safeTxHash:"0x"+"6".repeat(64),safeAddress:SAFE,
-  tokenContract:TOKEN,buyerWallet:BUYER,buyerRefundAmount:"92.5",originalDealAmount:"100",platformWallet:PLATFORM,
+  tokenContract:TOKEN,buyerWallet:BUYER,buyerRefundAmount:"92.5",sellerWallet:SELLER,sellerPayoutAmount:"0",originalDealAmount:"100",platformWallet:PLATFORM,
   platformFeeAmount:"7.5",minConfirmations:6,decisionId:"decision-1",
   decisionHash:"a".repeat(64),termsHash:"b".repeat(64),
 };
@@ -22,7 +22,8 @@ const blockHash="0x"+"c".repeat(64);
 const logs=[
  {address:SAFE,topics:[success,expected.safeTxHash],data:wordUint(0n),logIndex:"0x0"},
  {address:TOKEN,topics:[transfer,wordAddress(SAFE),wordAddress(BUYER)],data:wordUint(925n*10n**17n),logIndex:"0x1"},
- {address:TOKEN,topics:[transfer,wordAddress(SAFE),wordAddress(PLATFORM)],data:wordUint(75n*10n**17n),logIndex:"0x2"},
+ {address:TOKEN,topics:[transfer,wordAddress(SAFE),wordAddress(SELLER)],data:wordUint(0n),logIndex:"0x2"},
+ {address:TOKEN,topics:[transfer,wordAddress(SAFE),wordAddress(PLATFORM)],data:wordUint(75n*10n**17n),logIndex:"0x3"},
 ];
 function mock(overrides:Record<string,unknown>={}) {
  const receipt={transactionHash:expected.broadcastTxHash,to:SAFE,blockHash,blockNumber:"0x64",status:"0x1",logs,...((overrides.receipt as Record<string,unknown>|undefined)??{})};
@@ -39,10 +40,10 @@ function mock(overrides:Record<string,unknown>={}) {
  }};
  return {rpc,calls};
 }
-Deno.test("verifies canonical buyer refund and fixed original-value platform fee",async()=>{
+Deno.test("verifies canonical buyer, seller and signed platform allocation",async()=>{
  const {rpc}=mock(); const result=await verifyBnbSafeBuyerRefundReceipt(rpc,expected);
  assertEquals(result.chainId,56);assertEquals(result.executionSuccess,true);
- assertEquals(result.buyerRefundAmount,"92.5");assertEquals(result.platformFeeAmount,"7.5");
+ assertEquals(result.buyerRefundAmount,"92.5");assertEquals(result.sellerPayoutAmount,"0");assertEquals(result.platformFeeAmount,"7.5");
  assertEquals(result.decisionId,"decision-1");assertEquals(result.confirmations,13);
 });
 Deno.test("rejects a successful receipt whose outer transaction did not target the expected Safe",async()=>{
