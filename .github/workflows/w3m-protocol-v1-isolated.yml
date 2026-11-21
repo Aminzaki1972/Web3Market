@@ -400,7 +400,7 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/settlement-gate.test.ts
       - name: Test Safe payload validator
         run: deno test supabase/functions/w3m-acquisition-verification/safe-payload-validator.test.ts
-      - name: Test fixed original-value dispute refund commission
+      - name: Test signed-fee three-party dispute allocation
         run: deno test supabase/functions/w3m-acquisition-verification/dispute-refund-commission.test.ts
       - name: Test buyer refund Safe payload validator
         run: deno test supabase/functions/w3m-acquisition-verification/safe-refund-payload-validator.test.ts
