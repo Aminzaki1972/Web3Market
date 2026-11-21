@@ -24,7 +24,7 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return json(origin, 405, { ok: false, error: "METHOD_NOT_ALLOWED" });
 
   const authorization = request.headers.get("authorization") ?? "";
-  const match = /^Bearer ([^\\s]+)$/.exec(authorization);
+  const match = /^Bearer ([^\s]+)$/.exec(authorization);
   if (!match) return json(origin, 401, { ok: false, error: "UNAUTHENTICATED" });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
