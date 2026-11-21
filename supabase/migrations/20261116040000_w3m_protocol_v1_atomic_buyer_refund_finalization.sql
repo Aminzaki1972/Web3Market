@@ -210,7 +210,10 @@ begin
      or v_terms.seller_id is distinct from v_deal.seller_id
      or v_terms.chain_id is distinct from 56
      or lower(v_terms.safe_address) is distinct from v_request.safe_address
+     or v_terms.canonical_terms->'releasePolicy'->>'commissionBasisPercent' is distinct from '50'
+     or (v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount')::numeric is distinct from round(v_request.original_deal_amount * 50 / 100,18)
      or v_terms.canonical_terms->'releasePolicy'->>'feePercent' is distinct from '7.5'
+     or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from round(round(v_request.original_deal_amount * 50 / 100,18) * 7.5 / 100,18)
      or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from v_request.platform_fee_amount then
     raise exception 'Signed deal terms no longer match the refund decision' using errcode='23514';
   end if;
