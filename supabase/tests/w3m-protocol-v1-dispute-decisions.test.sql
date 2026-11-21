@@ -366,7 +366,7 @@ begin
       jsonb_build_object('source','deal_event','recordId',v_event1::text),
       jsonb_build_object('source','deal_audit_log','recordId',v_audit1::text)
     ),
-    '92.5',v_admin
+    '50',v_admin
   );
   if (v_result->>'decision_id')::uuid <> v_decision_id
      or v_result->>'idempotent_replay' <> 'true' then
