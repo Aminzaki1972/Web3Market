@@ -202,6 +202,8 @@ export function createW3MBuyerRefundFinalizeEndpoint(overrides: Partial<W3MRefun
         safeTxHash: txHash(refund.safe_tx_hash, "Safe transaction hash"),
         safeAddress, tokenContract: tokenAddress, buyerWallet,
         buyerRefundAmount: amount(refund.refund_amount, "Refund amount"),
+        sellerWallet: addr(refund.seller_wallet, "Seller wallet"),
+        sellerPayoutAmount: amount(refund.seller_payout_amount, "Seller payout amount"),
         originalDealAmount: amount(refund.original_deal_amount, "Original deal amount"),
         platformWallet: addr(refund.platform_wallet, "Platform wallet"),
         platformFeeAmount: amount(refund.platform_fee_amount, "Platform fee"),
