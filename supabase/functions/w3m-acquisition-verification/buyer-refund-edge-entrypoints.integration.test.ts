@@ -143,7 +143,7 @@ const disputeRow = { id: DISPUTE, deal_id: DEAL, status: "resolved", resolution:
 const decisionRow = {
   id: DECISION, deal_id: DEAL, dispute_id: DISPUTE, outcome: "buyer_wins",
   decision_hash: DECISION_HASH, terms_hash: TERMS_HASH,
-  buyer_refund_amount: "9.25", terms_version_id: "a1000000-0000-4000-8000-000000000001",
+  buyer_refund_amount: "9.25", seller_payout_amount: "0", platform_fee_amount: "0.75", terms_version_id: "a1000000-0000-4000-8000-000000000001",
   terms_version: "1",
 };
 const canonicalTerms = {
@@ -247,6 +247,9 @@ Deno.test("SIGN Edge Function entrypoint reloads participant records, checks Saf
     safe_transaction_id: SAFE_TX_ROW, status: "awaiting_signatures", safe_tx_hash: TX_HASH,
     decision_hash: DECISION_HASH, terms_hash: TERMS_HASH, safe_address: SAFE,
     token_address: W3M_BNB_USDT, safe_nonce: "7", safe_owners: owners,
+    buyer_wallet: BUYER_WALLET, seller_wallet: SELLER_WALLET,
+    refund_amount: "9.25", seller_payout_amount: "0", original_deal_amount: "10", platform_fee_amount: "0.75",
+    platform_wallet: PLATFORM,
   };
   const supabase = fakeSupabase({
     userId: BUYER,
@@ -325,8 +328,8 @@ Deno.test("FINALIZE Edge Function entrypoint verifies receipt and commits throug
         chainId: 56, transactionHash: BROADCAST_HASH, blockHash: BLOCK_HASH,
         blockNumber: "123456", blockTimestamp: "2026-11-17T00:00:00.000Z", confirmations: 12,
         safeAddress: SAFE, safeTxHash: TX_HASH, tokenContract: W3M_BNB_USDT,
-        buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", platformWallet: PLATFORM,
-        platformFeeAmount: "0.75", decisionId: DECISION, decisionHash: DECISION_HASH,
+        buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", sellerWallet: SELLER_WALLET,
+        sellerPayoutAmount: "0", platformWallet: PLATFORM, platformFeeAmount: "0.75", decisionId: DECISION, decisionHash: DECISION_HASH,
         termsHash: TERMS_HASH, executionSuccess: true,
       };
     }) as never,
