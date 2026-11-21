@@ -34,7 +34,7 @@ const rawSnapshot = {
     amount: "100.000000", currency: "USDT", expected_amount: "100.000000",
     chain_id: "56", safe_address: safeAddress, token_contract: token, updated_at: "2026-11-06T10:00:00Z" },
   policy: { deal_id: dealId, deal_amount: "100.000000", fee_percent: "7.500",
-    fee_amount: "7.500000", seller_net_amount: "92.500000", chain_id: "56",
+    commission_basis_amount: "50", fee_amount: "3.750000", seller_net_amount: "96.250000", chain_id: "56",
     safe_address: safeAddress, token_contract: token, seller_wallet: sellerSigner.wallet,
     platform_wallet: "0x2B15cC63eE3b833F502C065767695Fa2B584f8c9",
     safe_nonce: "7", status: "locked", updated_at: "2026-11-06T10:00:00Z" },
