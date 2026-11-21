@@ -12,6 +12,7 @@ const REQUEST="85000000-0000-4000-8000-000000000005";
 const TX="86000000-0000-4000-8000-000000000006";
 const SAFE="0x1111111111111111111111111111111111111111";
 const BUYER="0x2222222222222222222222222222222222222222";
+const SELLER="0x3333333333333333333333333333333333333333";
 const HASH="0x"+"a".repeat(64);
 function fixture():BuyerRefundRequestPersistenceInput{
  const safeFacts={chain_id:56,safe_address:SAFE,nonce:"9",block_number:"500",block_hash:HASH,
@@ -23,7 +24,7 @@ function fixture():BuyerRefundRequestPersistenceInput{
   funding_block_canonical:true,payload_verified:true,safe_tx_hash:HASH,safe_block_hash:HASH,issues:[]};
  return {dealId:DEAL,actorId:ACTOR,
   intent:{action:"refund_to_buyer",chainId:56,decisionId:DECISION,disputeId:DISPUTE,decisionHash:"b".repeat(64),
-   termsHash:"c".repeat(64),safeAddress:SAFE,buyerRecipient:BUYER,safeSnapshot:{blockNumber:"500",blockHash:HASH}},
+   termsHash:"c".repeat(64),safeAddress:SAFE,buyerRecipient:BUYER,buyerRefundAmount:"50",sellerRecipient:SELLER,sellerPayoutAmount:"42.5",platformFeeAmount:"7.5",safeSnapshot:{blockNumber:"500",blockHash:HASH}},
   safeTransaction:{to:"0x9641d764fc13c8b624c04430c7356c1c7c8102e2",data:"0x1234",operation:1,value:"0",nonce:"9",
    safeTxGas:"0",baseGas:"0",gasPrice:"0",gasToken:"0x0000000000000000000000000000000000000000",
    refundReceiver:"0x0000000000000000000000000000000000000000"},
