@@ -7,6 +7,7 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH = /^[0-9a-f]{64}$/i;
+const DECIMAL = /^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$/;
 
 export interface W3MDisputeDecisionRpcClient {
   rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: unknown }>;
@@ -70,7 +71,8 @@ export async function persistW3MDisputeDecision(
       row.deal_status !== "disputed" ||
       typeof row.idempotent_replay !== "boolean" ||
       row.buyer_refund_amount !== buyerRefundAmount ||
-      (command.outcome === "buyer_wins" && (typeof sellerPayoutAmount !== "string" || typeof platformFeeAmount !== "string")) ||
+      (command.outcome === "buyer_wins" && (typeof sellerPayoutAmount !== "string" || !DECIMAL.test(sellerPayoutAmount) ||
+        typeof platformFeeAmount !== "string" || !DECIMAL.test(platformFeeAmount))) ||
       (command.outcome === "seller_wins" && (sellerPayoutAmount !== null || platformFeeAmount !== null))) {
     throw new Error("W3M dispute decision RPC returned a mismatched state or decision binding.");
   }
