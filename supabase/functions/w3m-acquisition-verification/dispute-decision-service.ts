@@ -26,6 +26,8 @@ export interface PersistedW3MDisputeDecision {
   dealStatus: "disputed";
   idempotentReplay: boolean;
   buyerRefundAmount: string | null;
+  sellerPayoutAmount: string | null;
+  platformFeeAmount: string | null;
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -57,6 +59,8 @@ export async function persistW3MDisputeDecision(
   const decisionId = row.decision_id;
   const decisionHash = row.decision_hash;
   const buyerRefundAmount = command.buyerRefundAmount ?? null;
+  const sellerPayoutAmount = row.seller_payout_amount;
+  const platformFeeAmount = row.platform_fee_amount;
   const dealDisputeStatus = command.outcome === "buyer_wins" ? "resolved_buyer" : "resolved_seller";
   if (typeof decisionId !== "string" || !UUID.test(decisionId) ||
       typeof decisionHash !== "string" || !HASH.test(decisionHash) ||
@@ -65,7 +69,9 @@ export async function persistW3MDisputeDecision(
       row.deal_dispute_status !== dealDisputeStatus ||
       row.deal_status !== "disputed" ||
       typeof row.idempotent_replay !== "boolean" ||
-      row.buyer_refund_amount !== buyerRefundAmount) {
+      row.buyer_refund_amount !== buyerRefundAmount ||
+      (command.outcome === "buyer_wins" && (typeof sellerPayoutAmount !== "string" || typeof platformFeeAmount !== "string")) ||
+      (command.outcome === "seller_wins" && (sellerPayoutAmount !== null || platformFeeAmount !== null))) {
     throw new Error("W3M dispute decision RPC returned a mismatched state or decision binding.");
   }
   return {
@@ -77,5 +83,7 @@ export async function persistW3MDisputeDecision(
     dealStatus: "disputed",
     idempotentReplay: row.idempotent_replay,
     buyerRefundAmount,
+    sellerPayoutAmount: sellerPayoutAmount as string | null,
+    platformFeeAmount: platformFeeAmount as string | null,
   };
 }
