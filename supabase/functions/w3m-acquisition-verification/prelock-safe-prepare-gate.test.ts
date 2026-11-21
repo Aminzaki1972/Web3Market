@@ -54,7 +54,7 @@ function deps(overrides:{snapshot?:unknown;policy?:unknown;facts?:Record<string,
   if(name==="w3m_read_dealroom_terms_snapshot")return {data:overrides.snapshot??[snapshot()],error:null};
   if(name==="w3m_read_validated_release_policy")return {data:overrides.policy??[{
    valid:"true",deal_amount:"100.000000000000000001",fee_percent:"7.500000000000000000",
-   fee_amount:"7.500000000000000000",seller_net_amount:"92.500000000000000001"}],error:null};
+   commission_basis_amount:"50.000000000000000001",fee_amount:"3.750000000000000000",seller_net_amount:"96.250000000000000001"}],error:null};
   throw new Error("unexpected RPC");
  }} as unknown as PrelockPrepareDatabase;
  return {database,readSafeConfiguration:async(expected:SafeConfigurationExpectation)=>{
