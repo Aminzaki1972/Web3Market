@@ -165,11 +165,11 @@ begin
     seller_net_amount,payment_status,delivery_status,dispute_status,chain_id,
     safe_address,token_contract,status,updated_at
   ) values
-    (v_deal1,v_project1,v_buyer1,v_seller1,100,'USDT',7.5,7.5,92.5,'confirmed','accepted','open',56,
+    (v_deal1,v_project1,v_buyer1,v_seller1,100,'USDT',3.75,7.5,96.25,'confirmed','accepted','open',56,
       '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','disputed',now()),
-    (v_deal2,v_project2,v_buyer2,v_seller2,200,'USDT',15,7.5,185,'confirmed','accepted','open',56,
+    (v_deal2,v_project2,v_buyer2,v_seller2,200,'USDT',7.5,7.5,192.5,'confirmed','accepted','open',56,
       '0xcccccccccccccccccccccccccccccccccccccccc','0xdddddddddddddddddddddddddddddddddddddddd','disputed',now()),
-    (v_deal3,v_project3,v_buyer3,v_seller3,300,'USDT',22.5,7.5,277.5,'confirmed','accepted','open',56,
+    (v_deal3,v_project3,v_buyer3,v_seller3,300,'USDT',11.25,7.5,288.75,'confirmed','accepted','open',56,
       '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee','0xffffffffffffffffffffffffffffffffffffffff','disputed',now());
 
   insert into public.deal_disputes(id,deal_id,opened_by,reason,status) values
@@ -184,7 +184,7 @@ begin
     jsonb_build_object('protocol','W3M Protocol V1','agreementDocument',jsonb_build_object(
       'documentId','W3M-AGREEMENT','version','1.0','locale','ar',
       'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
-      'releasePolicy',jsonb_build_object('feePercent','7.5','feeAmount','3.75','sellerNetAmount','96.25'))
+      'releasePolicy',jsonb_build_object('commissionBasisPercent','50','commissionBasisAmount','50','feePercent','7.5','feeAmount','3.75','sellerNetAmount','96.25'))
   ) returning id into v_terms1;
 
   insert into public.w3m_deal_terms_versions(
@@ -194,7 +194,7 @@ begin
     jsonb_build_object('protocol','W3M Protocol V1','agreementDocument',jsonb_build_object(
       'documentId','W3M-AGREEMENT','version','1.0','locale','ar',
       'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
-      'releasePolicy',jsonb_build_object('feePercent','7.5','feeAmount','15','sellerNetAmount','185'))
+      'releasePolicy',jsonb_build_object('commissionBasisPercent','50','commissionBasisAmount','100','feePercent','7.5','feeAmount','7.5','sellerNetAmount','192.5'))
   ) returning id into v_terms2;
 
   insert into public.w3m_deal_terms_versions(
@@ -204,7 +204,7 @@ begin
     jsonb_build_object('protocol','W3M Protocol V1','agreementDocument',jsonb_build_object(
       'documentId','W3M-AGREEMENT','version','1.0','locale','ar',
       'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
-      'releasePolicy',jsonb_build_object('feePercent','7.5','feeAmount','22.5','sellerNetAmount','277.5'))
+      'releasePolicy',jsonb_build_object('commissionBasisPercent','50','commissionBasisAmount','150','feePercent','7.5','feeAmount','11.25','sellerNetAmount','288.75'))
   ) returning id into v_terms3a;
 
   insert into public.w3m_deal_agreement_acceptances(
