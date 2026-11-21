@@ -37,8 +37,8 @@ begin
     dispute_status,chain_id,safe_address,token_contract,buyer_agreed_at,seller_agreed_at
   ) values (
     v_deal,v_project,v_buyer,v_seller,100.000000000000000001,'USDT',
-    100.000000000000000001,'USDT',7.500000000000000000,7.5,
-    92.500000000000000001,7.500000000000000000,
+    100.000000000000000001,'USDT',3.750000000000000000,7.5,
+    96.250000000000000001,3.750000000000000000,
     'confirmed','0x' || repeat('6',64),'accepted',now(),now(),'none',56,
     '0x2222222222222222222222222222222222222222',
     '0x3333333333333333333333333333333333333333',now(),now()
@@ -46,13 +46,13 @@ begin
 
   insert into public.deal_release_policies(
     id,deal_id,status,chain_id,safe_address,token_contract,deal_amount,
-    fee_percent,fee_amount,seller_net_amount,seller_wallet,platform_wallet,
+    commission_basis_amount,fee_percent,fee_amount,seller_net_amount,seller_wallet,platform_wallet,
     token_symbol,safe_nonce,locked_at,updated_at
   ) values (
     '76000000-0000-4000-8000-000000000006',v_deal,'locked',56,
     '0x2222222222222222222222222222222222222222',
     '0x3333333333333333333333333333333333333333',
-    100.000000000000000001,7.5,7.500000000000000000,92.500000000000000001,
+    100.000000000000000001,50.000000000000000001,7.5,3.750000000000000000,96.250000000000000001,
     '0x4444444444444444444444444444444444444444',
     '0x2B15cC63eE3b833F502C065767695Fa2B584f8c9',
     'USDT',7,now(),now()
