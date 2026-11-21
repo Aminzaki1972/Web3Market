@@ -63,6 +63,8 @@ Deno.serve(async (request) => {
         outcome: result.outcome,
         state: result.dealDisputeStatus,
         buyerRefundAmount: result.buyerRefundAmount,
+        sellerPayoutAmount: result.sellerPayoutAmount,
+        platformFeeAmount: result.platformFeeAmount,
       };
     },
   });
