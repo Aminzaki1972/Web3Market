@@ -102,6 +102,7 @@ function fakeSupabase(input: { userId: string; rows?: Record<string, Record<stri
     client: {
       auth: {
         async getUser(_token?: string) { return { data: { user: { id: input.userId } }, error: null }; },
+        mfa: { async getAuthenticatorAssuranceLevel(_token?: string) { return { data: { currentLevel: "aal2" }, error: null }; } },
       },
       from(table: string) { return new QueryMock(table, rows, (trace) => queryCalls.push(trace)); },
       async rpc(name: string, args: Record<string, unknown>) {
@@ -142,7 +143,7 @@ const disputeRow = { id: DISPUTE, deal_id: DEAL, status: "resolved", resolution:
 const decisionRow = {
   id: DECISION, deal_id: DEAL, dispute_id: DISPUTE, outcome: "buyer_wins",
   decision_hash: DECISION_HASH, terms_hash: TERMS_HASH,
-  buyer_refund_amount: "9.25", terms_version_id: "a1000000-0000-4000-8000-000000000001",
+  buyer_refund_amount: "9.25", seller_payout_amount: "0", platform_fee_amount: "0.75", terms_version_id: "a1000000-0000-4000-8000-000000000001",
   terms_version: "1",
 };
 const canonicalTerms = {
@@ -153,9 +154,9 @@ const canonicalTerms = {
     locale: W3M_AGREEMENT_DOCUMENT_LOCALE, sha256: W3M_AGREEMENT_DOCUMENT_SHA256,
   },
   releasePolicy: {
-    dealAmount: "10", feePercent: "7.5", safeAddress: SAFE, tokenContract: W3M_BNB_USDT,
+    dealAmount: "10", commissionBasisPercent: "50", commissionBasisAmount: "5", feePercent: "7.5", safeAddress: SAFE, tokenContract: W3M_BNB_USDT,
     sellerWallet: SELLER_WALLET, platformWallet: PLATFORM, chainId: 56,
-    status: "locked", feeAmount: "0.75", sellerNetAmount: "9.25",
+    status: "locked", feeAmount: "0.375", sellerNetAmount: "9.625",
   },
 };
 const termsRow = {
@@ -206,12 +207,17 @@ Deno.test("REQUEST Edge Function entrypoint executes authenticated orchestration
     buildSafeTransaction: (() => ({
       safeTransaction: { to: MULTISEND, value: "0", data: "0x1234", operation: 1,
         safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: ZERO, refundReceiver: ZERO, nonce: "0" },
-      innerTransfers: [{ amountUnits: "9250000000000000000" }, { amountUnits: "750000000000000000" }],
+      innerTransfers: [
+        { amountUnits: "9250000000000000000" },
+        { amountUnits: "0" },
+        { amountUnits: "750000000000000000" },
+      ],
     })) as never,
     decodeMultiSend: (() => ({
       valid: true,
       calls: [
         { operation: 0, value: "0", to: W3M_BNB_USDT, method: "transfer", recipient: BUYER_WALLET, amount: "9250000000000000000" },
+        { operation: 0, value: "0", to: W3M_BNB_USDT, method: "transfer", recipient: SELLER_WALLET, amount: "0" },
         { operation: 0, value: "0", to: W3M_BNB_USDT, method: "transfer", recipient: PLATFORM, amount: "750000000000000000" },
       ],
     })) as never,
@@ -246,6 +252,9 @@ Deno.test("SIGN Edge Function entrypoint reloads participant records, checks Saf
     safe_transaction_id: SAFE_TX_ROW, status: "awaiting_signatures", safe_tx_hash: TX_HASH,
     decision_hash: DECISION_HASH, terms_hash: TERMS_HASH, safe_address: SAFE,
     token_address: W3M_BNB_USDT, safe_nonce: "7", safe_owners: owners,
+    buyer_wallet: BUYER_WALLET, seller_wallet: SELLER_WALLET,
+    refund_amount: "9.25", seller_payout_amount: "0", original_deal_amount: "10", platform_fee_amount: "0.75",
+    platform_wallet: PLATFORM,
   };
   const supabase = fakeSupabase({
     userId: BUYER,
@@ -292,7 +301,8 @@ Deno.test("FINALIZE Edge Function entrypoint verifies receipt and commits throug
     status: "awaiting_signatures", safe_tx_hash: TX_HASH, decision_hash: DECISION_HASH,
     terms_hash: TERMS_HASH, safe_address: SAFE, token_address: W3M_BNB_USDT,
     safe_nonce: "7", safe_owners: owners, buyer_wallet: BUYER_WALLET,
-    chain_id: 56, refund_amount: "9.25", original_deal_amount: "10",
+    chain_id: 56, refund_amount: "9.25", seller_wallet: SELLER_WALLET,
+    seller_payout_amount: "0", original_deal_amount: "10",
     platform_wallet: PLATFORM, platform_fee_amount: "0.75",
   };
   const supabase = fakeSupabase({
@@ -324,8 +334,8 @@ Deno.test("FINALIZE Edge Function entrypoint verifies receipt and commits throug
         chainId: 56, transactionHash: BROADCAST_HASH, blockHash: BLOCK_HASH,
         blockNumber: "123456", blockTimestamp: "2026-11-17T00:00:00.000Z", confirmations: 12,
         safeAddress: SAFE, safeTxHash: TX_HASH, tokenContract: W3M_BNB_USDT,
-        buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", platformWallet: PLATFORM,
-        platformFeeAmount: "0.75", decisionId: DECISION, decisionHash: DECISION_HASH,
+        buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", sellerWallet: SELLER_WALLET,
+        sellerPayoutAmount: "0", platformWallet: PLATFORM, platformFeeAmount: "0.75", decisionId: DECISION, decisionHash: DECISION_HASH,
         termsHash: TERMS_HASH, executionSuccess: true,
       };
     }) as never,

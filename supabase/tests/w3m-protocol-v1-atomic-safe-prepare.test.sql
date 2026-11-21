@@ -7,8 +7,8 @@ declare
   seller_id constant uuid := '82000000-0000-4000-8000-000000000003';
   actor_id constant uuid := '82000000-0000-4000-8000-000000000002';
   policy jsonb := jsonb_build_object(
-    'deal_amount','100','fee_percent','7.5','fee_amount','7.5',
-    'seller_net_amount','92.5','seller_wallet','0x2222222222222222222222222222222222222222',
+    'deal_amount','100','commission_basis_percent','50','commission_basis_amount','50','fee_percent','7.5','fee_amount','3.75',
+    'seller_net_amount','96.25','seller_wallet','0x2222222222222222222222222222222222222222',
     'platform_wallet','0x2b15cc63ee3b833f502c065767695fa2b584f8c9',
     'safe_address','0x4444444444444444444444444444444444444444',
     'token_contract','0x55d398326f99059ff775485246999027b3197955',
@@ -54,8 +54,8 @@ begin
   -- A deal configured with a non-V1 commission must be rejected before any PREPARE writes.
   update public.deals set platform_fee_percent=8 where id=v_deal_id;
   policy := jsonb_set(policy,'{fee_percent}',to_jsonb('8'::text));
-  policy := jsonb_set(policy,'{fee_amount}',to_jsonb('8'::text));
-  policy := jsonb_set(policy,'{seller_net_amount}',to_jsonb('92'::text));
+  policy := jsonb_set(policy,'{fee_amount}',to_jsonb('4'::text));
+  policy := jsonb_set(policy,'{seller_net_amount}',to_jsonb('96'::text));
   begin
     perform public.w3m_commit_safe_prepare(v_deal_id,actor_id,policy,safe_facts,auth);
     raise exception 'Non-V1 8%% success fee unexpectedly accepted';
@@ -67,8 +67,8 @@ begin
   end if;
   update public.deals set platform_fee_percent=7.5 where id=v_deal_id;
   policy := jsonb_set(policy,'{fee_percent}',to_jsonb('7.5'::text));
-  policy := jsonb_set(policy,'{fee_amount}',to_jsonb('7.5'::text));
-  policy := jsonb_set(policy,'{seller_net_amount}',to_jsonb('92.5'::text));
+  policy := jsonb_set(policy,'{fee_amount}',to_jsonb('3.75'::text));
+  policy := jsonb_set(policy,'{seller_net_amount}',to_jsonb('96.25'::text));
 
   result := public.w3m_commit_safe_prepare(v_deal_id,actor_id,policy,safe_facts,auth);
   if result->>'committed' <> 'true' or result->>'idempotent_replay' <> 'false' then
@@ -164,7 +164,7 @@ declare
   buyer_id constant uuid := '82000000-0000-4000-8000-000000000012';
   seller_id constant uuid := '82000000-0000-4000-8000-000000000013';
   policy jsonb := jsonb_build_object(
-    'deal_amount','100','fee_percent','7.5','fee_amount','7.5','seller_net_amount','92.5',
+    'deal_amount','100','commission_basis_percent','50','commission_basis_amount','50','fee_percent','7.5','fee_amount','3.75','seller_net_amount','96.25',
     'seller_wallet','0x2222222222222222222222222222222222222222',
     'platform_wallet','0x2b15cc63ee3b833f502c065767695fa2b584f8c9',
     'safe_address','0x4444444444444444444444444444444444444444',

@@ -35,6 +35,8 @@ export interface W3MDisputePriorState {
 }
 
 export interface W3MCanonicalDisputeDecisionInput extends Omit<W3MDisputeDecisionCommand, "evidenceRefs"> {
+  sellerPayoutAmount?: string;
+  platformFeeAmount?: string;
   evidenceRefs: W3MCanonicalDisputeEvidenceReference[];
   priorState: W3MDisputePriorState;
   decisionId: string;
@@ -61,6 +63,8 @@ export interface W3MCanonicalDisputeDecision {
     termsVersion: string;
     termsHash: string;
     buyerRefundAmount: string | null;
+    sellerPayoutAmount: string | null;
+    platformFeeAmount: string | null;
   };
   canonicalJson: string;
   decisionHash: string;
@@ -187,6 +191,8 @@ export async function buildW3MCanonicalDisputeDecision(
   const termsVersionId = uuid(input.termsVersionId, "Terms version ID");
   if (!OUTCOMES.includes(input.outcome)) throw new Error("Dispute outcome is unsupported.");
   let buyerRefundAmount: string | null = null;
+  let sellerPayoutAmount: string | null = null;
+  let platformFeeAmount: string | null = null;
   if (input.outcome === "buyer_wins") {
     if (typeof input.buyerRefundAmount !== "string" || !/^(0|[1-9][0-9]{0,59})(\.[0-9]{1,18})?$/.test(input.buyerRefundAmount)) {
       throw new Error("Buyer-win decisions require a positive canonical refund amount.");
@@ -195,8 +201,13 @@ export async function buildW3MCanonicalDisputeDecision(
     const normalizedFraction = fraction.replace(/0+$/, "");
     buyerRefundAmount = whole + (normalizedFraction ? "." + normalizedFraction : "");
     if (!/[1-9]/.test(buyerRefundAmount)) throw new Error("Buyer refund amount must be greater than zero.");
-  } else if (input.buyerRefundAmount !== undefined) {
-    throw new Error("Seller-win decisions cannot include a buyer refund amount.");
+    for (const [label, value] of [["Seller payout amount", input.sellerPayoutAmount], ["Platform fee amount", input.platformFeeAmount]] as const) {
+      if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?$/.test(value)) throw new Error(label + " must be a canonical non-negative amount.");
+    }
+    sellerPayoutAmount = input.sellerPayoutAmount!;
+    platformFeeAmount = input.platformFeeAmount!;
+  } else if (input.buyerRefundAmount !== undefined || input.sellerPayoutAmount !== undefined || input.platformFeeAmount !== undefined) {
+    throw new Error("Seller-win decisions cannot include buyer, seller, or platform allocation amounts.");
   }
   const reason = boundedText(input.reason, "Decision reason", 20, 5000);
   const termsVersion = boundedText(input.termsVersion, "Terms version", 1, 32);
@@ -228,6 +239,8 @@ export async function buildW3MCanonicalDisputeDecision(
     decidedBy, decidedAt, termsVersionId, termsVersion,
     termsHash: input.termsHash.toLowerCase(),
     buyerRefundAmount,
+    sellerPayoutAmount,
+    platformFeeAmount,
   };
   const serialized = canonicalJson(payload);
   return { payload, canonicalJson: serialized, decisionHash: await sha256Hex(serialized) };

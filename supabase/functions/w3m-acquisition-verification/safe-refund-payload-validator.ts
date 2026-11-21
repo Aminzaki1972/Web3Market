@@ -21,11 +21,14 @@ export interface SafeRefundPayloadInput {
   tokenAddress: string;
   expectedTokenAddress: string;
   buyerWallet: string;
+  sellerWallet: string;
   platformWallet: string;
   originalDealAmount: string; // token base units from immutable signed terms
   buyerRefundAmount: string; // separately authorized by immutable dispute decision
+  sellerPayoutAmount: string; // explicit remainder from immutable dispute decision
   confirmedFundedAmount: string; // canonical confirmed funding for this deal
-  platformFeeAmount: string; // fixed 7.5% of originalDealAmount
+  platformFeeAmount: string; // fee amount from immutable signed release policy
+  signedPlatformFeeAmount: string; // independently loaded from immutable signed terms
   confirmedSafeBalance: string;
   calls: DecodedSafeRefundCall[];
 }
@@ -46,9 +49,8 @@ function validUint(value: string): boolean {
 }
 
 /**
- * Validates exactly two Safe MultiSend token transfers: the separately
- * authorized buyer refund and the fixed platform fee. It does not assign
- * residual balance to the seller and does not sign, submit, or finalize.
+ * Validates the exact three Safe MultiSend token transfers: buyer refund,
+ * seller payout and signed platform fee. It does not sign, submit, or finalize.
  * originalDealAmount must already be verified against the signed deal terms.
  */
 export function validateSafeRefundPayload(input: SafeRefundPayloadInput): SafeRefundPayloadDecision {
@@ -60,14 +62,20 @@ export function validateSafeRefundPayload(input: SafeRefundPayloadInput): SafeRe
   if (!validUint(input.outerValue) || input.outerValue !== "0") issues.push("OUTER_NATIVE_VALUE_NOT_ZERO");
   if (!sameAddress(input.tokenAddress, input.expectedTokenAddress)) issues.push("TOKEN_ADDRESS_MISMATCH");
   if (!ADDRESS.test(input.buyerWallet || "")) issues.push("BUYER_WALLET_INVALID");
+  if (!ADDRESS.test(input.sellerWallet || "")) issues.push("SELLER_WALLET_INVALID");
   if (!ADDRESS.test(input.platformWallet || "")) issues.push("PLATFORM_WALLET_INVALID");
-  if (sameAddress(input.buyerWallet, input.platformWallet)) issues.push("BUYER_AND_PLATFORM_WALLETS_MUST_DIFFER");
+  if ([input.buyerWallet, input.sellerWallet, input.platformWallet].every((wallet) => typeof wallet === "string" && ADDRESS.test(wallet)) &&
+      new Set([input.buyerWallet.toLowerCase(), input.sellerWallet.toLowerCase(), input.platformWallet.toLowerCase()]).size !== 3) {
+    issues.push("REFUND_RECIPIENTS_MUST_BE_DISTINCT");
+  }
 
   const amounts = [
     input.originalDealAmount,
     input.buyerRefundAmount,
+    input.sellerPayoutAmount,
     input.confirmedFundedAmount,
     input.platformFeeAmount,
+    input.signedPlatformFeeAmount,
     input.confirmedSafeBalance,
   ];
   if (amounts.some((value) => !validUint(value))) {
@@ -75,28 +83,33 @@ export function validateSafeRefundPayload(input: SafeRefundPayloadInput): SafeRe
   } else {
     const original = BigInt(input.originalDealAmount);
     const refund = BigInt(input.buyerRefundAmount);
+    const seller = BigInt(input.sellerPayoutAmount);
     const funded = BigInt(input.confirmedFundedAmount);
     const fee = BigInt(input.platformFeeAmount);
+    const signedFee = BigInt(input.signedPlatformFeeAmount);
     const balance = BigInt(input.confirmedSafeBalance);
-    const expectedFee = (original * 75n + 500n) / 1000n;
     if (original <= 0n) issues.push("ORIGINAL_DEAL_AMOUNT_INVALID");
     if (refund <= 0n) issues.push("BUYER_REFUND_AMOUNT_INVALID");
     if (funded <= 0n) issues.push("CONFIRMED_FUNDED_AMOUNT_INVALID");
     if (funded !== original) issues.push("CONFIRMED_FUNDING_DOES_NOT_MATCH_ORIGINAL_DEAL_AMOUNT");
     if (refund > funded) issues.push("BUYER_REFUND_EXCEEDS_CONFIRMED_FUNDED_AMOUNT");
-    if (fee !== expectedFee) issues.push("PLATFORM_FEE_NOT_7_5_PERCENT_OF_ORIGINAL_DEAL");
-    if (refund + fee !== funded) issues.push("PARTIAL_REFUND_ALLOCATION_NOT_APPROVED");
-    if (refund + fee > balance) issues.push("SAFE_BALANCE_INSUFFICIENT_FOR_REFUND_AND_FEE");
+    if (seller < 0n || fee < 0n || fee !== signedFee) issues.push("ALLOCATION_DOES_NOT_MATCH_SIGNED_DECISION_AND_TERMS");
+    if (refund + seller + fee !== funded) issues.push("THREE_PARTY_ALLOCATION_DOES_NOT_RECONCILE_TO_CONFIRMED_FUNDING");
+    if (funded > balance) issues.push("SAFE_BALANCE_INSUFFICIENT_FOR_THREE_PARTY_ALLOCATION");
   }
 
-  if (!Array.isArray(input.calls) || input.calls.length !== 2) {
-    issues.push("MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_AND_PLATFORM_TRANSFERS");
+  if (!Array.isArray(input.calls) || input.calls.length !== 3) {
+    issues.push("MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_SELLER_AND_PLATFORM_TRANSFERS");
   } else {
     const buyerCalls = input.calls.filter((call) =>
       call.method === "transfer" &&
       sameAddress(call.to, input.expectedTokenAddress) &&
       sameAddress(call.recipient || "", input.buyerWallet) &&
       call.amount === input.buyerRefundAmount
+    );
+    const sellerCalls = input.calls.filter((call) =>
+      call.method === "transfer" && sameAddress(call.to, input.expectedTokenAddress) &&
+      sameAddress(call.recipient || "", input.sellerWallet) && call.amount === input.sellerPayoutAmount
     );
     const feeCalls = input.calls.filter((call) =>
       call.method === "transfer" &&
@@ -114,6 +127,7 @@ export function validateSafeRefundPayload(input: SafeRefundPayloadInput): SafeRe
       if (!validUint(call.amount || "")) issues.push("INNER_AMOUNT_INVALID");
     }
     if (buyerCalls.length !== 1) issues.push("EXACT_BUYER_REFUND_TRANSFER_MISSING_OR_DUPLICATED");
+    if (sellerCalls.length !== 1) issues.push("EXACT_SELLER_PAYOUT_TRANSFER_MISSING_OR_DUPLICATED");
     if (feeCalls.length !== 1) issues.push("EXACT_PLATFORM_FEE_TRANSFER_MISSING_OR_DUPLICATED");
   }
 

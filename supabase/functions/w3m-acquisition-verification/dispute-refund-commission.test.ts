@@ -1,117 +1,42 @@
-import {
-  calculateW3MDisputeRefundFunding,
-  type W3MDisputeRefundFundingInput,
-} from "./dispute-refund-commission.ts";
-
+import { calculateW3MDisputeRefundFunding, type W3MDisputeRefundFundingInput } from "./dispute-refund-commission.ts";
 function evaluate(overrides: Partial<W3MDisputeRefundFundingInput> = {}) {
-  return calculateW3MDisputeRefundFunding({
-    originalAgreedDealValue: "100",
-    authorizedBuyerRefundAmount: "92.5",
-    confirmedFundedAmount: "100",
-    confirmedSafeBalance: "100",
-    ...overrides,
-  });
+  return calculateW3MDisputeRefundFunding({ originalAgreedDealValue: "100", authorizedBuyerRefundAmount: "50", signedPlatformFeeAmount: "3.75", confirmedFundedAmount: "100", confirmedSafeBalance: "100", ...overrides });
 }
-
-Deno.test("uses original agreed deal value as the fixed commission base", () => {
-  const result = evaluate();
-  if (!result.valid || result.commissionBase !== "100" ||
-      result.platformFeeAmount !== "7.5" || result.feePercent !== "7.5") {
-    throw new Error("Expected 7.5% of the original 100-unit deal value.");
-  }
+Deno.test("allocates confirmed funding using the fixed 50% basis and 7.5% fee", () => {
+  const r=evaluate();
+  if(!r.valid||r.commissionBasisAmount!=="50"||r.platformFeeAmount!=="3.75"||r.buyerRefundAmount!=="50"||r.sellerPayoutAmount!=="46.25"||r.requiredSafeBalance!=="100") throw new Error("Expected exact three-party allocation using the V1 fixed commission formula.");
 });
-
-Deno.test("keeps the fee fixed but rejects partial refunds without seller-residual authorization", () => {
-  const small = evaluate({ authorizedBuyerRefundAmount: "20" });
-  const large = evaluate({ authorizedBuyerRefundAmount: "80" });
-  if (small.platformFeeAmount !== "7.5" || large.platformFeeAmount !== "7.5" ||
-      small.valid || large.valid ||
-      !small.issues.includes("PARTIAL_REFUND_ALLOCATION_NOT_APPROVED") ||
-      !large.issues.includes("PARTIAL_REFUND_ALLOCATION_NOT_APPROVED")) {
-    throw new Error("Commission must remain fixed and unapproved residuals must fail closed.");
-  }
+Deno.test("rejects a legacy fee calculated on the full deal value",()=>{
+  const r=evaluate({signedPlatformFeeAmount:"7.5"});
+  if(r.valid||!r.issues.includes("SIGNED_PLATFORM_FEE_DOES_NOT_MATCH_FIXED_50_PERCENT_BASIS")) throw new Error("Full-deal 7.5% fee must be rejected.");
 });
-
-Deno.test("allows a refund plus fixed fee when both fit in confirmed Safe balance", () => {
-  const result = evaluate({ authorizedBuyerRefundAmount: "92.5" });
-  if (!result.valid || result.requiredSafeBalance !== "100" ||
-      result.unallocatedSafeBalance !== "0") {
-    throw new Error("Expected the authorized refund and fixed fee to fit exactly.");
-  }
+Deno.test("uses the fixed fee while deriving seller remainder for different partial refunds",()=>{
+  const r=evaluate({authorizedBuyerRefundAmount:"80"});
+  if(!r.valid||r.platformFeeAmount!=="3.75"||r.sellerPayoutAmount!=="16.25") throw new Error("The signed fixed fee must remain unchanged.");
 });
-
-Deno.test("fails closed when a full original-value refund plus fee exceeds confirmed deal funding", () => {
-  const result = evaluate({ authorizedBuyerRefundAmount: "100" });
-  if (result.valid ||
-      !result.issues.includes("PARTIAL_REFUND_ALLOCATION_NOT_APPROVED") ||
-      !result.issues.includes("SAFE_BALANCE_INSUFFICIENT_FOR_FIXED_FEE_AND_REFUND")) {
-    throw new Error("Refund plus fixed fee must not exceed the confirmed deal allocation.");
-  }
+Deno.test("allows zero seller payout when buyer refund and fixed fee use all deal funding",()=>{
+  const r=evaluate({authorizedBuyerRefundAmount:"96.25"});
+  if(!r.valid||r.sellerPayoutAmount!=="0"||r.platformFeeAmount!=="3.75") throw new Error("Zero seller remainder should be a valid fully allocated decision.");
 });
-
-Deno.test("rejects using extra Safe funds to supplement an unapproved buyer refund allocation", () => {
-  const result = evaluate({
-    authorizedBuyerRefundAmount: "100",
-    confirmedFundedAmount: "100",
-    confirmedSafeBalance: "107.5",
-  });
-  if (result.valid || !result.issues.includes("PARTIAL_REFUND_ALLOCATION_NOT_APPROVED")) {
-    throw new Error("Extra Safe balance must not be treated as part of this deal funding.");
-  }
+Deno.test("applies the same formula to every deal size",()=>{
+  const r=calculateW3MDisputeRefundFunding({originalAgreedDealValue:"200",authorizedBuyerRefundAmount:"100",signedPlatformFeeAmount:"7.5",confirmedFundedAmount:"200",confirmedSafeBalance:"200"});
+  if(!r.valid||r.commissionBasisAmount!=="100"||r.platformFeeAmount!=="7.5"||r.sellerPayoutAmount!=="92.5") throw new Error("The same 50% basis and 7.5% rate must scale uniformly.");
 });
-
-Deno.test("bounds the buyer refund by confirmed funded amount even when Safe has extra funds", () => {
-  const result = evaluate({
-    authorizedBuyerRefundAmount: "101",
-    confirmedFundedAmount: "100",
-    confirmedSafeBalance: "200",
-  });
-  if (result.valid || !result.issues.includes("BUYER_REFUND_EXCEEDS_CONFIRMED_FUNDED_AMOUNT")) {
-    throw new Error("Buyer refund must not exceed the confirmed deal funding.");
-  }
+Deno.test("rejects a buyer refund that would consume the platform fee",()=>{
+  const r=evaluate({authorizedBuyerRefundAmount:"100"});
+  if(r.valid||!r.issues.includes("BUYER_REFUND_AND_PLATFORM_FEE_EXCEED_CONFIRMED_FUNDING")) throw new Error("Buyer refund cannot displace the fixed platform fee.");
 });
-
-Deno.test("rejects positive deal residual until an explicit seller allocation is approved", () => {
-  const result = evaluate({ authorizedBuyerRefundAmount: "90" });
-  if (result.valid || !result.issues.includes("PARTIAL_REFUND_ALLOCATION_NOT_APPROVED")) {
-    throw new Error("Unallocated seller residual must fail closed.");
-  }
+Deno.test("rejects an unbound funding amount and insufficient Safe balance",()=>{
+  const a=evaluate({confirmedFundedAmount:"99"});
+  const b=evaluate({confirmedSafeBalance:"99.99"});
+  if(a.valid||!a.issues.includes("CONFIRMED_FUNDING_DOES_NOT_MATCH_ORIGINAL_DEAL_VALUE")||b.valid||!b.issues.includes("SAFE_BALANCE_INSUFFICIENT_FOR_THREE_PARTY_ALLOCATION")) throw new Error("Funding and balance bindings must fail closed.");
 });
-
-Deno.test("uses exact 18-decimal arithmetic without floating point", () => {
-  const result = evaluate({
-    originalAgreedDealValue: "100.000000000000000001",
-    authorizedBuyerRefundAmount: "92.500000000000000001",
-    confirmedFundedAmount: "100.000000000000000001",
-    confirmedSafeBalance: "100.000000000000000001",
-  });
-  if (!result.valid || result.platformFeeAmount !== "7.5" ||
-      result.commissionBase !== "100.000000000000000001") {
-    throw new Error("Unexpected 18-decimal commission result.");
-  }
+Deno.test("preserves exact 18-decimal arithmetic and fee rounding",()=>{
+  const r=evaluate({originalAgreedDealValue:"100.000000000000000001",authorizedBuyerRefundAmount:"50.000000000000000001",signedPlatformFeeAmount:"3.75",confirmedFundedAmount:"100.000000000000000001",confirmedSafeBalance:"100.000000000000000001"});
+  if(!r.valid||r.commissionBasisAmount!=="50.000000000000000001"||r.sellerPayoutAmount!=="46.25") throw new Error("Expected exact decimal allocation with half-up basis rounding.");
 });
-
-Deno.test("rejects malformed or over-precision amounts", () => {
-  const malformed = evaluate({ originalAgreedDealValue: "1e2" });
-  const overPrecision = evaluate({ authorizedBuyerRefundAmount: "1.0000000000000000001" });
-  if (malformed.valid || !malformed.issues.includes("AMOUNT_FORMAT_INVALID") ||
-      overPrecision.valid || !overPrecision.issues.includes("AMOUNT_FORMAT_INVALID")) {
-    throw new Error("Expected malformed decimal strings to fail closed.");
-  }
-});
-
-Deno.test("rejects zero original deal value and zero buyer refund", () => {
-  const zeroDeal = evaluate({ originalAgreedDealValue: "0" });
-  const zeroRefund = evaluate({ authorizedBuyerRefundAmount: "0" });
-  if (zeroDeal.valid || !zeroDeal.issues.includes("ORIGINAL_DEAL_VALUE_MUST_BE_POSITIVE") ||
-      zeroRefund.valid || !zeroRefund.issues.includes("BUYER_REFUND_MUST_BE_POSITIVE")) {
-    throw new Error("Expected non-positive deal/refund values to be rejected.");
-  }
-});
-
-Deno.test("rejects confirmed funding that differs from the immutable original deal value", () => {
-  const result = evaluate({ confirmedFundedAmount: "99" });
-  if (result.valid || !result.issues.includes("CONFIRMED_FUNDING_DOES_NOT_MATCH_ORIGINAL_DEAL_VALUE")) {
-    throw new Error("Refund allocation must be bound to the exact confirmed deal funding.");
-  }
+Deno.test("rejects malformed or over-precision amounts",()=>{
+  const a=evaluate({originalAgreedDealValue:"1e2"});
+  const b=evaluate({signedPlatformFeeAmount:"1.0000000000000000001"});
+  if(a.valid||!a.issues.includes("AMOUNT_FORMAT_INVALID")||b.valid||!b.issues.includes("AMOUNT_FORMAT_INVALID")) throw new Error("Malformed amounts must fail closed.");
 });

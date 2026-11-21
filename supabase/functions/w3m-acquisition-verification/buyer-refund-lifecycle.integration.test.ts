@@ -64,8 +64,8 @@ Deno.test("mocked buyer refund lifecycle: request → buyer/seller SIGN → rece
 
   const expectation: BnbSafeRefundReceiptExpectation = {
     broadcastTxHash: BROADCAST_TX_HASH, safeTxHash: SAFE_TX_HASH, safeAddress: SAFE,
-    tokenContract: TOKEN, buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25",
-    originalDealAmount: "10", platformWallet: PLATFORM_WALLET, platformFeeAmount: "0.75",
+    tokenContract: TOKEN, buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.625",
+    sellerWallet: SELLER_WALLET, sellerPayoutAmount: "0", originalDealAmount: "10", platformWallet: PLATFORM_WALLET, platformFeeAmount: "0.375",
     minConfirmations: 12, decisionId: DECISION, decisionHash: DECISION_HASH, termsHash: TERMS_HASH,
   };
   const makeSignContext = (role: "buyer" | "seller"): BuyerRefundSignContext => ({
@@ -117,8 +117,8 @@ Deno.test("mocked buyer refund lifecycle: request → buyer/seller SIGN → rece
     chainId: 56, transactionHash: BROADCAST_TX_HASH, blockHash: "0x" + "e".repeat(64),
     blockNumber: "123456", blockTimestamp: "2026-11-16T12:00:00.000Z", confirmations: 12,
     safeAddress: SAFE, safeTxHash: SAFE_TX_HASH, tokenContract: TOKEN,
-    buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", platformWallet: PLATFORM_WALLET,
-    platformFeeAmount: "0.75", decisionId: DECISION, decisionHash: DECISION_HASH,
+    buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.625", sellerWallet: SELLER_WALLET, sellerPayoutAmount: "0", platformWallet: PLATFORM_WALLET,
+    platformFeeAmount: "0.375", decisionId: DECISION, decisionHash: DECISION_HASH,
     termsHash: TERMS_HASH, executionSuccess: true,
   };
   const finalizeResponse = await handleBuyerRefundFinalization(
@@ -128,7 +128,7 @@ Deno.test("mocked buyer refund lifecycle: request → buyer/seller SIGN → rece
       isAdmin: async (id) => id === ADMIN,
       loadFreshContext: async () => finalizationContext,
       verifyReceipt: async (expected) => {
-        assert(expected.broadcastTxHash === BROADCAST_TX_HASH && expected.buyerRefundAmount === "9.25", "receipt expectation mismatch");
+        assert(expected.broadcastTxHash === BROADCAST_TX_HASH && expected.buyerRefundAmount === "9.625", "receipt expectation mismatch");
         receiptVerified = true;
         return verifiedReceipt;
       },
@@ -197,8 +197,8 @@ Deno.test("mocked buyer refund lifecycle rejects forged authority, invalid signe
     currentThreshold: 2, requiredSignatures: 2, transactionStatus: "signed",
     expectation: {
       broadcastTxHash: BROADCAST_TX_HASH, safeTxHash: SAFE_TX_HASH, safeAddress: SAFE,
-      tokenContract: TOKEN, buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25",
-      originalDealAmount: "10", platformWallet: PLATFORM_WALLET, platformFeeAmount: "0.75",
+      tokenContract: TOKEN, buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.625",
+      sellerWallet: SELLER_WALLET, sellerPayoutAmount: "0", originalDealAmount: "10", platformWallet: PLATFORM_WALLET, platformFeeAmount: "0.375",
       minConfirmations: 12, decisionId: DECISION, decisionHash: DECISION_HASH, termsHash: TERMS_HASH,
     },
   };
@@ -206,8 +206,8 @@ Deno.test("mocked buyer refund lifecycle rejects forged authority, invalid signe
     chainId: 56, transactionHash: "0x" + "f".repeat(64), blockHash: "0x" + "e".repeat(64),
     blockNumber: "123456", blockTimestamp: "2026-11-16T12:00:00.000Z", confirmations: 12,
     safeAddress: SAFE, safeTxHash: SAFE_TX_HASH, tokenContract: TOKEN,
-    buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", platformWallet: PLATFORM_WALLET,
-    platformFeeAmount: "0.75", decisionId: DECISION, decisionHash: DECISION_HASH,
+    buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.625", sellerWallet: SELLER_WALLET, sellerPayoutAmount: "0", platformWallet: PLATFORM_WALLET,
+    platformFeeAmount: "0.375", decisionId: DECISION, decisionHash: DECISION_HASH,
     termsHash: TERMS_HASH, executionSuccess: true,
   };
   const deniedFinalize = await handleBuyerRefundFinalization(

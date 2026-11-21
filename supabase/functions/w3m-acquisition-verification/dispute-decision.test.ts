@@ -25,6 +25,7 @@ const command: W3MDisputeDecisionCommand = {
 };
 const canonicalInput: W3MCanonicalDisputeDecisionInput = {
   ...command,
+  sellerPayoutAmount: "0", platformFeeAmount: "7.5",
   evidenceRefs: command.evidenceRefs.map((item, index): W3MCanonicalDisputeEvidenceReference => ({ ...item, contentHash: index === 0 ? "11".repeat(32) : "22".repeat(32) })),
   priorState: { dealStatus: "disputed", dealDisputeStatus: "under_review", disputeRecordStatus: "open" },
   decisionId, decidedBy: actorId,
@@ -80,7 +81,7 @@ Deno.test("canonical decision hash is stable across evidence reference ordering"
 Deno.test("canonical decision hash changes when outcome, reason, evidence, or terms version changes", async () => {
   const base = await buildW3MCanonicalDisputeDecision(canonicalInput);
   const variants = await Promise.all([
-    buildW3MCanonicalDisputeDecision({ ...canonicalInput, outcome: "seller_wins", buyerRefundAmount: undefined }),
+    buildW3MCanonicalDisputeDecision({ ...canonicalInput, outcome: "seller_wins", buyerRefundAmount: undefined, sellerPayoutAmount: undefined, platformFeeAmount: undefined }),
     buildW3MCanonicalDisputeDecision({ ...canonicalInput, reason: canonicalInput.reason + " Additional finding." }),
     buildW3MCanonicalDisputeDecision({ ...canonicalInput, evidenceRefs: [{ source: "deal_message", recordId: assetId, contentHash: "33".repeat(32) }] }),
     buildW3MCanonicalDisputeDecision({ ...canonicalInput, termsVersion: "3" }),

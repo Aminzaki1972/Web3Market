@@ -33,7 +33,7 @@ begin
   );
   insert into public.deal_release_policies(
     id, deal_id, status, chain_id, safe_address, token_contract,
-    deal_amount, fee_percent, fee_amount, seller_net_amount,
+    deal_amount, commission_basis_amount, fee_percent, fee_amount, seller_net_amount,
     seller_wallet, platform_wallet, safe_nonce
   ) values (
     '50000000-0000-0000-0000-000000000001',
@@ -41,7 +41,7 @@ begin
     'locked', 56,
     '0x2222222222222222222222222222222222222222',
     '0x55d398326f99059ff775485246999027b3197955',
-    100.000000000000000001, 7.5, 7.500000000000000000, 92.500000000000000001,
+    100.000000000000000001, 50.000000000000000001, 7.5, 3.750000000000000000, 96.250000000000000001,
     '0x4444444444444444444444444444444444444444',
     '0x2B15cC63eE3b833F502C065767695Fa2B584f8c9', 7
   );
@@ -51,8 +51,9 @@ begin
 
   if v.deal_status <> 'funded'
      or v.deal_amount <> '100.000000000000000001'
-     or v.policy_fee_amount <> '7.500000000000000000'
-     or v.policy_seller_net_amount <> '92.500000000000000001'
+     or v.policy_commission_basis_amount <> '50.000000000000000001'
+     or v.policy_fee_amount <> '3.750000000000000000'
+     or v.policy_seller_net_amount <> '96.250000000000000001'
      or v.deal_chain_id <> '56'
      or v.policy_safe_nonce <> '7'
      or v.buyer_wallet <> '0x5555555555555555555555555555555555555555'

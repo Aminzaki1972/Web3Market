@@ -30,6 +30,7 @@ import { readCanonicalBnbSafeTransactionFactsAtBlock } from "../w3m-acquisition-
 import { readCanonicalBnbUsdtBalance } from "../w3m-acquisition-verification/bnb-safe-usdt-balance-reader.ts";
 import { persistBuyerRefundRequestAtomically } from "../w3m-acquisition-verification/buyer-refund-request-persistence-adapter.ts";
 import type { W3MRpcClient } from "../w3m-acquisition-verification/supabase-rpc-adapter.ts";
+import { authenticateVerifiedAdminAal2 } from "../w3m-acquisition-verification/verified-admin-aal2.ts";
 
 
 type W3MRefundRequestEndpointDependencies = {
@@ -155,10 +156,7 @@ export function createW3MBuyerRefundRequestEndpoint(overrides: Partial<W3MRefund
   };
 
   const response = await deps.handleRequest(request, {
-    authenticate: async (token) => {
-      const { data, error } = await supabase.auth.getUser(token);
-      return error || !data.user?.id ? null : data.user.id;
-    },
+    authenticate: async (token) => await authenticateVerifiedAdminAal2(supabase, token),
     isAdmin: async (actorId) => {
       const { data, error } = await supabase.from("profiles").select("id,role").eq("id", actorId).maybeSingle();
       if (error) throw new Error("Admin lookup failed");
@@ -229,8 +227,8 @@ export function createW3MBuyerRefundRequestEndpoint(overrides: Partial<W3MRefund
           !["locked", "ready"].includes(String(signedPolicy.status)) ||
           (BigInt(decimalUnits(text(signedPolicy.feeAmount, "Signed policy fee amount"))) +
             BigInt(decimalUnits(text(signedPolicy.sellerNetAmount, "Signed policy seller net"))) !== BigInt(decimalUnits(dealAmount))) ||
-          BigInt(decimalUnits(text(signedPolicy.feeAmount, "Signed policy fee amount"))) !==
-            ((BigInt(decimalUnits(dealAmount)) * 75n + 500n) / 1000n)) {
+          BigInt(decimalUnits(text(signedPolicy.feeAmount, "Signed policy fee amount"))) < 0n ||
+          text(signedPolicy.feeAmount, "Signed policy fee amount") !== text(decision.platform_fee_amount, "Decision platform fee amount")) {
         throw new Error("Canonical signed terms do not match the current deal or pinned agreement");
       }
       const recomputedTermsHash = await deps.sha256Hex(deps.canonicalJson(canonicalTerms));
@@ -302,6 +300,8 @@ export function createW3MBuyerRefundRequestEndpoint(overrides: Partial<W3MRefund
           disputeId: text(dispute.id, "Dispute ID"), outcome: "buyer_wins",
           decisionHash: text(decision.decision_hash, "Decision hash").replace(/^0x/i, ""),
           termsHash, buyerRefundAmount: text(decision.buyer_refund_amount, "Buyer refund amount"),
+          sellerPayoutAmount: text(decision.seller_payout_amount, "Seller payout amount"),
+          platformFeeAmount: text(decision.platform_fee_amount, "Platform fee amount"),
         },
         terms: {
           dealId: dealIdFromSnapshot, termsHash, originalDealAmount: dealAmount,
@@ -327,14 +327,16 @@ export function createW3MBuyerRefundRequestEndpoint(overrides: Partial<W3MRefund
       const intent = deps.buildIntent(context);
       const built = deps.buildSafeTransaction(intent, safeConfig.nonce);
       const decoded = deps.decodeMultiSend(built.safeTransaction.data);
-      if (!decoded.valid || decoded.calls.length !== 2 ||
+      if (!decoded.valid || decoded.calls.length !== 3 ||
           decoded.calls.some((call) => call.operation !== 0 || call.value !== "0" ||
             call.to.toLowerCase() !== W3M_BNB_USDT || call.method !== "transfer") ||
           decoded.calls[0].recipient?.toLowerCase() !== buyerWallet ||
           decoded.calls[0].amount !== built.innerTransfers[0].amountUnits ||
-          decoded.calls[1].recipient?.toLowerCase() !== PLATFORM ||
-          decoded.calls[1].amount !== built.innerTransfers[1].amountUnits) {
-        throw new Error("Decoded MultiSend payload does not match the two approved refund transfers");
+          decoded.calls[1].recipient?.toLowerCase() !== sellerWallet ||
+          decoded.calls[1].amount !== built.innerTransfers[1].amountUnits ||
+          decoded.calls[2].recipient?.toLowerCase() !== PLATFORM ||
+          decoded.calls[2].amount !== built.innerTransfers[2].amountUnits) {
+        throw new Error("Decoded MultiSend payload does not match the three approved refund transfers");
       }
 
       const safeTxFacts = await deps.readSafeTransactionFacts(rpc, {

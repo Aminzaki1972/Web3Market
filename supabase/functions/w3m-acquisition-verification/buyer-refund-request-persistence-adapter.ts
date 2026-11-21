@@ -46,6 +46,9 @@ export async function persistBuyerRefundRequestAtomically(
  requiredText(intent.termsHash,"Terms hash");
  requiredText(intent.safeAddress,"Safe address");
  requiredText(intent.buyerRecipient,"Buyer refund recipient");
+ requiredText(intent.sellerRecipient,"Seller payout recipient");
+ requiredText(intent.sellerPayoutAmount,"Seller payout amount");
+ requiredText(intent.platformFeeAmount,"Platform fee amount");
  requiredText(safeTransaction.data,"Safe transaction calldata");
  requiredText(safeTransaction.to,"Safe transaction target");
  requiredText(safeFacts.safe_tx_hash,"Live Safe transaction hash");
@@ -56,7 +59,10 @@ export async function persistBuyerRefundRequestAtomically(
     !UUID.test(intent.decisionId)||!UUID.test(intent.disputeId)||
     !/^[0-9a-f]{64}$/i.test(intent.decisionHash.replace(/^0x/i,""))||
     !/^[0-9a-f]{64}$/i.test(intent.termsHash)||
-    !ADDRESS.test(intent.safeAddress)||!ADDRESS.test(intent.buyerRecipient)||
+    !ADDRESS.test(intent.safeAddress)||!ADDRESS.test(intent.buyerRecipient)||!ADDRESS.test(intent.sellerRecipient)||
+    intent.buyerRecipient.toLowerCase()===intent.sellerRecipient.toLowerCase()||
+    !/^(0|[1-9][0-9]*)([.][0-9]{1,18})?$/.test(intent.sellerPayoutAmount)||
+    !/^(0|[1-9][0-9]*)([.][0-9]{1,18})?$/.test(intent.platformFeeAmount)||
     !HASH.test(safeFacts.safe_tx_hash as string)||!HASH.test(safeFacts.block_hash as string)||
     !HASH.test(fundingFacts.tx_hash as string)||!HASH.test(fundingFacts.block_hash as string)||
     safeFacts.chain_id!==56||safeFacts.threshold!==2||!ADDRESS.test(String(safeFacts.safe_address??""))||

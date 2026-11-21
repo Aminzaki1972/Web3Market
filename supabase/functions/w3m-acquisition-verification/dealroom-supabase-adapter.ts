@@ -34,6 +34,7 @@ export interface DealRoomDealRow {
 export interface DealRoomPolicyRow {
   deal_id: unknown;
   deal_amount: unknown;
+  commission_basis_amount: unknown;
   fee_percent: unknown;
   fee_amount: unknown;
   seller_net_amount: unknown;
@@ -121,6 +122,8 @@ export async function evaluateDealRoomRowsWithW3M(
       codeAudit: input.codeAudit,
       policy: {
         dealAmount: exactText(p.deal_amount, "policy deal amount"),
+        commissionBasisPercent: "50",
+        commissionBasisAmount: exactText(p.commission_basis_amount, "policy commission basis amount"),
         feePercent: exactText(p.fee_percent, "policy fee percent"),
         feeAmount: exactText(p.fee_amount, "policy fee amount"),
         sellerNetAmount: exactText(p.seller_net_amount, "policy seller net amount"),

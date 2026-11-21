@@ -1,5 +1,60 @@
 -- W3M Protocol V1: server-only, read-only exact-text Deal Room snapshot.
 -- This RPC exists only in the isolated branch until separately reviewed/approved.
+-- Add the V1 fixed commission basis before any later snapshot/signature migration reads it.
+alter table public.deal_release_policies
+  add column if not exists commission_basis_amount numeric(38,18);
+
+-- Keep legacy deal fee snapshots aligned with the V1 fixed 50% commission basis.
+create or replace function public.enforce_deal_financials_on_write()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $function$
+declare
+  owner uuid;
+  basis numeric;
+  fee numeric;
+begin
+  select owner_id into owner from public.projects where id=new.project_id;
+  if owner is null then raise exception 'Listing not found'; end if;
+  if new.buyer_id<>auth.uid() and auth.uid() is not null then raise exception 'Buyer must be the authenticated user'; end if;
+  if new.seller_id<>owner then raise exception 'Invalid seller for listing'; end if;
+  if new.amount is null or new.amount<=0 then raise exception 'Invalid deal amount'; end if;
+  basis := round(new.amount * 50 / 100, 18);
+  fee := round(basis * 7.5 / 100, 18);
+  new.platform_fee_percent := 7.5;
+  new.platform_fee := fee;
+  new.seller_net_amount := new.amount - fee;
+  new.fee_locked_at := coalesce(new.fee_locked_at, now());
+  return new;
+end;
+$function$;
+
+create or replace function public.set_web3market_deal_fee()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $function$
+declare
+  basis numeric;
+begin
+  if tg_op='INSERT' then
+    basis := round(coalesce(new.amount,0) * 50 / 100, 18);
+    new.platform_fee_percent := 7.50;
+    new.platform_fee := round(basis * 7.5 / 100, 18);
+    new.seller_net_amount := new.amount - new.platform_fee;
+    new.fee_locked_at := coalesce(new.fee_locked_at, now());
+  else
+    new.platform_fee_percent := old.platform_fee_percent;
+    new.platform_fee := old.platform_fee;
+    new.seller_net_amount := old.seller_net_amount;
+    new.fee_locked_at := old.fee_locked_at;
+  end if;
+  if coalesce(new.amount,0)<=0 then raise exception 'Deal amount must be greater than zero'; end if;
+  return new;
+end;
+$function$;
+
 create or replace function public.w3m_read_dealroom_terms_snapshot(p_deal_id uuid)
 returns table (
   deal_id text,

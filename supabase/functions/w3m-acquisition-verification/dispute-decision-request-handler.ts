@@ -11,6 +11,8 @@ export interface W3MDisputeDecisionRequestDependencies {
     outcome: "buyer_wins" | "seller_wins";
     state: string;
     buyerRefundAmount: string | null;
+    sellerPayoutAmount: string | null;
+    platformFeeAmount: string | null;
   }>;
 }
 

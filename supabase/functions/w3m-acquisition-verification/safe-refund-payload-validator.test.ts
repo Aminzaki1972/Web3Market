@@ -7,6 +7,7 @@ const SAFE = "0x1111111111111111111111111111111111111111";
 const MULTISEND = "0x2222222222222222222222222222222222222222";
 const TOKEN = "0x3333333333333333333333333333333333333333";
 const BUYER = "0x4444444444444444444444444444444444444444";
+const SELLER = "0x6666666666666666666666666666666666666666";
 const PLATFORM = "0x5555555555555555555555555555555555555555";
 const UNIT = 10n ** 18n;
 
@@ -22,14 +23,18 @@ function input(overrides: Partial<SafeRefundPayloadInput> = {}): SafeRefundPaylo
     tokenAddress: TOKEN,
     expectedTokenAddress: TOKEN,
     buyerWallet: BUYER,
+    sellerWallet: SELLER,
     platformWallet: PLATFORM,
     originalDealAmount: (100n * UNIT).toString(),
-    buyerRefundAmount: (92n * UNIT + UNIT / 2n).toString(),
+    buyerRefundAmount: (50n * UNIT).toString(),
+    sellerPayoutAmount: (425n * UNIT / 10n).toString(),
     confirmedFundedAmount: (100n * UNIT).toString(),
     platformFeeAmount: (75n * UNIT / 10n).toString(),
+    signedPlatformFeeAmount: (75n * UNIT / 10n).toString(),
     confirmedSafeBalance: (100n * UNIT).toString(),
     calls: [
-      { operation: 0, to: TOKEN, value: "0", method: "transfer", recipient: BUYER, amount: (92n * UNIT + UNIT / 2n).toString() },
+      { operation: 0, to: TOKEN, value: "0", method: "transfer", recipient: BUYER, amount: (50n * UNIT).toString() },
+      { operation: 0, to: TOKEN, value: "0", method: "transfer", recipient: SELLER, amount: (425n * UNIT / 10n).toString() },
       { operation: 0, to: TOKEN, value: "0", method: "transfer", recipient: PLATFORM, amount: (75n * UNIT / 10n).toString() },
     ],
     ...overrides,
@@ -46,19 +51,19 @@ function assertDenied(candidate: SafeRefundPayloadInput, code: string) {
   }
 }
 
-Deno.test("accepts exact buyer refund plus 7.5% of original deal value", () => {
+Deno.test("accepts exact three-party refund allocation from signed policy", () => {
   assertValid(input(), "valid buyer refund payload");
 });
 
-Deno.test("rejects commission prorated from the partial refund amount", () => {
+Deno.test("rejects a fee that differs from immutable signed policy", () => {
   const x = input({ platformFeeAmount: (69n * UNIT / 10n).toString() });
-  x.calls[1].amount = x.platformFeeAmount;
-  assertDenied(x, "PLATFORM_FEE_NOT_7_5_PERCENT_OF_ORIGINAL_DEAL");
+  x.calls[2].amount = x.platformFeeAmount;
+  assertDenied(x, "ALLOCATION_DOES_NOT_MATCH_SIGNED_DECISION_AND_TERMS");
 });
 
 Deno.test("rejects a fully allocated refund when Safe balance is below the exact transfer total", () => {
   const x = input({ confirmedSafeBalance: (9999n * UNIT / 100n).toString() });
-  assertDenied(x, "SAFE_BALANCE_INSUFFICIENT_FOR_REFUND_AND_FEE");
+  assertDenied(x, "SAFE_BALANCE_INSUFFICIENT_FOR_THREE_PARTY_ALLOCATION");
 });
 
 Deno.test("rejects a full-value refund plus fee when the confirmed deal funding cannot cover both", () => {
@@ -67,13 +72,13 @@ Deno.test("rejects a full-value refund plus fee when the confirmed deal funding 
     confirmedSafeBalance: (1075n * UNIT / 10n).toString(),
   });
   x.calls[0].amount = x.buyerRefundAmount;
-  assertDenied(x, "PARTIAL_REFUND_ALLOCATION_NOT_APPROVED");
+  assertDenied(x, "THREE_PARTY_ALLOCATION_DOES_NOT_RECONCILE_TO_CONFIRMED_FUNDING");
 });
 
-Deno.test("rejects partial refunds when the seller residual is not explicitly allocated", () => {
-  const x = input({ buyerRefundAmount: (50n * UNIT).toString() });
-  x.calls[0].amount = x.buyerRefundAmount;
-  assertDenied(x, "PARTIAL_REFUND_ALLOCATION_NOT_APPROVED");
+Deno.test("rejects partial refunds when seller allocation is missing", () => {
+  const x = input({ sellerPayoutAmount: "0" });
+  x.calls[1].amount = "0";
+  assertDenied(x, "THREE_PARTY_ALLOCATION_DOES_NOT_RECONCILE_TO_CONFIRMED_FUNDING");
 });
 
 Deno.test("bounds the refund by confirmed funding even if Safe has excess funds", () => {
@@ -89,9 +94,9 @@ Deno.test("bounds the refund by confirmed funding even if Safe has excess funds"
 Deno.test("rejects extra or missing transfer calls", () => {
   const extra = input();
   extra.calls.push({ operation: 0, to: TOKEN, value: "0", method: "transfer", recipient: BUYER, amount: "1" });
-  assertDenied(extra, "MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_AND_PLATFORM_TRANSFERS");
+  assertDenied(extra, "MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_SELLER_AND_PLATFORM_TRANSFERS");
   const missing = input({ calls: [] });
-  assertDenied(missing, "MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_AND_PLATFORM_TRANSFERS");
+  assertDenied(missing, "MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_SELLER_AND_PLATFORM_TRANSFERS");
 });
 
 Deno.test("rejects wrong buyer recipient, token, and chain", () => {
@@ -115,7 +120,7 @@ Deno.test("rejects nonzero native value and inner delegatecall", () => {
 
 Deno.test("rejects malformed amounts and invalid fee", () => {
   assertDenied(input({ buyerRefundAmount: "-1" }), "AMOUNT_FORMAT_INVALID");
-  assertDenied(input({ platformFeeAmount: "1" }), "PLATFORM_FEE_NOT_7_5_PERCENT_OF_ORIGINAL_DEAL");
+  assertDenied(input({ platformFeeAmount: "1" }), "ALLOCATION_DOES_NOT_MATCH_SIGNED_DECISION_AND_TERMS");
 });
 
 Deno.test("rejects confirmed funding that differs from original deal amount",()=>{

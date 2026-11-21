@@ -11,6 +11,8 @@ create table public.w3m_deal_dispute_decisions (
   deal_id uuid not null references public.deals(id) on delete restrict,
   outcome text not null check (outcome in ('buyer_wins','seller_wins')),
   buyer_refund_amount text,
+  seller_payout_amount text,
+  platform_fee_amount text,
   reason text not null check (length(btrim(reason)) between 20 and 5000),
   evidence_refs jsonb not null
     check (jsonb_typeof(evidence_refs) = 'array' and jsonb_array_length(evidence_refs) between 1 and 100),
@@ -28,13 +30,20 @@ create table public.w3m_deal_dispute_decisions (
   check (canonical_payload->>'disputeId' = dispute_id::text),
   check (canonical_payload->>'outcome' = outcome),
   check (canonical_payload->>'buyerRefundAmount' is not distinct from buyer_refund_amount),
+  check (canonical_payload->>'sellerPayoutAmount' is not distinct from seller_payout_amount),
+  check (canonical_payload->>'platformFeeAmount' is not distinct from platform_fee_amount),
   check (case when outcome='buyer_wins' then
-    buyer_refund_amount is not null
+    buyer_refund_amount is not null and seller_payout_amount is not null and platform_fee_amount is not null
     and buyer_refund_amount ~ '^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?$'
+    and seller_payout_amount ~ '^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?$'
+    and platform_fee_amount ~ '^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?$'
     and buyer_refund_amount !~ '[.][0-9]{0,59}0$'
-    and case when buyer_refund_amount ~ '^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?$'
-      then buyer_refund_amount::numeric > 0 else false end
-    else buyer_refund_amount is null end),
+    and seller_payout_amount !~ '[.][0-9]{0,59}0$'
+    and platform_fee_amount !~ '[.][0-9]{0,59}0$'
+    and buyer_refund_amount::numeric > 0
+    and seller_payout_amount::numeric >= 0
+    and platform_fee_amount::numeric >= 0
+    else buyer_refund_amount is null and seller_payout_amount is null and platform_fee_amount is null end),
   check (canonical_payload->>'termsVersionId' = terms_version_id::text),
   check (canonical_payload->>'termsVersion' = terms_version::text),
   check (canonical_payload->>'termsHash' = terms_hash),
@@ -92,6 +101,8 @@ declare
   v_decided_at timestamptz := clock_timestamp();
   v_reason text;
   v_refund_amount numeric;
+  v_seller_payout_amount numeric;
+  v_platform_fee_amount numeric;
   v_parent_dispute_status text;
 begin
   if p_deal_id is null or p_dispute_id is null or p_actor_id is null
@@ -216,6 +227,8 @@ begin
         'decision_hash',v_existing.decision_hash,
         'outcome',v_existing.outcome,
         'buyer_refund_amount',v_existing.buyer_refund_amount,
+        'seller_payout_amount',v_existing.seller_payout_amount,
+        'platform_fee_amount',v_existing.platform_fee_amount,
         'dispute_record_status','resolved',
         'deal_dispute_status',case when v_existing.outcome='buyer_wins'
           then 'resolved_buyer' else 'resolved_seller' end,
@@ -242,13 +255,11 @@ begin
       raise exception 'Buyer refund amount exceeds the confirmed agreed deal amount'
         using errcode = '23514';
     end if;
-    -- The current V1 buyer-refund payload has exactly two transfers (buyer + W3M).
-    -- Do not persist a partial allocation that would leave an unapproved seller residual.
-    if v_refund_amount + round(v_deal.amount * 0.075,18) <> v_deal.amount then
-      raise exception 'Buyer refund plus fixed original-value W3M fee must allocate the full confirmed deal funding; partial residual allocation is not approved'
-        using errcode = '23514';
-    end if;
+    -- The immutable decision records a three-party allocation. The signed
+    -- release-policy fee is loaded below after the latest terms row is locked.
   end if;
+
+  -- Bind the decision  end if;
 
   -- Bind the decision to the latest immutable terms and both parties'
   -- EIP-712 acceptances, including the owner-approved agreement document hash.
@@ -272,6 +283,28 @@ begin
           is distinct from '721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531' then
     raise exception 'Latest signed agreement terms are missing or misbound'
       using errcode = '23514';
+  end if;
+
+  if p_outcome = 'buyer_wins' then
+    if jsonb_typeof(v_terms.canonical_terms->'releasePolicy') is distinct from 'object'
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'commissionBasisPercent','') <> '50'
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+       or (v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount')::numeric is distinct from round(v_deal.amount * 50 / 100,18)
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'feePercent','') <> '7.5'
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'feeAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'sellerNetAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$' then
+      raise exception 'Signed release policy commission allocation is missing or malformed' using errcode = '23514';
+    end if;
+    v_platform_fee_amount := (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric;
+    if v_platform_fee_amount < 0
+       or v_platform_fee_amount is distinct from round(round(v_deal.amount * 50 / 100,18) * 7.5 / 100,18)
+       or v_platform_fee_amount + (v_terms.canonical_terms->'releasePolicy'->>'sellerNetAmount')::numeric <> v_deal.amount then
+      raise exception 'Signed release policy fee and seller net do not reconcile to the agreed deal amount' using errcode = '23514';
+    end if;
+    v_seller_payout_amount := v_deal.amount - v_refund_amount - v_platform_fee_amount;
+    if v_seller_payout_amount < 0 then
+      raise exception 'Buyer refund and signed platform fee exceed confirmed deal funding' using errcode = '23514';
+    end if;
   end if;
 
   select * into v_buyer_accept
@@ -358,6 +391,8 @@ begin
     'disputeId',p_dispute_id::text,
     'outcome',p_outcome,
     'buyerRefundAmount',p_buyer_refund_amount,
+    'sellerPayoutAmount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_seller_payout_amount) else null end,
+    'platformFeeAmount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_platform_fee_amount) else null end,
     'reason',v_reason,
     'evidenceRefs',v_evidence_refs,
     'priorState',v_prior_state,
@@ -373,11 +408,14 @@ begin
   );
 
   insert into public.w3m_deal_dispute_decisions (
-    id,dispute_id,deal_id,outcome,buyer_refund_amount,reason,evidence_refs,prior_state,
+    id,dispute_id,deal_id,outcome,buyer_refund_amount,seller_payout_amount,platform_fee_amount,reason,evidence_refs,prior_state,
     terms_version_id,terms_version,terms_hash,decided_by,decided_at,
     canonical_payload,decision_hash
   ) values (
-    v_decision_id,p_dispute_id,p_deal_id,p_outcome,p_buyer_refund_amount,v_reason,v_evidence_refs,v_prior_state,
+    v_decision_id,p_dispute_id,p_deal_id,p_outcome,p_buyer_refund_amount,
+    case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_seller_payout_amount) else null end,
+    case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_platform_fee_amount) else null end,
+    v_reason,v_evidence_refs,v_prior_state,
     v_terms.id,v_terms.terms_version,v_terms.terms_hash,p_actor_id,v_decided_at,
     v_payload,v_decision_hash
   );
@@ -406,6 +444,8 @@ begin
       'decision_hash',v_decision_hash,
       'outcome',p_outcome,
       'buyer_refund_amount',p_buyer_refund_amount,
+      'seller_payout_amount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_seller_payout_amount) else null end,
+      'platform_fee_amount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_platform_fee_amount) else null end,
       'terms_version_id',v_terms.id,
       'terms_version',v_terms.terms_version,
       'terms_hash',v_terms.terms_hash
@@ -418,6 +458,8 @@ begin
     'decision_hash',v_decision_hash,
     'outcome',p_outcome,
     'buyer_refund_amount',p_buyer_refund_amount,
+    'seller_payout_amount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_seller_payout_amount) else null end,
+    'platform_fee_amount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_platform_fee_amount) else null end,
     'dispute_record_status','resolved',
     'deal_dispute_status',v_parent_dispute_status,
     'deal_status','disputed',
@@ -459,6 +501,243 @@ as $read$
       'dispute_id', decision.dispute_id::text,
       'outcome', decision.outcome,
       'buyer_refund_amount', decision.buyer_refund_amount,
+      'seller_payout_amount', decision.seller_payout_amount,
+      'platform_fee_amount', decision.platform_fee_amount,
+      'decision_hash', decision.decision_hash,
+      'terms_version_id', decision.terms_version_id::text,
+      'terms_version', decision.terms_version::text,
+      'terms_hash', decision.terms_hash,
+      'decided_by', decision.decided_by::text,
+      'decided_at', decision.decided_at::text
+    ) end
+  )
+  from public.deals d
+  left join public.deal_disputes x on x.deal_id = d.id
+  left join public.w3m_deal_dispute_decisions decision
+    on decision.deal_id = d.id and decision.dispute_id = x.id
+  where d.id = p_deal_id;
+$read$;
+
+revoke all on function public.w3m_read_dealroom_dispute_decision_snapshot(uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.w3m_read_dealroom_dispute_decision_snapshot(uuid)
+  to service_role;
+
+commit;
+
+       or (v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount')::numeric is distinct from round(v_deal.amount * 50 / 100,18)
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'feePercent','') <> '7.5'
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'feeAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'sellerNetAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$' then
+      raise exception 'Signed release policy commission allocation is missing or malformed' using errcode = '23514';
+    end if;
+    v_platform_fee_amount := (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric;
+    if v_platform_fee_amount < 0
+       or v_platform_fee_amount + (v_terms.canonical_terms->'releasePolicy'->>'sellerNetAmount')::numeric <> v_deal.amount then
+      raise exception 'Signed release policy fee and seller net do not reconcile to the agreed deal amount' using errcode = '23514';
+    end if;
+    v_seller_payout_amount := v_deal.amount - v_refund_amount - v_platform_fee_amount;
+    if v_seller_payout_amount < 0 then
+      raise exception 'Buyer refund and signed platform fee exceed confirmed deal funding' using errcode = '23514';
+    end if;
+  end if;
+
+  select * into v_buyer_accept
+    from public.w3m_deal_agreement_acceptances a
+   where a.deal_id = p_deal_id
+     and a.terms_version_id = v_terms.id
+     and a.terms_version = v_terms.terms_version
+     and a.party_role = 'buyer'
+   for share;
+  select * into v_seller_accept
+    from public.w3m_deal_agreement_acceptances a
+   where a.deal_id = p_deal_id
+     and a.terms_version_id = v_terms.id
+     and a.terms_version = v_terms.terms_version
+     and a.party_role = 'seller'
+   for share;
+
+  if v_buyer_accept.id is null
+     or v_seller_accept.id is null
+     or v_buyer_accept.party_id is distinct from v_deal.buyer_id
+     or v_seller_accept.party_id is distinct from v_deal.seller_id
+     or v_buyer_accept.terms_hash is distinct from v_terms.terms_hash
+     or v_seller_accept.terms_hash is distinct from v_terms.terms_hash
+     or v_buyer_accept.chain_id is distinct from 56
+     or v_seller_accept.chain_id is distinct from 56
+     or lower(v_buyer_accept.safe_address) is distinct from lower(v_terms.safe_address)
+     or lower(v_seller_accept.safe_address) is distinct from lower(v_terms.safe_address) then
+    raise exception 'Both buyer and seller must have valid EIP-712 acceptances for the latest terms'
+      using errcode = '23514';
+  end if;
+
+  -- Snapshot each referenced row under a share lock, scoped to this deal.
+  -- Hash the full persisted JSONB record, not caller-supplied content.
+  for v_item in
+    select e.value
+      from jsonb_array_elements(v_requested_refs) as e(value)
+     order by e.value->>'source', e.value->>'recordId'
+  loop
+    v_source := v_item->>'source';
+    v_record_id := (v_item->>'recordId')::uuid;
+    v_snapshot := null;
+
+    if v_source = 'deal_message' then
+      select to_jsonb(m) into v_snapshot from public.deal_messages m
+       where m.id = v_record_id and m.deal_id = p_deal_id for share;
+    elsif v_source = 'deal_asset' then
+      select to_jsonb(a) into v_snapshot from public.deal_assets a
+       where a.id = v_record_id and a.deal_id = p_deal_id for share;
+    elsif v_source = 'deal_event' then
+      select to_jsonb(e) into v_snapshot from public.deal_events e
+       where e.id = v_record_id and e.deal_id = p_deal_id for share;
+    elsif v_source = 'deal_audit_log' then
+      select to_jsonb(a) into v_snapshot from public.deal_audit_logs a
+       where a.id = v_record_id and a.deal_id = p_deal_id for share;
+    end if;
+
+    if v_snapshot is null then
+      raise exception 'Evidence record is missing or belongs to another deal'
+        using errcode = '23514';
+    end if;
+    v_content_hash := encode(
+      extensions.digest(convert_to(v_snapshot::text,'UTF8'),'sha256'),
+      'hex'
+    );
+    v_evidence_refs := v_evidence_refs || jsonb_build_array(
+      jsonb_build_object(
+        'source',v_source,
+        'recordId',v_record_id::text,
+        'contentHash',v_content_hash,
+        'snapshot',v_snapshot
+      )
+    );
+  end loop;
+
+  v_prior_state := jsonb_build_object(
+    'dealStatus',v_deal.status,
+    'dealDisputeStatus',v_deal.dispute_status,
+    'disputeRecordStatus',v_dispute.status
+  );
+  v_payload := jsonb_build_object(
+    'protocol','W3M Protocol V1',
+    'decisionId',v_decision_id::text,
+    'dealId',p_deal_id::text,
+    'disputeId',p_dispute_id::text,
+    'outcome',p_outcome,
+    'buyerRefundAmount',p_buyer_refund_amount,
+    'sellerPayoutAmount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_seller_payout_amount) else null end,
+    'platformFeeAmount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_platform_fee_amount) else null end,
+    'reason',v_reason,
+    'evidenceRefs',v_evidence_refs,
+    'priorState',v_prior_state,
+    'decidedBy',p_actor_id::text,
+    'decidedAt',v_decided_at,
+    'termsVersionId',v_terms.id::text,
+    'termsVersion',v_terms.terms_version::text,
+    'termsHash',v_terms.terms_hash
+  );
+  v_decision_hash := encode(
+    extensions.digest(convert_to(v_payload::text,'UTF8'),'sha256'),
+    'hex'
+  );
+
+  insert into public.w3m_deal_dispute_decisions (
+    id,dispute_id,deal_id,outcome,buyer_refund_amount,seller_payout_amount,platform_fee_amount,reason,evidence_refs,prior_state,
+    terms_version_id,terms_version,terms_hash,decided_by,decided_at,
+    canonical_payload,decision_hash
+  ) values (
+    v_decision_id,p_dispute_id,p_deal_id,p_outcome,p_buyer_refund_amount,
+    case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_seller_payout_amount) else null end,
+    case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_platform_fee_amount) else null end,
+    v_reason,v_evidence_refs,v_prior_state,
+    v_terms.id,v_terms.terms_version,v_terms.terms_hash,p_actor_id,v_decided_at,
+    v_payload,v_decision_hash
+  );
+
+  update public.deal_disputes
+     set status = 'resolved',
+         resolution = p_outcome,
+         resolved_by = p_actor_id,
+         resolved_at = v_decided_at,
+         updated_at = v_decided_at
+   where id = p_dispute_id and deal_id = p_deal_id;
+
+  v_parent_dispute_status := case when p_outcome = 'buyer_wins'
+    then 'resolved_buyer' else 'resolved_seller' end;
+  update public.deals
+     set dispute_status = v_parent_dispute_status,
+         updated_at = v_decided_at
+   where id = p_deal_id;
+
+  insert into public.deal_audit_logs (
+    deal_id,actor_id,action,old_status,new_status,metadata,created_at
+  ) values (
+    p_deal_id,p_actor_id,'dispute_decision_recorded','disputed','disputed',
+    jsonb_build_object(
+      'decision_id',v_decision_id,
+      'decision_hash',v_decision_hash,
+      'outcome',p_outcome,
+      'buyer_refund_amount',p_buyer_refund_amount,
+      'seller_payout_amount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_seller_payout_amount) else null end,
+      'platform_fee_amount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_platform_fee_amount) else null end,
+      'terms_version_id',v_terms.id,
+      'terms_version',v_terms.terms_version,
+      'terms_hash',v_terms.terms_hash
+    ),
+    v_decided_at
+  );
+
+  return jsonb_build_object(
+    'decision_id',v_decision_id,
+    'decision_hash',v_decision_hash,
+    'outcome',p_outcome,
+    'buyer_refund_amount',p_buyer_refund_amount,
+    'seller_payout_amount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_seller_payout_amount) else null end,
+    'platform_fee_amount',case when p_outcome='buyer_wins' then public.w3m_normalize_numeric_text(v_platform_fee_amount) else null end,
+    'dispute_record_status','resolved',
+    'deal_dispute_status',v_parent_dispute_status,
+    'deal_status','disputed',
+    'idempotent_replay',false
+  );
+end;
+$decide$;
+
+revoke all on function public.w3m_admin_decide_deal_dispute(uuid,uuid,text,text,jsonb,text,uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.w3m_admin_decide_deal_dispute(uuid,uuid,text,text,jsonb,text,uuid)
+  to service_role;
+
+
+-- Server-only read model used by PREPARE/SIGN adapters to distinguish a
+-- verified seller-win decision from an active or buyer-win dispute.
+create or replace function public.w3m_read_dealroom_dispute_decision_snapshot(p_deal_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $read$
+  select jsonb_build_object(
+    'deal_id', d.id::text,
+    'deal_status', d.status,
+    'dispute_status', d.dispute_status,
+    'dispute', case when x.id is null then null else jsonb_build_object(
+      'id', x.id::text,
+      'deal_id', x.deal_id::text,
+      'status', x.status,
+      'resolution', x.resolution,
+      'resolved_by', x.resolved_by::text,
+      'resolved_at', x.resolved_at::text
+    ) end,
+    'decision', case when decision.id is null then null else jsonb_build_object(
+      'id', decision.id::text,
+      'deal_id', decision.deal_id::text,
+      'dispute_id', decision.dispute_id::text,
+      'outcome', decision.outcome,
+      'buyer_refund_amount', decision.buyer_refund_amount,
+      'seller_payout_amount', decision.seller_payout_amount,
+      'platform_fee_amount', decision.platform_fee_amount,
       'decision_hash', decision.decision_hash,
       'terms_version_id', decision.terms_version_id::text,
       'terms_version', decision.terms_version::text,

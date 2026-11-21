@@ -12,7 +12,7 @@ const input: AtomicSafePrepareInput = {
     expiresAt: "2099-01-01T00:00:00.000Z",
   },
   policy: {
-    dealAmount: "100", feePercent: "7.5", feeAmount: "7.5", sellerNetAmount: "92.5",
+    dealAmount: "100", commissionBasisAmount: "50", feePercent: "7.5", feeAmount: "3.75", sellerNetAmount: "96.25",
     sellerWallet: "0x2222222222222222222222222222222222222222",
     platformWallet: "0x2B15cC63eE3b833F502C065767695Fa2B584f8c9",
     safeAddress: "0x4444444444444444444444444444444444444444",
@@ -59,7 +59,7 @@ Deno.test("atomic PREPARE adapter sends only allowlisted normalized server field
   assertEquals(facts.owners, input.safeFacts.owners.map((owner) => owner.toLowerCase()));
   const policy = call.args.p_policy as Record<string, unknown>;
   assertEquals(Object.keys(policy).sort(), [
-    "chain_id", "deal_amount", "fee_amount", "fee_percent", "platform_wallet",
+    "chain_id", "commission_basis_amount", "commission_basis_percent", "deal_amount", "fee_amount", "fee_percent", "platform_wallet",
     "safe_address", "seller_net_amount", "seller_wallet", "status", "token_contract", "token_symbol",
   ].sort());
 });
@@ -79,7 +79,7 @@ Deno.test("atomic PREPARE adapter rejects untrusted or malformed bindings before
     ...input, safeFacts: { ...input.safeFacts, threshold: 3 } as unknown as AtomicSafePrepareInput["safeFacts"],
   }));
   await assertRejects(() => commitAtomicSafePrepare(client, {
-    ...input, policy: { ...input.policy, feePercent: "8", feeAmount: "8", sellerNetAmount: "92" },
+    ...input, policy: { ...input.policy, feePercent: "8", feeAmount: "4", sellerNetAmount: "96" },
   }));
   await assertRejects(() => commitAtomicSafePrepare(client, {
     ...input, policy: { ...input.policy, tokenContract: "0x" + "9".repeat(40) },

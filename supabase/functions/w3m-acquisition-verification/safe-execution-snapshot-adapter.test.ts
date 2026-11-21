@@ -20,8 +20,8 @@ const snapshot = {
     safe_address: "0x2222222222222222222222222222222222222222",
     token_contract: "0x3333333333333333333333333333333333333333",
     token_symbol: "USDT", expected_amount: "100.000000000000000001",
-    platform_fee: "7.500000000000000000", platform_fee_percent: "7.5",
-    seller_net_amount: "92.500000000000000001", platform_fee_amount: "7.5",
+    platform_fee: "3.750000000000000000", platform_fee_percent: "7.5",
+    seller_net_amount: "96.250000000000000001", platform_fee_amount: "3.750000000000000000",
     delivery_status: "accepted", buyer_approved_at: "2026-11-06T19:00:00Z",
     delivery_accepted_at: "2026-11-06T19:00:00Z", dispute_status: "none",
     release_tx_hash: null, buyer_agreed_at: "2026-11-06T18:00:00Z",
@@ -29,8 +29,8 @@ const snapshot = {
   },
   policy: {
     id: "76000000-0000-4000-8000-000000000006", deal_id: dealId,
-    deal_amount: "100.000000000000000001", fee_percent: "7.5",
-    fee_amount: "7.500000000000000000", seller_net_amount: "92.500000000000000001",
+    deal_amount: "100.000000000000000001", commission_basis_amount: "50.000000000000000001", fee_percent: "7.5",
+    fee_amount: "3.750000000000000000", seller_net_amount: "96.250000000000000001",
     seller_wallet: "0x4444444444444444444444444444444444444444",
     platform_wallet: "0x2B15cC63eE3b833F502C065767695Fa2B584f8c9",
     safe_address: "0x2222222222222222222222222222222222222222",
@@ -207,8 +207,8 @@ async function snapshotWithSignedAgreements() {
   const seller = signerFixture(2);
   const deal = { ...snapshot.deal, amount: "100", expected_amount: "100" };
   const policy = {
-    ...snapshot.policy, deal_amount: "100", fee_percent: "7.5",
-    fee_amount: "7.5", seller_net_amount: "92.5", seller_wallet: seller.wallet,
+    ...snapshot.policy, deal_amount: "100", commission_basis_amount: "50", fee_percent: "7.5",
+    fee_amount: "3.75", seller_net_amount: "96.25", seller_wallet: seller.wallet,
   };
   const buyerProfile = { ...snapshot.buyer_profile, wallet_address: buyer.wallet };
   const sellerProfile = { ...snapshot.seller_profile, wallet_address: seller.wallet };
@@ -228,7 +228,7 @@ async function snapshotWithSignedAgreements() {
     safeAddress: String(deal.safe_address), tokenContract: String(deal.token_contract),
     codeAudit,
     policy: {
-      dealAmount: "100", feePercent: "7.5", feeAmount: "7.5", sellerNetAmount: "92.5",
+      dealAmount: "100", commissionBasisPercent: "50", commissionBasisAmount: "50", feePercent: "7.5", feeAmount: "3.75", sellerNetAmount: "96.25",
       chainId: 56, safeAddress: String(policy.safe_address),
       tokenContract: String(policy.token_contract), sellerWallet: seller.wallet,
       platformWallet: String(policy.platform_wallet), safeNonce: "7", status: "locked",

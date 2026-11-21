@@ -328,6 +328,8 @@ as $current$
     'codeAudit', public.w3m_current_deal_code_audit_json(d.id),
     'releasePolicy', jsonb_build_object(
       'dealAmount', public.w3m_normalize_numeric_text(p.deal_amount),
+      'commissionBasisPercent', '50',
+      'commissionBasisAmount', public.w3m_normalize_numeric_text(p.commission_basis_amount),
       'feePercent', public.w3m_normalize_numeric_text(p.fee_percent),
       'feeAmount', public.w3m_normalize_numeric_text(p.fee_amount),
       'sellerNetAmount', public.w3m_normalize_numeric_text(p.seller_net_amount),
@@ -675,7 +677,8 @@ begin
       'safe_address',v_deal.safe_address,'token_contract',v_deal.token_contract,
       'updated_at',v_deal.updated_at::text),
     'policy',jsonb_build_object('deal_id',v_policy.deal_id::text,
-      'deal_amount',v_policy.deal_amount::text,'fee_percent',v_policy.fee_percent::text,
+      'deal_amount',v_policy.deal_amount::text,'commission_basis_percent','50',
+      'commission_basis_amount',v_policy.commission_basis_amount::text,'fee_percent',v_policy.fee_percent::text,
       'fee_amount',v_policy.fee_amount::text,'seller_net_amount',v_policy.seller_net_amount::text,
       'chain_id',v_policy.chain_id::text,'safe_address',v_policy.safe_address,
       'token_contract',v_policy.token_contract,'seller_wallet',v_policy.seller_wallet,

@@ -117,7 +117,8 @@ begin
     ),
     'policy',case when v_policy.id is null then null else jsonb_build_object(
       'id',v_policy.id::text,'deal_id',v_policy.deal_id::text,
-      'deal_amount',v_policy.deal_amount::text,'fee_percent',v_policy.fee_percent::text,
+      'deal_amount',v_policy.deal_amount::text,'commission_basis_percent','50',
+      'commission_basis_amount',v_policy.commission_basis_amount::text,'fee_percent',v_policy.fee_percent::text,
       'fee_amount',v_policy.fee_amount::text,'seller_net_amount',v_policy.seller_net_amount::text,
       'seller_wallet',v_policy.seller_wallet,'platform_wallet',v_policy.platform_wallet,
       'safe_address',v_policy.safe_address,'token_contract',v_policy.token_contract,

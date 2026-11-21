@@ -21,6 +21,7 @@ on:
       - "supabase/tests/w3m-protocol-v1-buyer-refund-request-snapshot.test.sql"
       - "supabase/tests/w3m-deal-payment-finalization-fixture.sql"
       - "supabase/functions/w3m-protocol-v1-dispute-decision/**"
+      - "supabase/functions/w3m-protocol-v1-admin-dispute-evidence/**"
       - "supabase/migrations/*_w3m_protocol_v1_immutable_dispute_decisions.sql"
       - "supabase/tests/w3m-protocol-v1-dispute-decisions.test.sql"
       - "docs/legal/**"
@@ -36,6 +37,8 @@ on:
       - "js/w3m-safe-wallet-execution-client.js"
       - "js/release-signing-fix.js"
       - "deal-room.html"
+      - "admin-disputes.html"
+      - "admin-review.html"
       - "supabase/migrations/20261105210000_w3m_protocol_v1_evidence_registry.sql"
       - "supabase/migrations/20261105220000_w3m_protocol_v1_trusted_signer_registry.sql"
       - "supabase/migrations/20261107110000_w3m_protocol_v1_append_only_registry.sql"
@@ -389,14 +392,15 @@ jobs:
             supabase/functions/w3m-acquisition-verification/fresh-safe-handler-context.ts \
             supabase/functions/w3m-acquisition-verification/fresh-safe-handler-context.test.ts \
             supabase/functions/w3m-protocol-v1-finalize-safe-release/index.ts \
-            supabase/functions/w3m-protocol-v1-dispute-decision/index.ts
+            supabase/functions/w3m-protocol-v1-dispute-decision/index.ts \
+            supabase/functions/w3m-protocol-v1-admin-dispute-evidence/index.ts
       - name: Test decision engine
         run: deno test supabase/functions/w3m-acquisition-verification/decision-engine.test.ts
       - name: Test settlement gate
         run: deno test supabase/functions/w3m-acquisition-verification/settlement-gate.test.ts
       - name: Test Safe payload validator
         run: deno test supabase/functions/w3m-acquisition-verification/safe-payload-validator.test.ts
-      - name: Test fixed original-value dispute refund commission
+      - name: Test signed-fee three-party dispute allocation
         run: deno test supabase/functions/w3m-acquisition-verification/dispute-refund-commission.test.ts
       - name: Test buyer refund Safe payload validator
         run: deno test supabase/functions/w3m-acquisition-verification/safe-refund-payload-validator.test.ts
@@ -476,6 +480,16 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/dispute-decision.test.ts
       - name: Test authenticated admin-only dispute decision boundary
         run: deno test supabase/functions/w3m-acquisition-verification/dispute-decision-request-handler.test.ts
+      - name: Test server-verified administrator AAL2 gate
+        run: deno test supabase/functions/w3m-acquisition-verification/verified-admin-aal2.test.ts
+      - name: Test admin dispute page stays read-only in preview
+        run: deno test --allow-read=admin-disputes.html supabase/functions/w3m-acquisition-verification/admin-disputes-page-contract.test.ts
+      - name: Test dispute decision Edge Function AAL2 composition
+        run: deno test --allow-read=supabase/functions/w3m-protocol-v1-dispute-decision/index.ts supabase/functions/w3m-acquisition-verification/dispute-decision-endpoint-contract.test.ts
+      - name: Test read-only admin dispute evidence endpoint source contract
+        run: deno test --allow-read=supabase/functions/w3m-protocol-v1-admin-dispute-evidence/index.ts supabase/functions/w3m-acquisition-verification/admin-dispute-evidence-endpoint-contract.test.ts
+      - name: Test admin dispute evidence HTTP behavior with mocked Supabase
+        run: deno test supabase/functions/w3m-acquisition-verification/admin-dispute-evidence-http.integration.test.ts
       - name: Test server-side deal agreement signing service
         run: deno test supabase/functions/w3m-acquisition-verification/deal-agreement-service.test.ts
       - name: Test authenticated deal agreement request boundary

@@ -12,10 +12,12 @@ create table public.w3m_buyer_refund_requests (
   terms_hash text not null check (terms_hash ~ '^[0-9a-f]{64}$'),
   original_deal_amount numeric(38,18) not null check (original_deal_amount > 0),
   refund_amount numeric(38,18) not null check (refund_amount > 0),
-  platform_fee_amount numeric(38,18) not null check (platform_fee_amount > 0),
+  seller_payout_amount numeric(38,18) not null check (seller_payout_amount >= 0),
+  platform_fee_amount numeric(38,18) not null check (platform_fee_amount >= 0),
   funded_amount numeric(38,18) not null check (funded_amount > 0),
   safe_balance numeric(38,18) not null check (safe_balance > 0),
   buyer_wallet text not null check (buyer_wallet ~ '^0x[0-9a-f]{40}$'),
+  seller_wallet text not null check (seller_wallet ~ '^0x[0-9a-f]{40}$'),
   platform_wallet text not null check (platform_wallet = lower('0x2B15cC63eE3b833F502C065767695Fa2B584f8c9')),
   token_address text not null check (token_address = lower('0x55d398326f99059ff775485246999027b3197955')),
   chain_id integer not null check (chain_id = 56),
@@ -31,9 +33,9 @@ create table public.w3m_buyer_refund_requests (
   created_by uuid not null references auth.users(id) on delete restrict,
   created_at timestamptz not null default now(),
   check (refund_amount <= funded_amount),
-  check (platform_fee_amount = round(original_deal_amount * 0.075,18)),
-  check (refund_amount + platform_fee_amount = funded_amount),
-  check (refund_amount + platform_fee_amount <= safe_balance),
+  check (refund_amount + seller_payout_amount + platform_fee_amount = funded_amount),
+  check (refund_amount + seller_payout_amount + platform_fee_amount <= safe_balance),
+  check (buyer_wallet <> seller_wallet and buyer_wallet <> platform_wallet and seller_wallet <> platform_wallet),
   unique (deal_id, dispute_id)
 );
 create index w3m_buyer_refund_requests_deal_idx
@@ -138,7 +140,9 @@ begin
      or v_decision.decision_hash <> v_request.decision_hash
      or v_decision.terms_hash <> v_request.terms_hash
      or v_decision.buyer_refund_amount is null
-     or v_decision.buyer_refund_amount::numeric <> v_request.refund_amount then
+     or v_decision.buyer_refund_amount::numeric <> v_request.refund_amount
+     or v_decision.seller_payout_amount::numeric <> v_request.seller_payout_amount
+     or v_decision.platform_fee_amount::numeric <> v_request.platform_fee_amount then
     raise exception 'Immutable buyer-win decision binding mismatch' using errcode='23514';
   end if;
   if v_deal.status is distinct from 'disputed' or v_deal.dispute_status is distinct from 'resolved_buyer'
@@ -152,7 +156,9 @@ begin
    where id=v_decision.terms_version_id and deal_id=v_deal.id for share;
   if not found or v_terms.terms_hash <> v_request.terms_hash
      or v_terms.terms_version <> v_decision.terms_version
-     or lower(v_terms.safe_address) <> v_request.safe_address then
+     or lower(v_terms.safe_address) <> v_request.safe_address
+     or v_terms.canonical_terms->'releasePolicy'->>'feePercent' is distinct from '7.5'
+     or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from v_request.platform_fee_amount then
     raise exception 'Signed terms binding changed' using errcode='23514';
   end if;
 
@@ -161,7 +167,8 @@ begin
   if v_buyer.wallet_verified is distinct from true or v_buyer.wallet_verified_at is null
      or v_seller.wallet_verified is distinct from true or v_seller.wallet_verified_at is null
      or v_buyer.wallet_address is null or v_seller.wallet_address is null
-     or lower(v_buyer.wallet_address) <> v_request.buyer_wallet then
+     or lower(v_buyer.wallet_address) <> v_request.buyer_wallet
+     or lower(v_seller.wallet_address) <> v_request.seller_wallet then
     raise exception 'Buyer verified wallet changed or is not bound' using errcode='42501';
   end if;
 

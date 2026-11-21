@@ -148,6 +148,8 @@ async function loadSigningContext(client: W3MRpcClient, dealId: string): Promise
     agreementDocument,
     policy: {
       dealAmount: decimal(policy.deal_amount, "Policy deal amount"),
+      commissionBasisPercent: "50",
+      commissionBasisAmount: decimal(policy.commission_basis_amount, "Policy commission basis amount"),
       feePercent: decimal(policy.fee_percent, "Policy fee percent"),
       feeAmount: decimal(policy.fee_amount, "Policy fee amount"),
       sellerNetAmount: decimal(policy.seller_net_amount, "Seller net amount"),

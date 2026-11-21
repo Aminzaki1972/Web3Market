@@ -18,8 +18,10 @@ create table public.w3m_buyer_refund_receipts (
   token_address text not null check (token_address = lower('0x55d398326f99059ff775485246999027b3197955')),
   buyer_wallet text not null check (buyer_wallet ~ '^0x[0-9a-f]{40}$'),
   buyer_refund_amount numeric(38,18) not null check (buyer_refund_amount > 0),
+  seller_wallet text not null check (seller_wallet ~ '^0x[0-9a-f]{40}$'),
+  seller_payout_amount numeric(38,18) not null check (seller_payout_amount >= 0),
   platform_wallet text not null check (platform_wallet = lower('0x2b15cc63ee3b833f502c065767695fa2b584f8c9')),
-  platform_fee_amount numeric(38,18) not null check (platform_fee_amount > 0),
+  platform_fee_amount numeric(38,18) not null check (platform_fee_amount >= 0),
   receipt_block_number text not null check (receipt_block_number ~ '^0x[0-9a-f]+$'),
   receipt_block_hash text not null check (receipt_block_hash ~ '^0x[0-9a-f]{64}$'),
   confirmations integer not null check (confirmations >= 1),
@@ -28,7 +30,8 @@ create table public.w3m_buyer_refund_receipts (
   server_authorization jsonb not null check (jsonb_typeof(server_authorization) = 'object'),
   finalized_by uuid not null references auth.users(id) on delete restrict,
   finalized_at timestamptz not null default clock_timestamp(),
-  check (buyer_refund_amount + platform_fee_amount > 0)
+  check (buyer_refund_amount + seller_payout_amount + platform_fee_amount > 0),
+  check (buyer_wallet <> seller_wallet and buyer_wallet <> platform_wallet and seller_wallet <> platform_wallet)
 );
 create index w3m_buyer_refund_receipts_deal_idx
   on public.w3m_buyer_refund_receipts(deal_id, finalized_at desc);
@@ -78,6 +81,7 @@ declare
   v_confirmations integer;
   v_fee numeric(38,18);
   v_refund numeric(38,18);
+  v_seller_payout numeric(38,18);
   v_original numeric(38,18);
 begin
   if p_actor_id is null or p_deal_id is null or p_request_id is null or p_decision_id is null
@@ -115,6 +119,7 @@ begin
      or coalesce(p_verified_receipt->>'safeAddress','') !~ '^0x[0-9a-f]{40}$'
      or coalesce(p_verified_receipt->>'tokenContract','') !~ '^0x[0-9a-f]{40}$'
      or coalesce(p_verified_receipt->>'buyerWallet','') !~ '^0x[0-9a-f]{40}$'
+     or coalesce(p_verified_receipt->>'sellerWallet','') !~ '^0x[0-9a-f]{40}$'
      or coalesce(p_verified_receipt->>'platformWallet','') !~ '^0x[0-9a-f]{40}$' then
     raise exception 'Verified canonical BNB refund receipt is malformed or unsuccessful' using errcode='23514';
   end if;
@@ -124,7 +129,7 @@ begin
   v_confirmations := (p_verified_receipt->>'confirmations')::integer;
 
   -- The Edge Function has independently verified the canonical BNB receipt,
-  -- exact two USDT transfers, Safe execution event, block hash and confirmations.
+  -- exact three USDT transfers, Safe execution event, block hash and confirmations.
   -- SQL persists that attestation; it does not claim to query or verify a blockchain.
 
   select * into v_request from public.w3m_buyer_refund_requests where id=p_request_id;
@@ -150,6 +155,7 @@ begin
   end if;
 
   if coalesce(p_verified_receipt->>'buyerRefundAmount','') !~ '^[0-9]+([.][0-9]{1,18})?$'
+     or coalesce(p_verified_receipt->>'sellerPayoutAmount','') !~ '^[0-9]+([.][0-9]{1,18})?$'
      or coalesce(p_verified_receipt->>'platformFeeAmount','') !~ '^[0-9]+([.][0-9]{1,18})?$'
      or v_confirmations < 6 then
     raise exception 'Verified refund receipt amounts or confirmations are invalid' using errcode='23514';
@@ -164,12 +170,14 @@ begin
        and v_existing.chain_id=56 and v_existing.safe_address=lower(p_verified_receipt->>'safeAddress')
        and v_existing.token_address=lower(p_verified_receipt->>'tokenContract')
        and v_existing.buyer_wallet=lower(p_verified_receipt->>'buyerWallet')
+       and v_existing.seller_wallet=lower(p_verified_receipt->>'sellerWallet')
        and v_existing.platform_wallet=lower(p_verified_receipt->>'platformWallet')
        and v_existing.receipt_block_number=v_block_number
        and v_existing.receipt_block_hash=v_block_hash
        and v_existing.confirmations>=6 and v_confirmations>=6
        and v_existing.execution_success is true
        and (p_verified_receipt->>'buyerRefundAmount')::numeric=v_existing.buyer_refund_amount
+       and (p_verified_receipt->>'sellerPayoutAmount')::numeric=v_existing.seller_payout_amount
        and (p_verified_receipt->>'platformFeeAmount')::numeric=v_existing.platform_fee_amount then
       return jsonb_build_object('finalized',true,'idempotent_replay',true,
         'receipt_id',v_existing.id,'request_id',p_request_id,'deal_id',p_deal_id,
@@ -187,7 +195,9 @@ begin
      or v_request.decision_hash is distinct from p_decision_hash
      or v_request.terms_hash is distinct from p_terms_hash
      or v_decision.buyer_refund_amount is null
-     or v_decision.buyer_refund_amount::numeric is distinct from v_request.refund_amount then
+     or v_decision.buyer_refund_amount::numeric is distinct from v_request.refund_amount
+     or v_decision.seller_payout_amount::numeric is distinct from v_request.seller_payout_amount
+     or v_decision.platform_fee_amount::numeric is distinct from v_request.platform_fee_amount then
     raise exception 'Immutable buyer-win decision binding mismatch' using errcode='23514';
   end if;
 
@@ -199,22 +209,25 @@ begin
      or v_terms.buyer_id is distinct from v_deal.buyer_id
      or v_terms.seller_id is distinct from v_deal.seller_id
      or v_terms.chain_id is distinct from 56
-     or lower(v_terms.safe_address) is distinct from v_request.safe_address then
+     or lower(v_terms.safe_address) is distinct from v_request.safe_address
+     or v_terms.canonical_terms->'releasePolicy'->>'commissionBasisPercent' is distinct from '50'
+     or (v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount')::numeric is distinct from round(v_request.original_deal_amount * 50 / 100,18)
+     or v_terms.canonical_terms->'releasePolicy'->>'feePercent' is distinct from '7.5'
+     or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from round(round(v_request.original_deal_amount * 50 / 100,18) * 7.5 / 100,18)
+     or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from v_request.platform_fee_amount then
     raise exception 'Signed deal terms no longer match the refund decision' using errcode='23514';
   end if;
 
   v_original := v_request.original_deal_amount;
   v_refund := v_request.refund_amount;
+  v_seller_payout := v_request.seller_payout_amount;
   v_fee := v_request.platform_fee_amount;
   if v_original is distinct from v_request.funded_amount
      or v_original is distinct from v_deal.amount
-     or v_fee <> round(v_original * 0.075,18)
-     or v_refund + v_fee <> v_original
-     or v_refund + v_fee > v_request.safe_balance then
-    raise exception 'Buyer refund and fixed 7.5%% commission do not fully allocate confirmed funding' using errcode='23514';
-  end if;
-
-  if v_deal.status is distinct from 'disputed'
+     or v_refund + v_seller_payout + v_fee <> v_original
+     or v_original > v_request.safe_balance then
+    raise exception 'Buyer, seller and signed platform allocations do not reconcile to confirmed funding' using errcode='23514';
+  end if;  if v_deal.status is distinct from 'disputed'
      or v_deal.dispute_status is distinct from 'resolved_buyer'
      or v_deal.payment_status is distinct from 'confirmed'
      or v_deal.chain_id is distinct from 56
@@ -242,10 +255,13 @@ begin
   if lower(p_verified_receipt->>'safeAddress') is distinct from v_request.safe_address
      or lower(p_verified_receipt->>'tokenContract') is distinct from v_request.token_address
      or lower(p_verified_receipt->>'buyerWallet') is distinct from v_request.buyer_wallet
+     or lower(p_verified_receipt->>'sellerWallet') is distinct from v_request.seller_wallet
      or lower(p_verified_receipt->>'platformWallet') is distinct from v_request.platform_wallet
      or coalesce(p_verified_receipt->>'buyerRefundAmount','') !~ '^[0-9]+([.][0-9]{1,18})?$'
+     or coalesce(p_verified_receipt->>'sellerPayoutAmount','') !~ '^[0-9]+([.][0-9]{1,18})?$'
      or coalesce(p_verified_receipt->>'platformFeeAmount','') !~ '^[0-9]+([.][0-9]{1,18})?$'
      or (p_verified_receipt->>'buyerRefundAmount')::numeric is distinct from v_refund
+     or (p_verified_receipt->>'sellerPayoutAmount')::numeric is distinct from v_seller_payout
      or (p_verified_receipt->>'platformFeeAmount')::numeric is distinct from v_fee
      or v_confirmations < 6 then
     raise exception 'Receipt transfers or chain confirmations do not match the immutable refund request' using errcode='23514';
@@ -264,6 +280,7 @@ begin
     id,request_id,deal_id,dispute_id,decision_id,safe_transaction_id,
     decision_hash,terms_hash,safe_tx_hash,broadcast_tx_hash,chain_id,
     safe_address,token_address,buyer_wallet,buyer_refund_amount,
+    seller_wallet,seller_payout_amount,
     platform_wallet,platform_fee_amount,receipt_block_number,receipt_block_hash,
     confirmations,execution_success,verified_receipt,server_authorization,
     finalized_by,finalized_at
@@ -271,7 +288,7 @@ begin
     v_receipt_id,p_request_id,p_deal_id,v_request.dispute_id,p_decision_id,
     v_request.safe_transaction_id,p_decision_hash,p_terms_hash,p_safe_tx_hash,
     p_broadcast_tx_hash,56,v_request.safe_address,v_request.token_address,
-    v_request.buyer_wallet,v_refund,v_request.platform_wallet,v_fee,
+    v_request.buyer_wallet,v_refund,v_request.seller_wallet,v_seller_payout,v_request.platform_wallet,v_fee,
     v_block_number,v_block_hash,v_confirmations,true,p_verified_receipt,
     p_server_authorization,p_actor_id,v_now
   );
@@ -296,7 +313,7 @@ begin
       'terms_hash',p_terms_hash,'safe_tx_hash',p_safe_tx_hash,
       'broadcast_tx_hash',p_broadcast_tx_hash,'receipt_block_number',v_block_number,
       'receipt_block_hash',v_block_hash,'confirmations',v_confirmations,
-      'buyer_refund_amount',v_refund::text,'platform_fee_amount',v_fee::text,
+      'buyer_refund_amount',v_refund::text,'seller_payout_amount',v_seller_payout::text,'platform_fee_amount',v_fee::text,
       'chain_id',56,'safe_address',v_request.safe_address
     ),v_now
   );

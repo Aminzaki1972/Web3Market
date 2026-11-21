@@ -56,9 +56,11 @@ Deno.test("Deal Room W3M service computes terms and blocks when no report exists
       },
       policy: {
         dealAmount: "100",
+        commissionBasisPercent: "50",
+        commissionBasisAmount: "50",
         feePercent: "7.5",
-        feeAmount: "7.5",
-        sellerNetAmount: "92.5",
+        feeAmount: "3.75",
+        sellerNetAmount: "96.25",
         chainId: 56,
         safeAddress: "0x2222222222222222222222222222222222222222",
         tokenContract: "0x3333333333333333333333333333333333333333",

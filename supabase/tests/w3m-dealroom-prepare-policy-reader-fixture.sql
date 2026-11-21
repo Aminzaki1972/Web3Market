@@ -12,9 +12,9 @@ as $function$
       jsonb_build_object(
         'valid', true,
         'deal_amount', 100.000000000000000001::numeric,
-        'fee_percent', 7.500000000000000000::numeric,
-        'fee_amount', 7.500000000000000000::numeric,
-        'seller_net_amount', 92.500000000000000001::numeric
+        'fee_percent', 7.5::numeric,
+        'fee_amount', 3.750000000000000000::numeric,
+        'seller_net_amount', 96.250000000000000001::numeric
       )
   end;
 $function$;

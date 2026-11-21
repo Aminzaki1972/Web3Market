@@ -18,8 +18,8 @@ export async function finalizeBuyerRefundAtomically(client:W3MRpcClient,input:Bu
     !HASH.test(input.safeTransactionHash)||!HASH.test(input.broadcastTxHash))throw new Error("Buyer refund finalization identity or hash is malformed.");
  const r=input.receipt,a=input.serverAuthorization;
  const e=input.expectation;
- const allocation=calculateW3MDisputeRefundFunding({originalAgreedDealValue:e.originalDealAmount,authorizedBuyerRefundAmount:e.buyerRefundAmount,confirmedFundedAmount:e.originalDealAmount,confirmedSafeBalance:e.originalDealAmount});
- if(!allocation.valid||allocation.platformFeeAmount!==e.platformFeeAmount)throw new Error("Buyer refund expectation does not fully allocate the original deal value and fixed 7.5% fee.");
+ const allocation=calculateW3MDisputeRefundFunding({originalAgreedDealValue:e.originalDealAmount,authorizedBuyerRefundAmount:e.buyerRefundAmount,signedPlatformFeeAmount:e.platformFeeAmount,confirmedFundedAmount:e.originalDealAmount,confirmedSafeBalance:e.originalDealAmount});
+ if(!allocation.valid||allocation.platformFeeAmount!==e.platformFeeAmount||allocation.sellerPayoutAmount!==e.sellerPayoutAmount)throw new Error("Buyer refund expectation does not fully allocate the original deal value and fixed 7.5% fee.");
  if(e.broadcastTxHash.toLowerCase()!==input.broadcastTxHash.toLowerCase()||e.safeTxHash.toLowerCase()!==input.safeTransactionHash.toLowerCase()||
     e.decisionId!==input.decisionId||e.decisionHash.replace(/^0x/i,"").toLowerCase()!==input.decisionHash.replace(/^0x/i,"").toLowerCase()||
     e.termsHash.replace(/^0x/i,"").toLowerCase()!==input.termsHash.replace(/^0x/i,"").toLowerCase()||
@@ -29,6 +29,7 @@ export async function finalizeBuyerRefundAtomically(client:W3MRpcClient,input:Bu
     r.termsHash.replace(/^0x/i,"").toLowerCase()!==input.termsHash.replace(/^0x/i,"").toLowerCase()||
     r.safeAddress.toLowerCase()!==e.safeAddress.toLowerCase()||r.tokenContract.toLowerCase()!==e.tokenContract.toLowerCase()||
     r.buyerWallet.toLowerCase()!==e.buyerWallet.toLowerCase()||r.buyerRefundAmount!==e.buyerRefundAmount||
+    r.sellerWallet.toLowerCase()!==e.sellerWallet.toLowerCase()||r.sellerPayoutAmount!==e.sellerPayoutAmount||
     r.platformWallet.toLowerCase()!==e.platformWallet.toLowerCase()||r.platformFeeAmount!==e.platformFeeAmount||
     r.confirmations<e.minConfirmations||!HASH.test(r.blockHash)||!HASH.test(r.transactionHash))throw new Error("Verified buyer refund receipt is not bound to the immutable request.");
  if(a.authorized!==true||a.phase!=="FINALIZE_BUYER_REFUND"||a.requestId!==input.requestId||

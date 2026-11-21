@@ -38,6 +38,7 @@ declare
   v_block_number bigint;
   v_original numeric(38,18);
   v_refund numeric(38,18);
+  v_seller_payout numeric(38,18);
   v_fee numeric(38,18);
   v_funded numeric(38,18);
   v_balance numeric(38,18);
@@ -112,17 +113,29 @@ begin
      or coalesce(p_intent->>'safeNonce','') is distinct from p_safe_facts->>'nonce'
      or lower(coalesce(p_intent->>'tokenAddress','')) is distinct from v_token
      or lower(coalesce(p_intent->>'buyerRecipient','')) !~ '^0x[0-9a-f]{40}$'
+     or lower(coalesce(p_intent->>'sellerRecipient','')) !~ '^0x[0-9a-f]{40}$'
      or coalesce(p_intent->>'originalDealAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
      or coalesce(p_intent->>'buyerRefundAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+     or coalesce(p_intent->>'sellerPayoutAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
      or coalesce(p_intent->>'platformFeeAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
      or coalesce(p_intent->>'confirmedFundedAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
      or coalesce(p_intent->>'confirmedSafeBalance','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
      or jsonb_typeof(p_intent->'transfers') is distinct from 'array'
-     or jsonb_array_length(p_intent->'transfers') <> 2 then
+     or jsonb_array_length(p_intent->'transfers') <> 3
+     or p_intent->'transfers'->0->>'to' is distinct from v_token
+     or p_intent->'transfers'->0->>'method' is distinct from 'transfer'
+     or lower(p_intent->'transfers'->0->>'recipient') is distinct from lower(p_intent->>'buyerRecipient')
+     or p_intent->'transfers'->0->>'amount' is distinct from p_intent->>'buyerRefundAmount'
+     or p_intent->'transfers'->1->>'to' is distinct from v_token
+     or p_intent->'transfers'->1->>'method' is distinct from 'transfer'
+     or lower(p_intent->'transfers'->1->>'recipient') is distinct from lower(p_intent->>'sellerRecipient')
+     or p_intent->'transfers'->1->>'amount' is distinct from p_intent->>'sellerPayoutAmount'
+     or p_intent->'transfers'->2->>'to' is distinct from v_token
+     or p_intent->'transfers'->2->>'method' is distinct from 'transfer'
+     or lower(p_intent->'transfers'->2->>'recipient') is distinct from v_platform
+     or p_intent->'transfers'->2->>'amount' is distinct from p_intent->>'platformFeeAmount' then
     raise exception 'Malformed buyer refund intent' using errcode='22023';
-  end if;
-
-  if p_safe_transaction->>'operation' is distinct from '1'
+  end if;  if p_safe_transaction->>'operation' is distinct from '1'
      or p_safe_transaction->>'value' is distinct from '0'
      or lower(coalesce(p_safe_transaction->>'to','')) <> '0x9641d764fc13c8b624c04430c7356c1c7c8102e2'
      or coalesce(p_safe_transaction->>'data','') !~ '^0x([0-9a-fA-F]{2})+$'
@@ -141,25 +154,23 @@ begin
   v_hash := lower(p_server_authorization->>'safe_tx_hash');
   v_original := (p_intent->>'originalDealAmount')::numeric;
   v_refund := (p_intent->>'buyerRefundAmount')::numeric;
+  v_seller_payout := (p_intent->>'sellerPayoutAmount')::numeric;
   v_fee := (p_intent->>'platformFeeAmount')::numeric;
   v_funded := (p_funding_facts->>'amount')::numeric;
   v_balance := (p_safe_facts->>'balance')::numeric;
   v_owners := p_safe_facts->'owners';
 
-  if v_original <= 0 or v_refund <= 0 or v_funded <= 0 or v_balance <= 0
+  if v_original <= 0 or v_refund <= 0 or v_seller_payout < 0 or v_fee < 0 or v_funded <= 0 or v_balance <= 0
      or v_refund > v_funded
      or v_funded is distinct from v_original
-     or v_fee <> round(v_original * 0.075,18)
-     or v_refund + v_fee <> v_funded
-     or v_refund + v_fee > v_balance
+     or v_refund + v_seller_payout + v_fee <> v_funded
+     or v_funded > v_balance
      or (p_intent->>'confirmedFundedAmount')::numeric <> v_funded
      or (p_intent->>'confirmedSafeBalance')::numeric <> v_balance
      or lower(p_intent->'safeSnapshot'->>'blockHash') is distinct from lower(p_safe_facts->>'block_hash')
      or p_intent->'safeSnapshot'->>'blockNumber' is distinct from p_safe_facts->>'block_number' then
-    raise exception 'Refund arithmetic or canonical Safe snapshot binding failed' using errcode='23514';
-  end if;
-
-  perform pg_catalog.set_config('request.jwt.claim.sub',p_actor_id::text,true);
+    raise exception 'Three-party refund arithmetic or canonical Safe snapshot binding failed' using errcode='23514';
+  end if;  perform pg_catalog.set_config('request.jwt.claim.sub',p_actor_id::text,true);
   if coalesce(public.is_admin(),false) is not true then
     raise exception 'Verified administrator required to create a Safe refund request' using errcode='42501';
   end if;
@@ -196,7 +207,9 @@ begin
      or v_decision.terms_hash is distinct from p_intent->>'termsHash'
      or v_decision.buyer_refund_amount is null
      or v_decision.buyer_refund_amount::numeric <> v_refund
-     or v_decision.buyer_refund_amount is distinct from (p_intent->>'buyerRefundAmount')::numeric then
+     or v_decision.buyer_refund_amount is distinct from (p_intent->>'buyerRefundAmount')::numeric
+     or v_decision.seller_payout_amount::numeric <> v_seller_payout
+     or v_decision.platform_fee_amount::numeric <> v_fee then
     raise exception 'Immutable buyer-win decision and exact refund amount do not match' using errcode='23514';
   end if;
 
@@ -208,7 +221,12 @@ begin
      or v_terms.buyer_id is distinct from v_deal.buyer_id
      or v_terms.seller_id is distinct from v_deal.seller_id
      or v_terms.chain_id is distinct from 56
-     or lower(v_terms.safe_address) is distinct from v_safe then
+     or lower(v_terms.safe_address) is distinct from v_safe
+     or v_terms.canonical_terms->'releasePolicy'->>'commissionBasisPercent' is distinct from '50'
+     or (v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount')::numeric is distinct from round(v_original * 50 / 100,18)
+     or v_terms.canonical_terms->'releasePolicy'->>'feePercent' is distinct from '7.5'
+     or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from round(round(v_original * 50 / 100,18) * 7.5 / 100,18)
+     or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from v_fee then
     raise exception 'Refund terms are not bound to the immutable deal decision' using errcode='23514';
   end if;
 
@@ -225,7 +243,7 @@ begin
   if v_buyer.wallet_verified is distinct from true or v_buyer.wallet_verified_at is null
      or v_seller.wallet_verified is distinct from true or v_seller.wallet_verified_at is null
      or lower(coalesce(v_buyer.wallet_address,'')) is distinct from lower(p_intent->>'buyerRecipient')
-     or lower(coalesce(v_seller.wallet_address,'')) !~ '^0x[0-9a-f]{40}$'
+     or lower(coalesce(v_seller.wallet_address,'')) is distinct from lower(p_intent->>'sellerRecipient')
      or lower(v_buyer.wallet_address)=lower(v_seller.wallet_address)
      or lower(v_buyer.wallet_address)=v_platform
      or lower(v_seller.wallet_address)=v_platform then
@@ -267,6 +285,7 @@ begin
     if v_existing.decision_id=v_decision.id
        and v_existing.safe_tx_hash=v_hash
        and v_existing.refund_amount=v_refund
+       and v_existing.seller_payout_amount=v_seller_payout
        and v_existing.platform_fee_amount=v_fee
        and v_existing.safe_nonce=v_nonce then
       return jsonb_build_object('created',true,'idempotent_replay',true,
@@ -295,14 +314,14 @@ begin
 
   insert into public.w3m_buyer_refund_requests(
     id,deal_id,dispute_id,decision_id,safe_transaction_id,
-    decision_hash,terms_hash,original_deal_amount,refund_amount,platform_fee_amount,
-    funded_amount,safe_balance,buyer_wallet,platform_wallet,token_address,chain_id,
+    decision_hash,terms_hash,original_deal_amount,refund_amount,seller_payout_amount,platform_fee_amount,
+    funded_amount,safe_balance,buyer_wallet,seller_wallet,platform_wallet,token_address,chain_id,
     safe_address,safe_nonce,safe_block_number,safe_block_hash,safe_owners,safe_threshold,
     safe_tx_hash,status,created_by,created_at
   ) values (
     v_request_id,p_deal_id,v_dispute.id,v_decision.id,v_tx.id,
-    v_decision.decision_hash,v_terms.terms_hash,v_original,v_refund,v_fee,
-    v_funded,v_balance,lower(v_buyer.wallet_address),v_platform,v_token,56,
+    v_decision.decision_hash,v_terms.terms_hash,v_original,v_refund,v_seller_payout,v_fee,
+    v_funded,v_balance,lower(v_buyer.wallet_address),lower(v_seller.wallet_address),v_platform,v_token,56,
     v_safe,v_nonce,v_block_number,lower(p_safe_facts->>'block_hash'),v_owners,2,
     v_hash,'awaiting_signatures',p_actor_id,v_now
   );
@@ -315,7 +334,7 @@ begin
       'request_id',v_request_id,'decision_id',v_decision.id,
       'decision_hash',v_decision.decision_hash,'terms_hash',v_terms.terms_hash,
       'safe_transaction_id',v_tx.id,'safe_tx_hash',v_hash,
-      'refund_amount',v_refund::text,'original_deal_amount',v_original::text,
+      'refund_amount',v_refund::text,'seller_payout_amount',v_seller_payout::text,'original_deal_amount',v_original::text,
       'platform_fee_amount',v_fee::text,'safe_nonce',v_nonce,
       'safe_block_number',v_block_number,'safe_block_hash',lower(p_safe_facts->>'block_hash'),
       'funding_tx_hash',lower(p_funding_facts->>'tx_hash'),
@@ -336,6 +355,6 @@ grant execute on function public.w3m_create_buyer_refund_request(uuid,uuid,jsonb
  to service_role;
 
 comment on function public.w3m_create_buyer_refund_request(uuid,uuid,jsonb,jsonb,jsonb,jsonb,jsonb) is
- 'Atomic service-role-only buyer-win Safe refund request creation. Revalidates immutable decision, terms, verified wallets, confirmed funding facts, 2-of-3 Safe snapshot, exact fixed 7.5% original-value fee, and inserts the refund Safe transaction plus immutable request and audit row. Caller must independently verify live canonical BNB Safe hash and exact MultiSend payload. Isolated draft; not deployed.';
+ 'Atomic service-role-only buyer-win Safe refund request creation. Revalidates immutable decision, terms, verified wallets, confirmed funding facts, 2-of-3 Safe snapshot, exact signed-policy fee and three-party allocation, and inserts the refund Safe transaction plus immutable request and audit row. Caller must independently verify live canonical BNB Safe hash and exact MultiSend payload. Isolated draft; not deployed.';
 
 commit;

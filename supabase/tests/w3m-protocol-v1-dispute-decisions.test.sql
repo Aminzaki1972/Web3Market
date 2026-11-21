@@ -65,7 +65,8 @@ begin
   select pg_get_functiondef(
     'public.w3m_admin_decide_deal_dispute(uuid,uuid,text,text,jsonb,text,uuid)'::regprocedure
   ) into v_decision_function;
-  if position('V_REFUND_AMOUNT + ROUND(V_DEAL.AMOUNT * 0.075,18) <> V_DEAL.AMOUNT' in upper(v_decision_function))=0
+  if position('V_PLATFORM_FEE_AMOUNT' in upper(v_decision_function))=0
+     or position('SELLER_PAYOUT_AMOUNT' in upper(v_decision_function))=0
      or position('SELECT * INTO V_DISPUTE' in upper(v_decision_function))=0
      or position('SELECT * INTO V_DEAL' in upper(v_decision_function))=0
      or position('SELECT * INTO V_DISPUTE' in upper(v_decision_function)) >
@@ -164,11 +165,11 @@ begin
     seller_net_amount,payment_status,delivery_status,dispute_status,chain_id,
     safe_address,token_contract,status,updated_at
   ) values
-    (v_deal1,v_project1,v_buyer1,v_seller1,100,'USDT',7.5,7.5,92.5,'confirmed','accepted','open',56,
+    (v_deal1,v_project1,v_buyer1,v_seller1,100,'USDT',3.75,7.5,96.25,'confirmed','accepted','open',56,
       '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','disputed',now()),
-    (v_deal2,v_project2,v_buyer2,v_seller2,200,'USDT',15,7.5,185,'confirmed','accepted','open',56,
+    (v_deal2,v_project2,v_buyer2,v_seller2,200,'USDT',7.5,7.5,192.5,'confirmed','accepted','open',56,
       '0xcccccccccccccccccccccccccccccccccccccccc','0xdddddddddddddddddddddddddddddddddddddddd','disputed',now()),
-    (v_deal3,v_project3,v_buyer3,v_seller3,300,'USDT',22.5,7.5,277.5,'confirmed','accepted','open',56,
+    (v_deal3,v_project3,v_buyer3,v_seller3,300,'USDT',11.25,7.5,288.75,'confirmed','accepted','open',56,
       '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee','0xffffffffffffffffffffffffffffffffffffffff','disputed',now());
 
   insert into public.deal_disputes(id,deal_id,opened_by,reason,status) values
@@ -182,7 +183,8 @@ begin
     v_deal1,1,v_project1,v_buyer1,v_seller1,56,'0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',repeat('a',64),
     jsonb_build_object('protocol','W3M Protocol V1','agreementDocument',jsonb_build_object(
       'documentId','W3M-AGREEMENT','version','1.0','locale','ar',
-      'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'))
+      'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
+      'releasePolicy',jsonb_build_object('commissionBasisPercent','50','commissionBasisAmount','50','feePercent','7.5','feeAmount','3.75','sellerNetAmount','96.25'))
   ) returning id into v_terms1;
 
   insert into public.w3m_deal_terms_versions(
@@ -191,7 +193,8 @@ begin
     v_deal2,1,v_project2,v_buyer2,v_seller2,56,'0xcccccccccccccccccccccccccccccccccccccccc',repeat('b',64),
     jsonb_build_object('protocol','W3M Protocol V1','agreementDocument',jsonb_build_object(
       'documentId','W3M-AGREEMENT','version','1.0','locale','ar',
-      'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'))
+      'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
+      'releasePolicy',jsonb_build_object('commissionBasisPercent','50','commissionBasisAmount','100','feePercent','7.5','feeAmount','7.5','sellerNetAmount','192.5'))
   ) returning id into v_terms2;
 
   insert into public.w3m_deal_terms_versions(
@@ -200,7 +203,8 @@ begin
     v_deal3,1,v_project3,v_buyer3,v_seller3,56,'0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',repeat('c',64),
     jsonb_build_object('protocol','W3M Protocol V1','agreementDocument',jsonb_build_object(
       'documentId','W3M-AGREEMENT','version','1.0','locale','ar',
-      'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'))
+      'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
+      'releasePolicy',jsonb_build_object('commissionBasisPercent','50','commissionBasisAmount','150','feePercent','7.5','feeAmount','11.25','sellerNetAmount','288.75'))
   ) returning id into v_terms3a;
 
   insert into public.w3m_deal_agreement_acceptances(
@@ -297,21 +301,8 @@ begin
   end;
   if not v_blocked then raise exception 'Over-funded buyer refund amount was incorrectly accepted'; end if;
 
-  -- Partial buyer refunds are blocked until an immutable seller-residual allocation exists.
-  v_blocked := false;
-  begin
-    perform public.w3m_admin_decide_deal_dispute(
-      v_deal1,v_dispute1,'buyer_wins',
-      'A partial buyer refund cannot leave an unapproved residual in the deal Safe.',
-      jsonb_build_array(jsonb_build_object('source','deal_message','recordId',v_message1::text)),
-      '50',v_admin
-    );
-  exception when check_violation then v_blocked := true;
-  end;
-  if not v_blocked then raise exception 'Unallocated partial buyer refund decision was incorrectly accepted'; end if;
-  if exists(select 1 from public.w3m_deal_dispute_decisions where dispute_id=v_dispute1) then
-    raise exception 'Rejected partial buyer refund created an immutable decision';
-  end if;
+  -- Partial buyer refunds are supported when the signed fee is preserved
+  -- and the exact seller remainder is derived and immutably recorded.
 
   -- Buyer wins: immutable decision includes snapshots and hashes for all
   -- supported evidence sources; no Safe transaction is created here.
@@ -324,7 +315,7 @@ begin
       jsonb_build_object('source','deal_asset','recordId',v_asset1::text),
       jsonb_build_object('source','deal_message','recordId',v_message1::text)
     ),
-    '92.5',v_admin
+    '50',v_admin
   );
   v_decision_id := (v_result->>'decision_id')::uuid;
   v_decision_hash := v_result->>'decision_hash';
@@ -333,13 +324,16 @@ begin
      or v_result->>'deal_dispute_status' <> 'resolved_buyer'
      or v_result->>'deal_status' <> 'disputed'
      or v_result->>'idempotent_replay' <> 'false'
+     or v_result->>'buyer_refund_amount' <> '50'
+     or v_result->>'seller_payout_amount' <> '46.25'
+     or v_result->>'platform_fee_amount' <> '3.75'
      or length(v_decision_hash) <> 64 then
     raise exception 'Buyer-win decision returned an invalid state/result';
   end if;
 
-  if (select count(*) from public.w3m_deal_dispute_decisions where id=v_decision_id and buyer_refund_amount='92.5') <> 1
+  if (select count(*) from public.w3m_deal_dispute_decisions where id=v_decision_id and buyer_refund_amount='50' and seller_payout_amount='46.25' and platform_fee_amount='3.75') <> 1
      or (select count(*) from public.w3m_deal_dispute_decisions
-          where id=v_decision_id and canonical_payload->>'buyerRefundAmount'='92.5' and jsonb_array_length(evidence_refs)=4
+          where id=v_decision_id and canonical_payload->>'buyerRefundAmount'='50' and canonical_payload->>'sellerPayoutAmount'='46.25' and canonical_payload->>'platformFeeAmount'='3.75' and jsonb_array_length(evidence_refs)=4
             and decision_hash=encode(extensions.digest(convert_to(canonical_payload::text,'UTF8'),'sha256'),'hex')) <> 1 then
     raise exception 'Immutable decision row or canonical hash is missing';
   end if;
@@ -375,7 +369,7 @@ begin
       jsonb_build_object('source','deal_event','recordId',v_event1::text),
       jsonb_build_object('source','deal_audit_log','recordId',v_audit1::text)
     ),
-    '92.5',v_admin
+    '50',v_admin
   );
   if (v_result->>'decision_id')::uuid <> v_decision_id
      or v_result->>'idempotent_replay' <> 'true' then
@@ -425,7 +419,7 @@ begin
 
   v_snapshot := public.w3m_read_dealroom_dispute_decision_snapshot(v_deal1);
   if v_snapshot->'decision'->>'outcome' <> 'buyer_wins'
-     or v_snapshot->'decision'->>'buyer_refund_amount' <> '92.5' then
+     or v_snapshot->'decision'->>'buyer_refund_amount' <> '50' or v_snapshot->'decision'->>'seller_payout_amount' <> '46.25' or v_snapshot->'decision'->>'platform_fee_amount' <> '3.75' then
     raise exception 'Server dispute snapshot did not preserve buyer-wins outcome';
   end if;
 

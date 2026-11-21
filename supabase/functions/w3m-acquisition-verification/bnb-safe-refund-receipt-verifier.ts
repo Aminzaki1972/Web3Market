@@ -28,9 +28,11 @@ export interface BnbSafeRefundReceiptExpectation {
   tokenContract: string;
   buyerWallet: string;
   buyerRefundAmount: string; // exact decimal amount from immutable decision
+  sellerWallet: string;
+  sellerPayoutAmount: string;
   originalDealAmount: string; // exact value from latest immutable signed terms
   platformWallet: string;
-  platformFeeAmount: string; // fixed 7.5% of original signed deal value
+  platformFeeAmount: string; // exact fee amount from immutable signed release policy
   minConfirmations: number;
   decisionId: string;
   decisionHash: string;
@@ -49,6 +51,8 @@ export interface VerifiedBnbSafeRefundReceipt {
   tokenContract: string;
   buyerWallet: string;
   buyerRefundAmount: string;
+  sellerWallet: string;
+  sellerPayoutAmount: string;
   platformWallet: string;
   platformFeeAmount: string;
   decisionId: string;
@@ -103,8 +107,8 @@ function hexQuantity(value: bigint): string {
 }
 
 /**
- * Confirms the canonical BNB receipt contains exactly the buyer refund and
- * fixed platform-fee transfers emitted by the Safe. Decision and terms hashes
+ * Confirms the canonical BNB receipt contains exactly the buyer refund,
+ * seller payout and signed platform-fee transfers emitted by the Safe. Decision and terms hashes
  * are returned as bound evidence; caller must reload and compare them against
  * immutable server-side records before atomic finalization.
  */
@@ -114,8 +118,8 @@ export async function verifyBnbSafeBuyerRefundReceipt(
 ): Promise<VerifiedBnbSafeRefundReceipt> {
   if (!HASH.test(expected.broadcastTxHash) || !HASH.test(expected.safeTxHash) ||
       !ADDRESS.test(expected.safeAddress) || !ADDRESS.test(expected.tokenContract) ||
-      !ADDRESS.test(expected.buyerWallet) || !ADDRESS.test(expected.platformWallet) ||
-      expected.buyerWallet.toLowerCase() === expected.platformWallet.toLowerCase() ||
+      !ADDRESS.test(expected.buyerWallet) || !ADDRESS.test(expected.sellerWallet) || !ADDRESS.test(expected.platformWallet) ||
+      new Set([expected.buyerWallet.toLowerCase(), expected.sellerWallet.toLowerCase(), expected.platformWallet.toLowerCase()]).size !== 3 ||
       !HASH.test("0x" + expected.decisionHash.replace(/^0x/, "")) ||
       !HASH.test("0x" + expected.termsHash.replace(/^0x/, "")) ||
       !expected.decisionId.trim() ||
@@ -123,13 +127,14 @@ export async function verifyBnbSafeBuyerRefundReceipt(
     throw new BnbSafeRefundReceiptVerificationError("Pinned buyer-refund expectations are invalid.");
   }
   const buyerExpected = expected.buyerRefundAmount;
+  const sellerExpected = expected.sellerPayoutAmount;
   const originalExpected = expected.originalDealAmount;
   const feeExpected = expected.platformFeeAmount;
-  if (!/^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(buyerExpected) ||
-      !/^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(originalExpected) ||
-      !/^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(feeExpected) ||
-      buyerExpected === "0" || feeExpected === "0") {
-    throw new BnbSafeRefundReceiptVerificationError("Pinned buyer-refund or platform-fee amount is invalid.");
+  const amountPattern = /^(0|[1-9][0-9]*)([.][0-9]+)?$/;
+  if (!amountPattern.test(buyerExpected) || !amountPattern.test(sellerExpected) ||
+      !amountPattern.test(originalExpected) || !amountPattern.test(feeExpected) ||
+      buyerExpected === "0") {
+    throw new BnbSafeRefundReceiptVerificationError("Pinned three-party allocation amounts are invalid.");
   }
 
   const chainId = quantity(await rpc.request<string>("eth_chainId", []), "chain ID");
@@ -167,19 +172,18 @@ export async function verifyBnbSafeBuyerRefundReceipt(
   if (decimalsBig > 36n) throw new BnbSafeRefundReceiptVerificationError("USDT decimals exceed supported precision.");
   const decimalsCount = Number(decimalsBig);
   const expectedBuyerRaw = parseDecimal(buyerExpected, decimalsCount, "buyer refund");
+  const expectedSellerRaw = parseDecimal(sellerExpected, decimalsCount, "seller payout");
   const originalDealRaw = parseDecimal(originalExpected, decimalsCount, "original deal value");
-  const expectedFeeRaw = parseDecimal(feeExpected, decimalsCount, "platform fee");
-  const fixedFeeRaw = (originalDealRaw * 75n + 500n) / 1000n;
-  if (originalDealRaw <= 0n || expectedFeeRaw !== fixedFeeRaw) {
-    throw new BnbSafeRefundReceiptVerificationError("Platform fee is not exactly 7.5% of the original signed deal value.");
-  }
-  if (expectedBuyerRaw + expectedFeeRaw !== originalDealRaw) {
-    throw new BnbSafeRefundReceiptVerificationError("Buyer refund and platform fee do not allocate the full confirmed deal funding; seller residual allocation is not approved.");
+  const expectedFeeRaw = parseDecimal(feeExpected, decimalsCount, "signed platform fee");
+  if (originalDealRaw <= 0n || expectedBuyerRaw <= 0n ||
+      expectedBuyerRaw + expectedSellerRaw + expectedFeeRaw !== originalDealRaw) {
+    throw new BnbSafeRefundReceiptVerificationError("Buyer, seller and signed platform allocations do not reconcile to the original confirmed deal funding.");
   }
 
   let success = 0;
   let failure = 0;
   let buyerTransfer = 0;
+  let sellerTransfer = 0;
   let feeTransfer = 0;
   const seen = new Set<string>();
   for (const candidate of rawReceipt.logs) {
@@ -221,14 +225,15 @@ export async function verifyBnbSafeBuyerRefundReceipt(
     if (seen.has(index)) throw new BnbSafeRefundReceiptVerificationError("Safe refund contains duplicate Transfer log indices.");
     seen.add(index);
     if (to === expected.buyerWallet.toLowerCase() && amount === expectedBuyerRaw) buyerTransfer++;
+    else if (to === expected.sellerWallet.toLowerCase() && amount === expectedSellerRaw) sellerTransfer++;
     else if (to === expected.platformWallet.toLowerCase() && amount === expectedFeeRaw) feeTransfer++;
     else throw new BnbSafeRefundReceiptVerificationError("Safe refund contains an unexpected recipient or amount.");
   }
   if (success !== 1 || failure !== 0) {
     throw new BnbSafeRefundReceiptVerificationError("Exact Safe ExecutionSuccess event is missing, duplicated, or contradicted.");
   }
-  if (buyerTransfer !== 1 || feeTransfer !== 1 || seen.size !== 2) {
-    throw new BnbSafeRefundReceiptVerificationError("Receipt must contain exactly one buyer refund and one platform-fee transfer.");
+  if (buyerTransfer !== 1 || sellerTransfer !== 1 || feeTransfer !== 1 || seen.size !== 3) {
+    throw new BnbSafeRefundReceiptVerificationError("Receipt must contain exactly one buyer refund, one seller payout and one platform-fee transfer.");
   }
   return {
     chainId: 56,
@@ -242,6 +247,8 @@ export async function verifyBnbSafeBuyerRefundReceipt(
     tokenContract: expected.tokenContract.toLowerCase(),
     buyerWallet: expected.buyerWallet.toLowerCase(),
     buyerRefundAmount: buyerExpected,
+    sellerWallet: expected.sellerWallet.toLowerCase(),
+    sellerPayoutAmount: sellerExpected,
     platformWallet: expected.platformWallet.toLowerCase(),
     platformFeeAmount: feeExpected,
     decisionId: expected.decisionId,
