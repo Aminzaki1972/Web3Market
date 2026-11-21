@@ -140,8 +140,13 @@ begin
     raise exception 'W3M_PAYMENT_DEAL_STATE_INVALID';
   end if;
 
-  v_fee := round(v_deal.amount * 0.075, 18);
+  v_basis := round(v_deal.amount * 50 / 100, 18);
+  v_fee := round(v_basis * 7.5 / 100, 18);
   v_seller_net := v_deal.amount - v_fee;
+  if v_deal.platform_fee is distinct from v_fee
+     or v_deal.seller_net_amount is distinct from v_seller_net then
+    raise exception 'W3M_PAYMENT_LEGACY_COMMISSION_SNAPSHOT_MISMATCH';
+  end if;
   v_old_status := v_deal.status;
 
   if not found then
@@ -188,6 +193,8 @@ begin
       'block_hash', lower(p_verified_receipt->>'blockHash'),
       'confirmations', v_confirmations,
       'amount_base_units', v_expected_base_units,
+      'commission_basis_percent', 50,
+      'commission_basis_amount', v_basis,
       'fee_percent', 7.5,
       'platform_fee_amount', v_fee,
       'seller_net_amount', v_seller_net
