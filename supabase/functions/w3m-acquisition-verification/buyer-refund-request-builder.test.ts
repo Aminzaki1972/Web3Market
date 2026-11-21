@@ -11,7 +11,7 @@ const HASH="0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const UUID="11111111-1111-4111-8111-111111111111";
 function fixture(): BuyerRefundRequestContext {
   return {
-    decision:{id:UUID,dealId:UUID,disputeId:"22222222-2222-4222-8222-222222222222",outcome:"buyer_wins",decisionHash:"a".repeat(64),termsHash:"b".repeat(64),buyerRefundAmount:"92.5"},
+    decision:{id:UUID,dealId:UUID,disputeId:"22222222-2222-4222-8222-222222222222",outcome:"buyer_wins",decisionHash:"a".repeat(64),termsHash:"b".repeat(64),buyerRefundAmount:"92.5",sellerPayoutAmount:"0",platformFeeAmount:"7.5"},
     terms:{dealId:UUID,termsHash:"b".repeat(64),originalDealAmount:"100",chainId:56,safeAddress:SAFE,buyerId:"buyer-id",sellerId:"seller-id",buyerAccepted:true,sellerAccepted:true},
     deal:{id:UUID,buyerId:"buyer-id",sellerId:"seller-id",status:"disputed",disputeStatus:"resolved_buyer",chainId:56,safeAddress:SAFE,tokenAddress:W3M_BNB_USDT},
     buyer:{id:"buyer-id",wallet:BUYER,verified:true},
@@ -29,8 +29,8 @@ Deno.test("builds buyer refund intent from immutable decision and live 2-of-3 Sa
   if(result.action!=="refund_to_buyer" || result.buyerRefundAmount!=="92.5" ||
      result.originalDealAmount!=="100" || result.platformFeeAmount!=="7.5" ||
      result.decisionHash!=="a".repeat(64) ||
-     result.safeNonce!=="9" || result.transfers.length!==2 ||
-     result.transfers[0].recipient!==BUYER || result.transfers[1].recipient!==W3M_PLATFORM_WALLET.toLowerCase()) {
+     result.safeNonce!=="9" || result.transfers.length!==3 ||
+     result.transfers[0].recipient!==BUYER || result.transfers[1].recipient!==SELLER || result.transfers[2].recipient!==W3M_PLATFORM_WALLET.toLowerCase()) {
     throw new Error("Buyer refund intent did not preserve the exact approved bindings.");
   }
 });
@@ -67,9 +67,10 @@ Deno.test("rejects a disputed deal without buyer-win state",()=>{
   rejects(()=>buildBuyerRefundRequestIntent(x),"DEAL_NOT_IN_BUYER_REFUND_STATE");
 });
 
-Deno.test("blocks partial refunds when the seller residual has no approved allocation",()=>{
-  const x=fixture(); x.decision.buyerRefundAmount="50";
-  rejects(()=>buildBuyerRefundRequestIntent(x),"PARTIAL_REFUND_ALLOCATION_NOT_APPROVED");
+Deno.test("allocates partial refunds to buyer, seller and platform",()=>{
+  const x=fixture(); x.decision.buyerRefundAmount="50"; x.decision.sellerPayoutAmount="42.5";
+  const result=buildBuyerRefundRequestIntent(x);
+  if(result.sellerPayoutAmount!=="42.5"||result.transfers.length!==3||result.transfers[1].recipient!==SELLER.toLowerCase()) throw new Error("Seller residual must be an explicit immutable third transfer.");
 });
 
 Deno.test("rejects confirmed funding that differs from the signed deal value",()=>{
