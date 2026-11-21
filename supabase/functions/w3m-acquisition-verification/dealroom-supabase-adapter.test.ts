@@ -51,8 +51,8 @@ const codeAudit = {
   auditEvidenceHash: "c".repeat(64),
 };
 const policy: DealRoomPolicyRow = {
-  deal_id: "deal-1", deal_amount: "100", fee_percent: "7.5", fee_amount: "7.5",
-  seller_net_amount: "92.5", chain_id: 56,
+  deal_id: "deal-1", deal_amount: "100", commission_basis_amount: "50", fee_percent: "7.5", fee_amount: "3.75",
+  seller_net_amount: "96.25", chain_id: 56,
   safe_address: "0x2222222222222222222222222222222222222222",
   token_contract: "0x3333333333333333333333333333333333333333",
   seller_wallet: "0x4444444444444444444444444444444444444444",
