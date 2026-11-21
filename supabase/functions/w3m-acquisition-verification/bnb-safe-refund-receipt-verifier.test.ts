@@ -9,7 +9,7 @@ import {
 const topic=(s:string)=>"0x"+Array.from(keccak_256(new TextEncoder().encode(s)),b=>b.toString(16).padStart(2,"0")).join("");
 const wordAddress=(a:string)=>"0x"+a.slice(2).toLowerCase().padStart(64,"0");
 const wordUint=(n:bigint)=>"0x"+n.toString(16).padStart(64,"0");
-const SAFE="0x"+"1".repeat(40), TOKEN="0x"+"2".repeat(40), BUYER="0x"+"3".repeat(40), SELLER="0x"+"4".repeat(40), PLATFORM="0x"+"4".repeat(40);
+const SAFE="0x"+"1".repeat(40), TOKEN="0x"+"2".repeat(40), BUYER="0x"+"3".repeat(40), SELLER="0x"+"5".repeat(40), PLATFORM="0x"+"4".repeat(40);
 const expected:BnbSafeRefundReceiptExpectation={
   broadcastTxHash:"0x"+"5".repeat(64),safeTxHash:"0x"+"6".repeat(64),safeAddress:SAFE,
   tokenContract:TOKEN,buyerWallet:BUYER,buyerRefundAmount:"92.5",sellerWallet:SELLER,sellerPayoutAmount:"0",originalDealAmount:"100",platformWallet:PLATFORM,
