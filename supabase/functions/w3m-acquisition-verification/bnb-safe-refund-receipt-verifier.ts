@@ -28,9 +28,11 @@ export interface BnbSafeRefundReceiptExpectation {
   tokenContract: string;
   buyerWallet: string;
   buyerRefundAmount: string; // exact decimal amount from immutable decision
+  sellerWallet: string;
+  sellerPayoutAmount: string;
   originalDealAmount: string; // exact value from latest immutable signed terms
   platformWallet: string;
-  platformFeeAmount: string; // fixed 7.5% of original signed deal value
+  platformFeeAmount: string; // exact fee amount from immutable signed release policy
   minConfirmations: number;
   decisionId: string;
   decisionHash: string;
