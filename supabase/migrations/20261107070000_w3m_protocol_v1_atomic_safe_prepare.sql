@@ -3,6 +3,22 @@
 -- Caller must first complete cryptographic W3M PASS and canonical BNB Safe reads.
 begin;
 
+-- The V1 commission is 7.5% of a fixed 50% basis, not 7.5% of the full deal.
+alter table public.deal_release_policies
+  add column if not exists commission_basis_amount numeric(38,18);
+
+alter table public.deal_release_policies
+  drop constraint if exists release_policy_math;
+
+alter table public.deal_release_policies
+  add constraint release_policy_math
+  check (
+    commission_basis_amount is not null
+    and commission_basis_amount = round(deal_amount * 50 / 100, 18)
+    and fee_amount = round(commission_basis_amount * fee_percent / 100, 18)
+    and seller_net_amount = deal_amount - fee_amount
+  ) not valid;
+
 create or replace function public.w3m_commit_safe_prepare(
   p_deal_id uuid, p_actor_id uuid, p_policy jsonb,
   p_safe_facts jsonb, p_w3m_authorization jsonb
@@ -27,6 +43,7 @@ declare
   nonce_value bigint;
   amount_value numeric;
   fee_percent_value numeric;
+  commission_basis_value numeric;
   fee_value numeric;
   seller_net_value numeric;
   audit_metadata jsonb;
@@ -78,10 +95,12 @@ begin
   end if;
   amount_value := (p_policy->>'deal_amount')::numeric;
   fee_percent_value := (p_policy->>'fee_percent')::numeric;
+  commission_basis_value := (p_policy->>'commission_basis_amount')::numeric;
   fee_value := (p_policy->>'fee_amount')::numeric;
   seller_net_value := (p_policy->>'seller_net_amount')::numeric;
   if amount_value <= 0 or fee_percent_value <> 7.5
-     or fee_value <> round(amount_value * fee_percent_value / 100,18)
+     or commission_basis_value <> round(amount_value * 50 / 100,18)
+     or fee_value <> round(commission_basis_value * fee_percent_value / 100,18)
      or seller_net_value <> amount_value - fee_value then
     raise exception 'Exact 18-decimal fee arithmetic mismatch' using errcode='23514';
   end if;
@@ -162,7 +181,7 @@ begin
     select * into pol from public.deal_release_policies where deal_id=p_deal_id for update;
     if pol.status in ('locked','ready','released') then
       if pol.status in ('locked','ready') and pol.deal_amount=amount_value
-         and pol.fee_percent=fee_percent_value and pol.fee_amount=fee_value
+         and pol.fee_percent=fee_percent_value and pol.commission_basis_amount=commission_basis_value and pol.fee_amount=fee_value
          and pol.seller_net_amount=seller_net_value
          and lower(pol.seller_wallet)=seller_wallet
          and lower(pol.platform_wallet)=lower(platform_wallet)
@@ -206,6 +225,7 @@ begin
   end if;
 
   audit_metadata := jsonb_build_object(
+    'commission_basis_percent',50,'commission_basis_amount',commission_basis_value,
     'fee_percent',fee_percent_value,'fee_amount',fee_value,'seller_net_amount',seller_net_value,
     'seller_wallet',seller_wallet,'platform_wallet',lower(platform_wallet),
     'safe_address',safe_addr,'token_contract',token_addr,'token_symbol','USDT',
@@ -221,15 +241,15 @@ begin
 
   if n_policy=0 then
     insert into public.deal_release_policies(
-      id,deal_id,deal_amount,fee_percent,fee_amount,seller_net_amount,seller_wallet,
+      id,deal_id,deal_amount,commission_basis_amount,fee_percent,fee_amount,seller_net_amount,seller_wallet,
       platform_wallet,safe_address,token_contract,token_symbol,chain_id,safe_nonce,
       status,locked_at,updated_at
-    ) values(gen_random_uuid(),p_deal_id,amount_value,fee_percent_value,fee_value,seller_net_value,
+    ) values(gen_random_uuid(),p_deal_id,amount_value,commission_basis_value,fee_percent_value,fee_value,seller_net_value,
       seller_wallet,lower(platform_wallet),safe_addr,token_addr,'USDT',56,nonce_value,
       'locked',now_value,now_value) returning * into pol;
   else
     update public.deal_release_policies set deal_amount=amount_value,
-      fee_percent=fee_percent_value,fee_amount=fee_value,seller_net_amount=seller_net_value,
+      commission_basis_amount=commission_basis_value,fee_percent=fee_percent_value,fee_amount=fee_value,seller_net_amount=seller_net_value,
       seller_wallet=seller_wallet,platform_wallet=lower(platform_wallet),safe_address=safe_addr,
       token_contract=token_addr,token_symbol='USDT',chain_id=56,safe_nonce=nonce_value,
       status='locked',locked_at=now_value,updated_at=now_value
