@@ -18,7 +18,7 @@ Deno.test("admin dispute evidence endpoint performs bounded read-only evidence q
   for (const limit of [".limit(100)", ".limit(200)"]) {
     if (!endpoint.includes(limit)) throw new Error("Evidence queries must be bounded: " + limit);
   }
-  if (!endpoint.includes("REQUEST_TOO_LARGE") || !endpoint.includes("new TextEncoder().encode(raw).byteLength > 16_384")) throw new Error("Request body must be bounded by its UTF-8 byte length.");
+  if (!endpoint.includes("REQUEST_TOO_LARGE") || !endpoint.includes("request.body?.getReader()") || !endpoint.includes("totalBytes > 16_384")) throw new Error("Request stream must be stopped once its UTF-8 byte limit is exceeded.");
   if (!endpoint.includes("INVALID_REQUEST_BODY")) throw new Error("Non-object JSON bodies must be rejected safely.");
 });
 
