@@ -227,7 +227,8 @@ export function createW3MBuyerRefundRequestEndpoint(overrides: Partial<W3MRefund
           !["locked", "ready"].includes(String(signedPolicy.status)) ||
           (BigInt(decimalUnits(text(signedPolicy.feeAmount, "Signed policy fee amount"))) +
             BigInt(decimalUnits(text(signedPolicy.sellerNetAmount, "Signed policy seller net"))) !== BigInt(decimalUnits(dealAmount))) ||
-          BigInt(decimalUnits(text(signedPolicy.feeAmount, "Signed policy fee amount"))) < 0n) {
+          BigInt(decimalUnits(text(signedPolicy.feeAmount, "Signed policy fee amount"))) < 0n ||
+          text(signedPolicy.feeAmount, "Signed policy fee amount") !== text(decision.platform_fee_amount, "Decision platform fee amount")) {
         throw new Error("Canonical signed terms do not match the current deal or pinned agreement");
       }
       const recomputedTermsHash = await deps.sha256Hex(deps.canonicalJson(canonicalTerms));
