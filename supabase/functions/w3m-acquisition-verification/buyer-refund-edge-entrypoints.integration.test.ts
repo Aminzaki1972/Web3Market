@@ -207,12 +207,17 @@ Deno.test("REQUEST Edge Function entrypoint executes authenticated orchestration
     buildSafeTransaction: (() => ({
       safeTransaction: { to: MULTISEND, value: "0", data: "0x1234", operation: 1,
         safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: ZERO, refundReceiver: ZERO, nonce: "0" },
-      innerTransfers: [{ amountUnits: "9250000000000000000" }, { amountUnits: "750000000000000000" }],
+      innerTransfers: [
+        { amountUnits: "9250000000000000000" },
+        { amountUnits: "0" },
+        { amountUnits: "750000000000000000" },
+      ],
     })) as never,
     decodeMultiSend: (() => ({
       valid: true,
       calls: [
         { operation: 0, value: "0", to: W3M_BNB_USDT, method: "transfer", recipient: BUYER_WALLET, amount: "9250000000000000000" },
+        { operation: 0, value: "0", to: W3M_BNB_USDT, method: "transfer", recipient: SELLER_WALLET, amount: "0" },
         { operation: 0, value: "0", to: W3M_BNB_USDT, method: "transfer", recipient: PLATFORM, amount: "750000000000000000" },
       ],
     })) as never,
@@ -296,7 +301,8 @@ Deno.test("FINALIZE Edge Function entrypoint verifies receipt and commits throug
     status: "awaiting_signatures", safe_tx_hash: TX_HASH, decision_hash: DECISION_HASH,
     terms_hash: TERMS_HASH, safe_address: SAFE, token_address: W3M_BNB_USDT,
     safe_nonce: "7", safe_owners: owners, buyer_wallet: BUYER_WALLET,
-    chain_id: 56, refund_amount: "9.25", original_deal_amount: "10",
+    chain_id: 56, refund_amount: "9.25", seller_wallet: SELLER_WALLET,
+    seller_payout_amount: "0", original_deal_amount: "10",
     platform_wallet: PLATFORM, platform_fee_amount: "0.75",
   };
   const supabase = fakeSupabase({
