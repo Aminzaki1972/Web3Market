@@ -1,0 +1,22 @@
+import { assertEquals } from "jsr:@std/assert@1.0.14";
+
+const endpointUrl = new URL("../w3m-protocol-v1-admin-dispute-evidence/index.ts", import.meta.url);
+const endpoint = await Deno.readTextFile(endpointUrl);
+Deno.test("admin dispute evidence endpoint is AAL2-gated and independently checks admin role", () => {
+  if (!endpoint.includes("authenticateVerifiedAdminAal2(supabase, match[1])")) throw new Error("Server-side AAL2 verification is required.");
+  if (!endpoint.includes('.from("profiles").select("id, role")')) throw new Error("Admin role must be independently verified.");
+  if (!endpoint.includes('String(profile?.role ?? "").toLowerCase() !== "admin"')) throw new Error("Non-admin profiles must be rejected.");
+  if (!endpoint.includes('new Set(["https://web3market.xyz", "https://www.web3market.xyz"])')) throw new Error("CORS must be restricted to official origins.");
+});
+Deno.test("admin dispute evidence endpoint performs bounded read-only evidence queries", () => {
+  for (const table of ["deal_disputes", "deals", "projects", "deal_messages", "deal_assets", "deal_audit_logs", "deal_events"]) {
+    if (!endpoint.includes('.from("' + table + '")')) throw new Error("Missing evidence source: " + table);
+  }
+  for (const method of [".insert(", ".update(", ".upsert(", ".delete(", ".rpc("]) {
+    if (endpoint.includes(method)) throw new Error("Evidence endpoint must remain read-only: " + method);
+  }
+  for (const limit of [".limit(100)", ".limit(200)"]) {
+    if (!endpoint.includes(limit)) throw new Error("Evidence queries must be bounded: " + limit);
+  }
+  if (!endpoint.includes("REQUEST_TOO_LARGE")) throw new Error("Request body size must be bounded.");
+});
