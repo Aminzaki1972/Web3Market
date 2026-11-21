@@ -176,6 +176,23 @@ Deno.test("admin dispute evidence HTTP handler returns case evidence through bou
   }
 });
 
+Deno.test("admin dispute evidence HTTP handler rejects oversized evidence responses without truncation", async () => {
+  const db = makeHandler({
+    rows: {
+      profiles: [{ id: ADMIN, role: "admin" }],
+      deal_disputes: [{ id: DISPUTE, deal_id: DEAL, status: "under_review" }],
+      deals: [{ id: DEAL, project_id: PROJECT }],
+      projects: [{ id: PROJECT, title: "Example project" }],
+      deal_messages: [{ id: "message-large", deal_id: DEAL, message: "x".repeat(512 * 1024) }],
+    },
+  });
+  const response = await db.handler(post(JSON.stringify({ disputeId: DISPUTE })));
+  const body = await response.json();
+  assertEquals(response.status, 413);
+  assertEquals(body, { ok: false, error: "EVIDENCE_RESPONSE_TOO_LARGE" });
+  assertEquals(JSON.stringify(body).includes("message-large"), false);
+});
+
 Deno.test("admin dispute evidence HTTP handler rejects malformed bodies and dispute identifiers", async () => {
   const db = makeHandler({ rows: { profiles: [{ id: ADMIN, role: "admin" }] } });
   const nullBody = await db.handler(post("null"));
