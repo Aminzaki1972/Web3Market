@@ -72,9 +72,9 @@ async function authenticate(){
  return true;
 }
 async function loadQueue(){
- const c=client();setStatus("Loading open disputes…");
- const q=await c.from("deal_disputes").select("id,deal_id,opened_by,reason,evidence,status,created_at,updated_at").in("status",["open","under_review"]).order("created_at",{ascending:false}).limit(100);
- if(q.error)throw q.error;disputes=q.data||[];$("#queue-count").textContent=String(disputes.length);
+ const c=client();setStatus("Loading open disputes through the AAL2-protected server…");
+ const q=await c.functions.invoke("w3m-protocol-v1-admin-dispute-evidence",{body:{}});
+ if(q.error)throw q.error;disputes=q.data?.disputes||[];$("#queue-count").textContent=String(disputes.length);
  if(!disputes.length){$("#queue").innerHTML='<div class="empty">No open disputes are currently waiting for review.</div>';$("#case-panel").innerHTML='<div class="empty">No case selected. New disputes will appear here after they are opened.</div>';setStatus("Administrator verified · AAL2 · Queue is empty.");return}
  $("#queue").innerHTML=disputes.map(d=>'<button class="case-btn '+(selectedId===d.id?"active":"")+'" data-case="'+esc(d.id)+'"><div class="case-title">Deal '+esc(String(d.deal_id).slice(0,8))+'…</div><div class="meta">'+esc(d.status)+' · '+esc(new Date(d.created_at).toLocaleString())+'</div><div class="meta">'+esc(String(d.reason||"").slice(0,150))+'</div></button>').join("");
  $("#queue").querySelectorAll("[data-case]").forEach(b=>b.addEventListener("click",()=>openCase(b.getAttribute("data-case"))));
@@ -90,26 +90,21 @@ async function openCase(id){
  const d=disputes.find(x=>x.id===id);if(!d)return;
  $("#queue").querySelectorAll("[data-case]").forEach(b=>b.classList.toggle("active",b.getAttribute("data-case")===id));
  $("#case-panel").innerHTML='<div class="empty">Loading case evidence…</div>';
- const c=client(),dealQ=await c.from("deals").select("id,project_id,buyer_id,seller_id,amount,currency,status,dispute_status,payment_status,chain_id,safe_address,payment_tx_hash").eq("id",d.deal_id).maybeSingle();
- if(dealQ.error||!dealQ.data)throw dealQ.error||new Error("Deal record unavailable.");
- const deal=dealQ.data;
- const [projectQ,msgQ,assetQ,auditQ]=await Promise.all([
-  c.from("projects").select("id,title").eq("id",deal.project_id).maybeSingle(),
-  c.from("deal_messages").select("id,sender_id,sender_role,message,created_at").eq("deal_id",d.deal_id).order("created_at",{ascending:true}).limit(200),
-  c.from("deal_assets").select("id,asset_name,status,delivery_url,evidence,delivered_by,delivered_at,accepted_by,accepted_at").eq("deal_id",d.deal_id).order("created_at",{ascending:true}).limit(100),
-  c.from("deal_audit_logs").select("id,actor_id,action,old_status,new_status,metadata,created_at").eq("deal_id",d.deal_id).order("created_at",{ascending:true}).limit(200)
- ]);
- const evidenceErrors=[msgQ.error,assetQ.error,auditQ.error].filter(Boolean);
- const messages=msgQ.data||[],assets=assetQ.data||[],logs=auditQ.data||[];
+ const c=client(),response=await c.functions.invoke("w3m-protocol-v1-admin-dispute-evidence",{body:{disputeId:id}});
+ if(response.error||!response.data?.ok)throw response.error||new Error("Secure evidence service unavailable.");
+ const caseData=response.data,deal=caseData.deal,project=caseData.project;
+ const messages=caseData.messages||[],assets=caseData.assets||[],logs=caseData.auditLogs||[],events=caseData.events||[];
+ const evidenceErrors=caseData.evidenceWarnings||[];
  let html='<div class="eyebrow">CASE FILE</div><h2 style="font-size:20px;margin:6px 0 12px">Deal '+esc(d.deal_id)+'</h2>';
- html+='<div class="detail-grid"><div class="detail"><strong>Project</strong><span>'+esc(projectQ.data?.title||deal.project_id)+'</span></div><div class="detail"><strong>Dispute state</strong><span>'+esc(d.status)+' / '+esc(deal.dispute_status)+'</span></div><div class="detail"><strong>Buyer ID</strong><span>'+esc(deal.buyer_id)+'</span></div><div class="detail"><strong>Seller ID</strong><span>'+esc(deal.seller_id)+'</span></div><div class="detail"><strong>Deal amount</strong><span>'+esc(deal.amount)+' '+esc(deal.currency)+'</span></div><div class="detail"><strong>Payment</strong><span>'+esc(deal.payment_status)+' · chain '+esc(deal.chain_id)+'</span></div><div class="detail"><strong>Safe address</strong><span>'+esc(deal.safe_address||"Not recorded")+'</span></div><div class="detail"><strong>Funding tx</strong><span>'+esc(deal.payment_tx_hash||"Not recorded")+'</span></div></div>';
+ html+='<div class="detail-grid"><div class="detail"><strong>Project</strong><span>'+esc(project?.title||deal.project_id)+'</span></div><div class="detail"><strong>Dispute state</strong><span>'+esc(d.status)+' / '+esc(deal.dispute_status)+'</span></div><div class="detail"><strong>Buyer ID</strong><span>'+esc(deal.buyer_id)+'</span></div><div class="detail"><strong>Seller ID</strong><span>'+esc(deal.seller_id)+'</span></div><div class="detail"><strong>Deal amount</strong><span>'+esc(deal.amount)+' '+esc(deal.currency)+'</span></div><div class="detail"><strong>Payment</strong><span>'+esc(deal.payment_status)+' · chain '+esc(deal.chain_id)+'</span></div><div class="detail"><strong>Safe address</strong><span>'+esc(deal.safe_address||"Not recorded")+'</span></div><div class="detail"><strong>Funding tx</strong><span>'+esc(deal.payment_tx_hash||"Not recorded")+'</span></div></div>';
  html+='<div class="section"><h2>Dispute submitted</h2><div class="detail"><strong>Opened by '+esc(d.opened_by)+'</strong><p>'+esc(d.reason)+'</p></div><details style="margin-top:8px"><summary class="muted">Original dispute evidence metadata</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px">'+esc(JSON.stringify(d.evidence,null,2))+'</pre></details></div>';
- html+='<div class="section"><h2>Evidence for review</h2><p class="muted">Select the records that directly support the decision. The server reloads and hashes every selected record before writing the immutable decision.</p>';
+ html+='<div class="section"><h2>Evidence for review</h2><p class="muted">Select the records that directly support the decision. The protected server endpoint loads the authoritative evidence records. The decision remains disabled in this preview.</p>';
  if(messages.length)html+='<h3 style="font-size:12px;color:#c4b5fd">Deal messages ('+messages.length+')</h3>'+messages.map(m=>evidenceCard("deal_message",m,(m.sender_role||"participant")+" · "+new Date(m.created_at).toLocaleString(),m.message,m.sender_id)).join("");
  if(assets.length)html+='<h3 style="font-size:12px;color:#c4b5fd">Delivered assets ('+assets.length+')</h3>'+assets.map(a=>evidenceCard("deal_asset",a,a.asset_name+" · "+a.status,[a.evidence,a.delivery_url].filter(Boolean).join("\n"),"Delivered "+(a.delivered_at||"—")+" · Accepted "+(a.accepted_at||"—"))).join("");
  if(logs.length)html+='<h3 style="font-size:12px;color:#c4b5fd">Audit history ('+logs.length+')</h3>'+logs.map(a=>evidenceCard("deal_audit_log",a,a.action+" · "+new Date(a.created_at).toLocaleString(),JSON.stringify(a.metadata||{}),String(a.old_status||"")+" → "+String(a.new_status||""))).join("");
- if(!messages.length&&!assets.length&&!logs.length)html+='<div class="empty">No readable evidence records were returned for this case.</div>';
- if(evidenceErrors.length)html+='<div class="warn">Some evidence sources could not be loaded under the current read policies. Do not decide until the complete evidence record is available.</div>';
+ if(events.length)html+='<h3 style="font-size:12px;color:#c4b5fd">Deal events ('+events.length+')</h3>'+events.map(e=>evidenceCard("deal_event",e,e.event_type+" · "+new Date(e.created_at).toLocaleString(),JSON.stringify(e.metadata||{}),e.actor_id)).join("");
+ if(!messages.length&&!assets.length&&!logs.length&&!events.length)html+='<div class="empty">No readable evidence records were returned for this case.</div>';
+ if(evidenceErrors.length)html+='<div class="warn">Some evidence sources could not be loaded by the protected evidence service. Do not decide until the complete evidence record is available.</div>';
  html+='</div><div class="section"><h2>Proposed decision</h2><div class="form-grid"><div><label for="outcome">Outcome</label><select id="outcome"><option value="buyer_wins">Buyer wins</option><option value="seller_wins">Seller wins</option></select></div><div id="refund-wrap"><label for="refund-amount">Buyer refund amount (USDT)</label><input id="refund-amount" inputmode="decimal" placeholder="Enter exact amount"></div></div><div style="margin-top:10px"><label for="decision-reason">Decision reason (20–5000 characters)</label><textarea id="decision-reason" placeholder="Explain the decision and how the selected evidence supports it."></textarea></div><div class="muted" id="evidence-selected">0 evidence records selected.</div><div class="warn">Decision submission is deliberately disabled in this preview. The production Edge Function has not yet been updated with server-side AAL2 enforcement. No decision or refund request will be sent to production.</div><button class="btn" style="margin-top:12px" disabled>Submit decision · unavailable until separately approved deployment</button></div>';
  $("#case-panel").innerHTML=html;
  $("#case-panel").querySelectorAll("[data-evidence]").forEach(el=>el.addEventListener("change",()=>{const k=el.getAttribute("data-evidence");if(el.checked)selectedEvidence.add(k);else selectedEvidence.delete(k);$("#evidence-selected").textContent=selectedEvidence.size+" evidence record(s) selected."}));
