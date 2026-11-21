@@ -101,15 +101,15 @@ $fail_closed$;
 
 rollback;
 
--- Cross-runtime rounding contract: TypeScript computes the 7.5% fee in integer
--- 18-decimal units; PostgreSQL numeric round() must produce the same result.
+-- Cross-runtime rounding contract: the 7.5% fee is applied only after
+-- deriving the fixed 50% commission basis, using 18-decimal half-up rounding.
 do $rounding$
 begin
-  if round(0.000000000000000006::numeric * 0.075,18) <> 0::numeric then
-    raise exception 'PostgreSQL fee rounding below half of the smallest 18-decimal unit diverges from the TypeScript builder';
+  if round(round(0.000000000000000012::numeric * 50 / 100,18) * 7.5 / 100,18) <> 0::numeric then
+    raise exception 'PostgreSQL basis-fee rounding below half of the smallest 18-decimal unit diverges from TypeScript';
   end if;
-  if round(0.000000000000000007::numeric * 0.075,18) <> 0.000000000000000001::numeric then
-    raise exception 'PostgreSQL fee rounding at/above half of the smallest 18-decimal unit diverges from the TypeScript builder';
+  if round(round(0.000000000000000014::numeric * 50 / 100,18) * 7.5 / 100,18) <> 0.000000000000000001::numeric then
+    raise exception 'PostgreSQL basis-fee rounding at/above half of the smallest 18-decimal unit diverges from TypeScript';
   end if;
 end;
 $rounding$;
