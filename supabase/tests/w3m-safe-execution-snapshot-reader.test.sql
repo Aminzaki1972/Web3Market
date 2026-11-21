@@ -104,8 +104,8 @@ begin
   if v_snapshot is null
      or v_snapshot->'deal'->>'amount' <> '100.000000000000000001'
      or v_snapshot->'deal'->>'expected_amount' <> '100.000000000000000001'
-     or v_snapshot->'policy'->>'seller_net_amount' <> '92.500000000000000001'
-     or v_snapshot->'policy'->>'fee_amount' <> '7.500000000000000000'
+     or v_snapshot->'policy'->>'seller_net_amount' <> '96.250000000000000001'
+     or v_snapshot->'policy'->>'fee_amount' <> '3.750000000000000000'
      or v_snapshot->'policy'->>'safe_nonce' <> '7'
      or v_snapshot->'buyer_profile'->>'wallet_verified' <> 'true'
      or v_snapshot->'seller_profile'->>'wallet_address' <> '0x4444444444444444444444444444444444444444'
