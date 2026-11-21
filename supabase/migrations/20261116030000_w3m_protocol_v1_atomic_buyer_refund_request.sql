@@ -222,7 +222,10 @@ begin
      or v_terms.seller_id is distinct from v_deal.seller_id
      or v_terms.chain_id is distinct from 56
      or lower(v_terms.safe_address) is distinct from v_safe
+     or v_terms.canonical_terms->'releasePolicy'->>'commissionBasisPercent' is distinct from '50'
+     or (v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount')::numeric is distinct from round(v_original * 50 / 100,18)
      or v_terms.canonical_terms->'releasePolicy'->>'feePercent' is distinct from '7.5'
+     or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from round(round(v_original * 50 / 100,18) * 7.5 / 100,18)
      or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from v_fee then
     raise exception 'Refund terms are not bound to the immutable deal decision' using errcode='23514';
   end if;
