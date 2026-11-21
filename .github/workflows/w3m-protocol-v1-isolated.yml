@@ -392,7 +392,7 @@ jobs:
             supabase/functions/w3m-acquisition-verification/fresh-safe-handler-context.ts \
             supabase/functions/w3m-acquisition-verification/fresh-safe-handler-context.test.ts \
             supabase/functions/w3m-protocol-v1-finalize-safe-release/index.ts \
-            supabase/functions/w3m-protocol-v1-dispute-decision/index.ts
+            supabase/functions/w3m-protocol-v1-dispute-decision/index.ts \
             supabase/functions/w3m-protocol-v1-admin-dispute-evidence/index.ts
       - name: Test decision engine
         run: deno test supabase/functions/w3m-acquisition-verification/decision-engine.test.ts
