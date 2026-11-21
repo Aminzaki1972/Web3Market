@@ -19,6 +19,7 @@ Deno.test("admin dispute evidence endpoint performs bounded read-only evidence q
     if (!endpoint.includes(limit)) throw new Error("Evidence queries must be bounded: " + limit);
   }
   if (!endpoint.includes("REQUEST_TOO_LARGE")) throw new Error("Request body size must be bounded.");
+  if (!endpoint.includes("INVALID_REQUEST_BODY")) throw new Error("Non-object JSON bodies must be rejected safely.");
 });
 
 Deno.test("admin dispute evidence endpoint parses bearer tokens without excluding valid token characters", () => {
