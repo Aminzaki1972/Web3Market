@@ -198,8 +198,8 @@ begin
       'auditEvidenceHash',repeat('c',64)
     ),
     'releasePolicy',jsonb_build_object(
-      'dealAmount','100','feePercent','7.5','feeAmount','7.5',
-      'sellerNetAmount','92.5','chainId',56,
+      'dealAmount','100','commissionBasisPercent','50','commissionBasisAmount','50',
+      'feePercent','7.5','feeAmount','3.75','sellerNetAmount','96.25','chainId',56,
       'safeAddress','0x2222222222222222222222222222222222222222',
       'tokenContract','0x3333333333333333333333333333333333333333',
       'sellerWallet','0x4444444444444444444444444444444444444444',
