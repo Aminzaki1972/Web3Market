@@ -26,6 +26,8 @@ export interface DealTermsSnapshot {
   agreementDocument?: { documentId: string; version: string; locale: string; sha256: string };
   policy: {
     dealAmount: string;
+    commissionBasisPercent: string;
+    commissionBasisAmount: string;
     feePercent: string;
     feeAmount: string;
     sellerNetAmount: string;
@@ -53,21 +55,18 @@ function decimal(value: unknown, label: string): string {
 }
 
 
-function roundPercent(amount: string, precision: number): string {
-  const [whole, fraction = ""] = amount.split(".");
-  if (fraction.length > 18) throw new Error("Deal amount precision above 18 decimals is unsupported in W3M V1.");
-  const sourceScale = fraction.length;
-  const units = BigInt(whole) * (10n ** BigInt(sourceScale)) +
-    BigInt(fraction || "0");
-  let numerator = units * 75n;
-  let denominator = 1000n;
-  if (precision >= sourceScale) numerator *= 10n ** BigInt(precision - sourceScale);
-  else denominator *= 10n ** BigInt(sourceScale - precision);
-  const rounded = (numerator + denominator / 2n) / denominator;
-  const base = 10n ** BigInt(precision);
-  const integer = (rounded / base).toString();
-  const decimals = (rounded % base).toString().padStart(precision, "0").replace(/0+$/, "");
-  return decimals ? integer + "." + decimals : integer;
+function units18(value: string): bigint {
+  const [whole, fraction = ""] = value.split(".");
+  if (fraction.length > 18) throw new Error("Financial amount precision above 18 decimals is unsupported in W3M V1.");
+  return BigInt(whole) * (10n ** 18n) + BigInt((fraction + "0".repeat(18)).slice(0, 18));
+}
+function fromUnits18(value: bigint): string {
+  const whole = (value / (10n ** 18n)).toString();
+  const fraction = (value % (10n ** 18n)).toString().padStart(18, "0").replace(/0+$/, "");
+  return fraction ? whole + "." + fraction : whole;
+}
+function roundRatio18(value: string, numerator: bigint, denominator: bigint): string {
+  return fromUnits18((units18(value) * numerator + denominator / 2n) / denominator);
 }
 
 function address(value: unknown, label: string): string {
@@ -105,6 +104,9 @@ export async function computeDealTermsHash(snapshot: DealTermsSnapshot): Promise
   if (snapshot.policy.chainId !== 56) throw new Error("Release policy must be pinned to BNB Chain 56.");
   if (!/^(0|[1-9]\d*)$/.test(snapshot.policy.safeNonce)) {
     throw new Error("Safe nonce must be an exact non-negative integer string.");
+  }
+  if (decimal(snapshot.policy.commissionBasisPercent, "Commission basis percent") !== "50") {
+    throw new Error("W3M V1 requires a fixed 50% commission basis.");
   }
   if (decimal(snapshot.policy.feePercent, "Policy fee percent") !== "7.5") {
     throw new Error("W3M V1 requires the platform's locked 7.5% success fee.");
@@ -165,6 +167,8 @@ export async function computeDealTermsHash(snapshot: DealTermsSnapshot): Promise
     },
     releasePolicy: {
       dealAmount: decimal(snapshot.policy.dealAmount, "Policy deal amount"),
+      commissionBasisPercent: decimal(snapshot.policy.commissionBasisPercent, "Commission basis percent"),
+      commissionBasisAmount: decimal(snapshot.policy.commissionBasisAmount, "Commission basis amount"),
       feePercent: decimal(snapshot.policy.feePercent, "Policy fee percent"),
       feeAmount: decimal(snapshot.policy.feeAmount, "Policy fee amount"),
       sellerNetAmount: decimal(snapshot.policy.sellerNetAmount, "Seller net amount"),
@@ -190,23 +194,19 @@ export async function computeDealTermsHash(snapshot: DealTermsSnapshot): Promise
   if (canonicalTerms.releasePolicy.sellerWallet === canonicalTerms.releasePolicy.platformWallet) {
     throw new Error("Seller and platform recipients must be distinct.");
   }
-  const feeParts = canonicalTerms.releasePolicy.feeAmount.split(".");
-  const netParts = canonicalTerms.releasePolicy.sellerNetAmount.split(".");
-  const amountParts = canonicalTerms.amount.split(".");
-  const scale = Math.max(feeParts[1]?.length ?? 0, netParts[1]?.length ?? 0, amountParts[1]?.length ?? 0);
-  const toUnits = (value: string) => {
-    const [whole, fraction = ""] = value.split(".");
-    return BigInt(whole) * (10n ** BigInt(scale)) + BigInt((fraction + "0".repeat(scale)).slice(0, scale) || "0");
-  };
-  if (toUnits(canonicalTerms.releasePolicy.feeAmount) +
-      toUnits(canonicalTerms.releasePolicy.sellerNetAmount) !== toUnits(canonicalTerms.amount)) {
-    throw new Error("Seller net amount plus platform fee must equal the exact deal amount.");
+  const basisExpected = roundRatio18(canonicalTerms.amount, 50n, 100n);
+  const feeExpected = roundRatio18(basisExpected, 75n, 1000n);
+  if (canonicalTerms.releasePolicy.commissionBasisPercent !== "50" ||
+      canonicalTerms.releasePolicy.commissionBasisAmount !== basisExpected) {
+    throw new Error("Commission basis must equal the fixed 50% of the original deal amount.");
   }
-  const feeAtEight = roundPercent(canonicalTerms.amount, 8);
-  const feeAtEighteen = roundPercent(canonicalTerms.amount, 18);
-  if (decimal(canonicalTerms.releasePolicy.feeAmount, "Policy fee amount") !== feeAtEight ||
-      feeAtEight !== feeAtEighteen) {
-    throw new Error("Deal fee precision is incompatible with both existing production validators; W3M V1 blocks this deal.");
+  if (canonicalTerms.releasePolicy.feePercent !== "7.5" ||
+      canonicalTerms.releasePolicy.feeAmount !== feeExpected) {
+    throw new Error("Platform fee must equal 7.5% of the fixed 50% commission basis.");
+  }
+  if (units18(canonicalTerms.releasePolicy.feeAmount) +
+      units18(canonicalTerms.releasePolicy.sellerNetAmount) !== units18(canonicalTerms.amount)) {
+    throw new Error("Seller net amount plus platform fee must equal the exact deal amount.");
   }
   return {
     dealTermsHash: await sha256Hex(canonicalJson(canonicalTerms)),
