@@ -33,7 +33,7 @@ Deno.test("rejects an unbound funding amount and insufficient Safe balance",()=>
 });
 Deno.test("preserves exact 18-decimal arithmetic and fee rounding",()=>{
   const r=evaluate({originalAgreedDealValue:"100.000000000000000001",authorizedBuyerRefundAmount:"50.000000000000000001",signedPlatformFeeAmount:"3.75",confirmedFundedAmount:"100.000000000000000001",confirmedSafeBalance:"100.000000000000000001"});
-  if(!r.valid||r.commissionBasisAmount!=="50"||r.sellerPayoutAmount!=="46.250000000000000001") throw new Error("Expected exact decimal allocation.");
+  if(!r.valid||r.commissionBasisAmount!=="50.000000000000000001"||r.sellerPayoutAmount!=="46.25") throw new Error("Expected exact decimal allocation with half-up basis rounding.");
 });
 Deno.test("rejects malformed or over-precision amounts",()=>{
   const a=evaluate({originalAgreedDealValue:"1e2"});
