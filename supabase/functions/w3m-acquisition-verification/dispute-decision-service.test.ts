@@ -38,14 +38,14 @@ Deno.test("decision service passes only parsed command and verified actor to the
 Deno.test("decision service forwards the verified admin's buyer refund amount to the immutable RPC", async () => {
   let args: Record<string, unknown> = {};
   const buyerCommand = { ...command, outcome: "buyer_wins", buyerRefundAmount: "50" };
-  const buyerResult = { ...result, outcome: "buyer_wins", buyer_refund_amount: "50", seller_payout_amount: "42.5", platform_fee_amount: "7.5", deal_dispute_status: "resolved_buyer" };
+  const buyerResult = { ...result, outcome: "buyer_wins", buyer_refund_amount: "50", seller_payout_amount: "46.25", platform_fee_amount: "3.75", deal_dispute_status: "resolved_buyer" };
   const saved = await persistW3MDisputeDecision({
     rpc: async (_name, input) => { args = input; return { data: buyerResult, error: null }; },
   }, { command: buyerCommand, actorId });
   assertEquals(args.p_buyer_refund_amount, "50");
   assertEquals(saved.buyerRefundAmount, "50");
-  assertEquals(saved.sellerPayoutAmount, "42.5");
-  assertEquals(saved.platformFeeAmount, "7.5");
+  assertEquals(saved.sellerPayoutAmount, "46.25");
+  assertEquals(saved.platformFeeAmount, "3.75");
 });
 
 Deno.test("decision service rejects invalid actor and browser-supplied authority fields before RPC", async () => {
