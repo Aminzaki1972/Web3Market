@@ -85,7 +85,8 @@ export async function handleBuyerRefundFinalization(request:Request,deps:BuyerRe
        receipt.decisionId!==c.decisionId||receipt.decisionHash.replace(/^0x/i,"").toLowerCase()!==c.decisionHash.replace(/^0x/i,"").toLowerCase()||
        receipt.termsHash.replace(/^0x/i,"").toLowerCase()!==c.termsHash.replace(/^0x/i,"").toLowerCase()||
        receipt.tokenContract.toLowerCase()!==e.tokenContract.toLowerCase()||receipt.buyerWallet.toLowerCase()!==e.buyerWallet.toLowerCase()||
-       receipt.buyerRefundAmount!==e.buyerRefundAmount||receipt.platformWallet.toLowerCase()!==e.platformWallet.toLowerCase()||
+       receipt.buyerRefundAmount!==e.buyerRefundAmount||receipt.sellerWallet.toLowerCase()!==e.sellerWallet.toLowerCase()||
+       receipt.sellerPayoutAmount!==e.sellerPayoutAmount||receipt.platformWallet.toLowerCase()!==e.platformWallet.toLowerCase()||
        receipt.platformFeeAmount!==e.platformFeeAmount||receipt.confirmations<e.minConfirmations||!HASH.test(receipt.blockHash)||receipt.executionSuccess!==true){
       return json(409,{ok:false,error:"VERIFIED_RECEIPT_BINDING_MISMATCH"});
     }
