@@ -65,7 +65,7 @@ function requireString(value: unknown, label: string): asserts value is string {
 function canonicalDecimal(value: string, label: string): string {
   if (!DECIMAL.test(value)) throw new Error(label + " is not a canonical decimal.");
   const [whole, fraction = ""] = value.split(".");
-  const normalizedWhole = whole.replace(/^0+(?=\\d)/, "");
+  const normalizedWhole = whole.replace(/^0+(?=[0-9])/, "");
   const normalizedFraction = fraction.replace(/0+$/, "");
   return normalizedFraction ? normalizedWhole + "." + normalizedFraction : normalizedWhole;
 }
