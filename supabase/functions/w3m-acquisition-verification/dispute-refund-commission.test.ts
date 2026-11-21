@@ -14,6 +14,10 @@ Deno.test("allows zero seller payout when buyer refund and signed fee use all de
   const r=evaluate({authorizedBuyerRefundAmount:"92.5"});
   if(!r.valid||r.sellerPayoutAmount!=="0"||r.platformFeeAmount!=="7.5") throw new Error("Zero seller remainder should be a valid fully allocated decision.");
 });
+Deno.test("honors a signed fee amount whose commission basis is not the full deal amount",()=>{
+  const r=evaluate({authorizedBuyerRefundAmount:"50",signedPlatformFeeAmount:"3.75"});
+  if(!r.valid||r.platformFeeAmount!=="3.75"||r.sellerPayoutAmount!=="46.25") throw new Error("Refund allocation must use the exact fee amount in signed deal terms, not recalculate from full deal value.");
+});
 Deno.test("rejects a buyer refund that would consume the platform fee",()=>{
   const r=evaluate({authorizedBuyerRefundAmount:"100"});
   if(r.valid||!r.issues.includes("BUYER_REFUND_AND_PLATFORM_FEE_EXCEED_CONFIRMED_FUNDING")) throw new Error("Buyer refund cannot displace the signed platform fee.");
