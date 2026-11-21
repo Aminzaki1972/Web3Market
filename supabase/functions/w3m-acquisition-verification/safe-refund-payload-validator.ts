@@ -64,7 +64,10 @@ export function validateSafeRefundPayload(input: SafeRefundPayloadInput): SafeRe
   if (!ADDRESS.test(input.buyerWallet || "")) issues.push("BUYER_WALLET_INVALID");
   if (!ADDRESS.test(input.sellerWallet || "")) issues.push("SELLER_WALLET_INVALID");
   if (!ADDRESS.test(input.platformWallet || "")) issues.push("PLATFORM_WALLET_INVALID");
-  if (new Set([input.buyerWallet.toLowerCase(), input.sellerWallet.toLowerCase(), input.platformWallet.toLowerCase()]).size !== 3) issues.push("REFUND_RECIPIENTS_MUST_BE_DISTINCT");
+  if ([input.buyerWallet, input.sellerWallet, input.platformWallet].every((wallet) => typeof wallet === "string" && ADDRESS.test(wallet)) &&
+      new Set([input.buyerWallet.toLowerCase(), input.sellerWallet.toLowerCase(), input.platformWallet.toLowerCase()]).size !== 3) {
+    issues.push("REFUND_RECIPIENTS_MUST_BE_DISTINCT");
+  }
 
   const amounts = [
     input.originalDealAmount,
