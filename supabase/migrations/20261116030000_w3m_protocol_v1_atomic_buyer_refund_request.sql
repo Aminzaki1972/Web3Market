@@ -112,11 +112,28 @@ begin
      or lower(coalesce(p_intent->>'safeAddress','')) is distinct from lower(p_safe_facts->>'safe_address')
      or coalesce(p_intent->>'safeNonce','') is distinct from p_safe_facts->>'nonce'
      or lower(coalesce(p_intent->>'tokenAddress','')) is distinct from v_token
-     or lower(coalesce(p_intent->>'buyerRecipient','')) !~ '^0x[0-9a-f]{40}
+     or lower(coalesce(p_intent->>'buyerRecipient','')) !~ '^0x[0-9a-f]{40}$'
+     or lower(coalesce(p_intent->>'sellerRecipient','')) !~ '^0x[0-9a-f]{40}$'
+     or coalesce(p_intent->>'originalDealAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+     or coalesce(p_intent->>'buyerRefundAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+     or coalesce(p_intent->>'sellerPayoutAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+     or coalesce(p_intent->>'platformFeeAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
      or coalesce(p_intent->>'confirmedFundedAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
      or coalesce(p_intent->>'confirmedSafeBalance','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
      or jsonb_typeof(p_intent->'transfers') is distinct from 'array'
-     or jsonb_array_length(p_intent->'transfers') <> 3 then
+     or jsonb_array_length(p_intent->'transfers') <> 3
+     or p_intent->'transfers'->0->>'to' is distinct from v_token
+     or p_intent->'transfers'->0->>'method' is distinct from 'transfer'
+     or lower(p_intent->'transfers'->0->>'recipient') is distinct from lower(p_intent->>'buyerRecipient')
+     or p_intent->'transfers'->0->>'amount' is distinct from p_intent->>'buyerRefundAmount'
+     or p_intent->'transfers'->1->>'to' is distinct from v_token
+     or p_intent->'transfers'->1->>'method' is distinct from 'transfer'
+     or lower(p_intent->'transfers'->1->>'recipient') is distinct from lower(p_intent->>'sellerRecipient')
+     or p_intent->'transfers'->1->>'amount' is distinct from p_intent->>'sellerPayoutAmount'
+     or p_intent->'transfers'->2->>'to' is distinct from v_token
+     or p_intent->'transfers'->2->>'method' is distinct from 'transfer'
+     or lower(p_intent->'transfers'->2->>'recipient') is distinct from v_platform
+     or p_intent->'transfers'->2->>'amount' is distinct from p_intent->>'platformFeeAmount' then
     raise exception 'Malformed buyer refund intent' using errcode='22023';
   end if;
 
