@@ -19,7 +19,7 @@ export interface DealRoomTermsSnapshotRow {
   deal_chain_id: unknown; deal_safe_address: unknown; deal_token_contract: unknown;
   payment_status: unknown; payment_tx_hash: unknown; delivery_status: unknown;
   buyer_approved_at: unknown; dispute_status: unknown; release_tx_hash: unknown;
-  policy_deal_id: unknown; policy_deal_amount: unknown; policy_fee_percent: unknown;
+  policy_deal_id: unknown; policy_deal_amount: unknown; policy_commission_basis_amount: unknown; policy_fee_percent: unknown;
   policy_fee_amount: unknown; policy_seller_net_amount: unknown; policy_chain_id: unknown;
   policy_safe_address: unknown; policy_token_contract: unknown; policy_seller_wallet: unknown;
   policy_platform_wallet: unknown; policy_safe_nonce: unknown; policy_status: unknown;
@@ -165,6 +165,7 @@ export async function evaluateDealRoomTermsSnapshotRow(
   };
   const policy: DealRoomPolicyRow = {
     deal_id: row.policy_deal_id, deal_amount: row.policy_deal_amount,
+    commission_basis_amount: row.policy_commission_basis_amount,
     fee_percent: row.policy_fee_percent, fee_amount: row.policy_fee_amount,
     seller_net_amount: row.policy_seller_net_amount, chain_id: row.policy_chain_id,
     safe_address: row.policy_safe_address, token_contract: row.policy_token_contract,
