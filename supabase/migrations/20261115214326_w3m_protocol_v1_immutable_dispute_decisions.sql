@@ -34,7 +34,16 @@ create table public.w3m_deal_dispute_decisions (
   check (canonical_payload->>'platformFeeAmount' is not distinct from platform_fee_amount),
   check (case when outcome='buyer_wins' then
     buyer_refund_amount is not null and seller_payout_amount is not null and platform_fee_amount is not null
-    and buyer_refund_amount ~ '^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?
+    and buyer_refund_amount ~ '^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?$'
+    and seller_payout_amount ~ '^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?$'
+    and platform_fee_amount ~ '^(0|[1-9][0-9]{0,59})([.][0-9]{1,18})?$'
+    and buyer_refund_amount !~ '[.][0-9]{0,59}0$'
+    and seller_payout_amount !~ '[.][0-9]{0,59}0$'
+    and platform_fee_amount !~ '[.][0-9]{0,59}0$'
+    and buyer_refund_amount::numeric > 0
+    and seller_payout_amount::numeric >= 0
+    and platform_fee_amount::numeric >= 0
+    else buyer_refund_amount is null and seller_payout_amount is null and platform_fee_amount is null end),
   check (canonical_payload->>'termsVersionId' = terms_version_id::text),
   check (canonical_payload->>'termsVersion' = terms_version::text),
   check (canonical_payload->>'termsHash' = terms_hash),
@@ -484,6 +493,8 @@ as $read$
       'dispute_id', decision.dispute_id::text,
       'outcome', decision.outcome,
       'buyer_refund_amount', decision.buyer_refund_amount,
+      'seller_payout_amount', decision.seller_payout_amount,
+      'platform_fee_amount', decision.platform_fee_amount,
       'decision_hash', decision.decision_hash,
       'terms_version_id', decision.terms_version_id::text,
       'terms_version', decision.terms_version::text,
