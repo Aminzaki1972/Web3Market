@@ -49,10 +49,28 @@ Deno.serve(async (request) => {
     if (contentLength && (!/^\d+$/.test(contentLength) || Number(contentLength) > 16_384)) {
       return json(origin, 413, { ok: false, error: "REQUEST_TOO_LARGE" });
     }
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 16_384) {
-      return json(origin, 413, { ok: false, error: "REQUEST_TOO_LARGE" });
+    const reader = request.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > 16_384) {
+          await reader.cancel();
+          return json(origin, 413, { ok: false, error: "REQUEST_TOO_LARGE" });
+        }
+        chunks.push(value);
+      }
     }
+    const rawBytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      rawBytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const raw = new TextDecoder().decode(rawBytes);
     body = raw ? JSON.parse(raw) : {};
   } catch {
     return json(origin, 400, { ok: false, error: "INVALID_JSON" });
