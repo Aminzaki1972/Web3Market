@@ -96,7 +96,7 @@ Deno.test("rejects extra or missing transfer calls", () => {
   extra.calls.push({ operation: 0, to: TOKEN, value: "0", method: "transfer", recipient: BUYER, amount: "1" });
   assertDenied(extra, "MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_SELLER_AND_PLATFORM_TRANSFERS");
   const missing = input({ calls: [] });
-  assertDenied(missing, "MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_AND_PLATFORM_TRANSFERS");
+  assertDenied(missing, "MULTISEND_MUST_CONTAIN_EXACTLY_BUYER_SELLER_AND_PLATFORM_TRANSFERS");
 });
 
 Deno.test("rejects wrong buyer recipient, token, and chain", () => {
