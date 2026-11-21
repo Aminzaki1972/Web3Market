@@ -25,9 +25,11 @@ function snapshot(): DealTermsSnapshot {
     },
     policy: {
       dealAmount: "100",
+      commissionBasisPercent: "50",
+      commissionBasisAmount: "50",
       feePercent: "7.5000",
-      feeAmount: "7.50000000",
-      sellerNetAmount: "92.50000000",
+      feeAmount: "3.75000000",
+      sellerNetAmount: "96.25000000",
       chainId: 56,
       safeAddress: "0x2222222222222222222222222222222222222222",
       tokenContract: "0x3333333333333333333333333333333333333333",
@@ -48,9 +50,11 @@ Deno.test("deal terms hash normalizes exact decimals and EVM addresses", async (
     policy: {
       ...snapshot().policy,
       dealAmount: "100.000",
+      commissionBasisPercent: "50",
+      commissionBasisAmount: "50",
       feePercent: "7.5",
-      feeAmount: "7.5",
-      sellerNetAmount: "92.5",
+      feeAmount: "3.75",
+      sellerNetAmount: "96.25",
       chainId: 56,
       safeAddress: "0x2222222222222222222222222222222222222222",
       tokenContract: "0x3333333333333333333333333333333333333333",
@@ -102,17 +106,12 @@ Deno.test("deal terms hash rejects unsafe numeric input and mismatched policy am
   }));
 });
 
-Deno.test("deal terms hash blocks amounts where production fee precision rules disagree", async () => {
+Deno.test("deal terms hash supports the canonical 18-decimal fee precision", async () => {
   const base = snapshot();
-  await assertRejects(() => computeDealTermsHash({
+  const result = await computeDealTermsHash({
     ...base,
-    amount: "0.00000001",
-    expectedAmount: "0.00000001",
-    policy: {
-      ...base.policy,
-      dealAmount: "0.00000001",
-      feeAmount: "0",
-      sellerNetAmount: "0.00000001",
-    },
-  }));
+    amount: "0.00000001", expectedAmount: "0.00000001",
+    policy: { ...base.policy, dealAmount: "0.00000001", commissionBasisAmount: "0.000000005", feeAmount: "0.000000000375", sellerNetAmount: "0.000000009625" },
+  });
+  assertEquals((result.canonicalTerms.releasePolicy as Record<string, unknown>).feeAmount, "0.000000000375");
 });
