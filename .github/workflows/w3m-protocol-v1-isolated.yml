@@ -21,6 +21,7 @@ on:
       - "supabase/tests/w3m-protocol-v1-buyer-refund-request-snapshot.test.sql"
       - "supabase/tests/w3m-deal-payment-finalization-fixture.sql"
       - "supabase/functions/w3m-protocol-v1-dispute-decision/**"
+      - "supabase/functions/w3m-protocol-v1-admin-dispute-evidence/**"
       - "supabase/migrations/*_w3m_protocol_v1_immutable_dispute_decisions.sql"
       - "supabase/tests/w3m-protocol-v1-dispute-decisions.test.sql"
       - "docs/legal/**"
@@ -392,6 +393,7 @@ jobs:
             supabase/functions/w3m-acquisition-verification/fresh-safe-handler-context.test.ts \
             supabase/functions/w3m-protocol-v1-finalize-safe-release/index.ts \
             supabase/functions/w3m-protocol-v1-dispute-decision/index.ts
+            supabase/functions/w3m-protocol-v1-admin-dispute-evidence/index.ts
       - name: Test decision engine
         run: deno test supabase/functions/w3m-acquisition-verification/decision-engine.test.ts
       - name: Test settlement gate
@@ -484,6 +486,8 @@ jobs:
         run: deno test --allow-read=admin-disputes.html supabase/functions/w3m-acquisition-verification/admin-disputes-page-contract.test.ts
       - name: Test dispute decision Edge Function AAL2 composition
         run: deno test --allow-read=supabase/functions/w3m-protocol-v1-dispute-decision/index.ts supabase/functions/w3m-acquisition-verification/dispute-decision-endpoint-contract.test.ts
+      - name: Test read-only admin dispute evidence endpoint
+        run: deno test --allow-read=supabase/functions/w3m-protocol-v1-admin-dispute-evidence/index.ts supabase/functions/w3m-acquisition-verification/admin-dispute-evidence-endpoint-contract.test.ts
       - name: Test server-side deal agreement signing service
         run: deno test supabase/functions/w3m-acquisition-verification/deal-agreement-service.test.ts
       - name: Test authenticated deal agreement request boundary
