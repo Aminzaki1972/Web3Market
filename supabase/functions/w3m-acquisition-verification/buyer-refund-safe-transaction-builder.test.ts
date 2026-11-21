@@ -27,7 +27,7 @@ function intent() {
 }
 function assert(ok: boolean, message: string) { if (!ok) throw new Error(message); }
 
-Deno.test("builds exact two-transfer buyer refund MultiSend calldata", () => {
+Deno.test("builds exact three-transfer buyer refund MultiSend calldata", () => {
   const built = buildBuyerRefundSafeTransaction(intent(), "7");
   assert(built.chainId === 56 && built.safeAddress === SAFE.toLowerCase(), "chain and Safe binding must be exact");
   assert(built.safeTransaction.to === W3M_BNB_MULTISEND_CALL_ONLY, "must target official MultiSendCallOnly");
