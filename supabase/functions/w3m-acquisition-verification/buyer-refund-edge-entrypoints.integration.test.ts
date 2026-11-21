@@ -154,9 +154,9 @@ const canonicalTerms = {
     locale: W3M_AGREEMENT_DOCUMENT_LOCALE, sha256: W3M_AGREEMENT_DOCUMENT_SHA256,
   },
   releasePolicy: {
-    dealAmount: "10", feePercent: "7.5", safeAddress: SAFE, tokenContract: W3M_BNB_USDT,
+    dealAmount: "10", commissionBasisPercent: "50", commissionBasisAmount: "5", feePercent: "7.5", safeAddress: SAFE, tokenContract: W3M_BNB_USDT,
     sellerWallet: SELLER_WALLET, platformWallet: PLATFORM, chainId: 56,
-    status: "locked", feeAmount: "0.75", sellerNetAmount: "9.25",
+    status: "locked", feeAmount: "0.375", sellerNetAmount: "9.625",
   },
 };
 const termsRow = {
