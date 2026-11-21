@@ -7,7 +7,7 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH = /^[0-9a-f]{64}$/i;
-const DECIMAL = /^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$/;
+const DECIMAL = /^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/;
 
 export interface W3MDisputeDecisionRpcClient {
   rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: unknown }>;
