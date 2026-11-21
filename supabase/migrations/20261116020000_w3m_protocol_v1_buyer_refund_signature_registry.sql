@@ -13,7 +13,7 @@ create table public.w3m_buyer_refund_requests (
   original_deal_amount numeric(38,18) not null check (original_deal_amount > 0),
   refund_amount numeric(38,18) not null check (refund_amount > 0),
   seller_payout_amount numeric(38,18) not null check (seller_payout_amount >= 0),
-  platform_fee_amount numeric(38,18) not null check (platform_fee_amount > 0),
+  platform_fee_amount numeric(38,18) not null check (platform_fee_amount >= 0),
   funded_amount numeric(38,18) not null check (funded_amount > 0),
   safe_balance numeric(38,18) not null check (safe_balance > 0),
   buyer_wallet text not null check (buyer_wallet ~ '^0x[0-9a-f]{40}$'),
