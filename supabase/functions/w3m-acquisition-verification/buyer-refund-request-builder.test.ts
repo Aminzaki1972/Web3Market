@@ -60,7 +60,7 @@ Deno.test("bounds refund by confirmed deal funding and actual Safe balance",()=>
   const x=fixture(); x.decision.buyerRefundAmount="101"; x.safe.balance="200";
   rejects(()=>buildBuyerRefundRequestIntent(x),"REFUND_AMOUNT_OUT_OF_CONFIRMED_FUNDING_BOUNDS");
   const y=fixture(); y.safe.balance="99.99";
-  rejects(()=>buildBuyerRefundRequestIntent(y),"SAFE_BALANCE_INSUFFICIENT_FOR_REFUND_AND_FIXED_PLATFORM_FEE");
+  rejects(()=>buildBuyerRefundRequestIntent(y),"SAFE_BALANCE_INSUFFICIENT_FOR_THREE_PARTY_ALLOCATION");
 });
 Deno.test("rejects a disputed deal without buyer-win state",()=>{
   const x=fixture(); x.deal.disputeStatus="open";
