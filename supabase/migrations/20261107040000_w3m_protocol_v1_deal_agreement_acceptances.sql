@@ -328,6 +328,8 @@ as $current$
     'codeAudit', public.w3m_current_deal_code_audit_json(d.id),
     'releasePolicy', jsonb_build_object(
       'dealAmount', public.w3m_normalize_numeric_text(p.deal_amount),
+      'commissionBasisPercent', '50',
+      'commissionBasisAmount', public.w3m_normalize_numeric_text(p.commission_basis_amount),
       'feePercent', public.w3m_normalize_numeric_text(p.fee_percent),
       'feeAmount', public.w3m_normalize_numeric_text(p.fee_amount),
       'sellerNetAmount', public.w3m_normalize_numeric_text(p.seller_net_amount),
