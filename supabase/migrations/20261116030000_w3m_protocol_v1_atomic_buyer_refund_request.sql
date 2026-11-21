@@ -208,7 +208,9 @@ begin
      or v_terms.buyer_id is distinct from v_deal.buyer_id
      or v_terms.seller_id is distinct from v_deal.seller_id
      or v_terms.chain_id is distinct from 56
-     or lower(v_terms.safe_address) is distinct from v_safe then
+     or lower(v_terms.safe_address) is distinct from v_safe
+     or v_terms.canonical_terms->'releasePolicy'->>'feePercent' is distinct from '7.5'
+     or (v_terms.canonical_terms->'releasePolicy'->>'feeAmount')::numeric is distinct from v_fee then
     raise exception 'Refund terms are not bound to the immutable deal decision' using errcode='23514';
   end if;
 
@@ -267,6 +269,7 @@ begin
     if v_existing.decision_id=v_decision.id
        and v_existing.safe_tx_hash=v_hash
        and v_existing.refund_amount=v_refund
+       and v_existing.seller_payout_amount=v_seller_payout
        and v_existing.platform_fee_amount=v_fee
        and v_existing.safe_nonce=v_nonce then
       return jsonb_build_object('created',true,'idempotent_replay',true,
@@ -562,7 +565,7 @@ grant execute on function public.w3m_create_buyer_refund_request(uuid,uuid,jsonb
  to service_role;
 
 comment on function public.w3m_create_buyer_refund_request(uuid,uuid,jsonb,jsonb,jsonb,jsonb,jsonb) is
- 'Atomic service-role-only buyer-win Safe refund request creation. Revalidates immutable decision, terms, verified wallets, confirmed funding facts, 2-of-3 Safe snapshot, exact fixed 7.5% original-value fee, and inserts the refund Safe transaction plus immutable request and audit row. Caller must independently verify live canonical BNB Safe hash and exact MultiSend payload. Isolated draft; not deployed.';
+ 'Atomic service-role-only buyer-win Safe refund request creation. Revalidates immutable decision, terms, verified wallets, confirmed funding facts, 2-of-3 Safe snapshot, exact immutable signed-policy fee, and inserts the refund Safe transaction plus immutable request and audit row. Caller must independently verify live canonical BNB Safe hash and exact MultiSend payload. Isolated draft; not deployed.';
 
 commit;
 
