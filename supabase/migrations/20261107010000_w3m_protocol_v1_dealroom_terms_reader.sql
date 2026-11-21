@@ -1,5 +1,9 @@
 -- W3M Protocol V1: server-only, read-only exact-text Deal Room snapshot.
 -- This RPC exists only in the isolated branch until separately reviewed/approved.
+-- Add the V1 fixed commission basis before any later snapshot/signature migration reads it.
+alter table public.deal_release_policies
+  add column if not exists commission_basis_amount numeric(38,18);
+
 create or replace function public.w3m_read_dealroom_terms_snapshot(p_deal_id uuid)
 returns table (
   deal_id text,
