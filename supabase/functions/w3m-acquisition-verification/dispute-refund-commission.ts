@@ -2,7 +2,7 @@
 // The platform fee is loaded from the immutable signed release policy; this module
 // never recomputes or changes the deal's commission basis.
 const SCALE = 10n ** 18n;
-const DECIMAL = /^(0|[1-9][0-9]*)(?:\\.([0-9]{1,18}))?$/;
+const DECIMAL = /^(0|[1-9][0-9]*)(?:\.([0-9]{1,18}))?$/;
 
 export interface W3MDisputeRefundFundingInput {
   originalAgreedDealValue: string;
