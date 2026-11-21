@@ -1,8 +1,11 @@
 // W3M Protocol V1 — exact three-party dispute allocation arithmetic.
-// The platform fee is loaded from the immutable signed release policy; this module
-// never recomputes or changes the deal's commission basis.
+// V1 commission is fixed at 7.5% of a fixed 50% commission basis (3.75% of
+// the original deal value). The signed fee is checked against this formula;
+// it is never trusted as an unconstrained caller-supplied amount.
 const SCALE = 10n ** 18n;
-const DECIMAL = /^(0|[1-9][0-9]*)(?:\.([0-9]{1,18}))?$/;
+const DECIMAL = /^(0|[1-9][0-9]*)(?:\\.([0-9]{1,18}))?$/;
+const FEE_RATE_NUMERATOR = 375n;
+const FEE_RATE_DENOMINATOR = 10_000n;
 
 export interface W3MDisputeRefundFundingInput {
   originalAgreedDealValue: string;
@@ -15,7 +18,10 @@ export interface W3MDisputeRefundFundingInput {
 export interface W3MDisputeRefundFundingDecision {
   valid: boolean;
   issues: string[];
+  commissionBasisPercent: "50";
   feePercent: "7.5";
+  effectiveDealFeePercent: "3.75";
+  commissionBasisAmount: string | null;
   platformFeeAmount: string | null;
   buyerRefundAmount: string | null;
   sellerPayoutAmount: string | null;
@@ -34,19 +40,23 @@ function formatUnits(value: bigint): string {
   const fraction = (value % SCALE).toString().padStart(18, "0").replace(/0+$/, "");
   return fraction ? whole.toString() + "." + fraction : whole.toString();
 }
+function roundRatio(value: bigint, numerator: bigint, denominator: bigint): bigint {
+  return (value * numerator + denominator / 2n) / denominator;
+}
 
 /**
- * Allocates confirmed deal funding to buyer, seller and platform. The signed
- * policy fee is immutable; seller receives the exact non-negative remainder.
+ * Allocates confirmed deal funding to buyer, seller and platform. The platform
+ * fee must equal 7.5% of the fixed 50% commission basis, rounded to 18 decimals.
  * Extra Safe funds outside this deal allocation remain untouched.
  */
 export function calculateW3MDisputeRefundFunding(
   input: W3MDisputeRefundFundingInput,
 ): W3MDisputeRefundFundingDecision {
   const result: W3MDisputeRefundFundingDecision = {
-    valid: false, issues: [], feePercent: "7.5", platformFeeAmount: null,
-    buyerRefundAmount: null, sellerPayoutAmount: null, confirmedSafeBalance: null,
-    requiredSafeBalance: null, unallocatedSafeBalance: null,
+    valid: false, issues: [], commissionBasisPercent: "50", feePercent: "7.5",
+    effectiveDealFeePercent: "3.75", commissionBasisAmount: null,
+    platformFeeAmount: null, buyerRefundAmount: null, sellerPayoutAmount: null,
+    confirmedSafeBalance: null, requiredSafeBalance: null, unallocatedSafeBalance: null,
   };
   let original: bigint, refund: bigint, fee: bigint, funded: bigint, balance: bigint;
   try {
@@ -65,12 +75,15 @@ export function calculateW3MDisputeRefundFunding(
   if (funded <= 0n) result.issues.push("CONFIRMED_FUNDED_AMOUNT_MUST_BE_POSITIVE");
   if (balance < 0n) result.issues.push("SAFE_BALANCE_MUST_NOT_BE_NEGATIVE");
   if (refund > funded) result.issues.push("BUYER_REFUND_EXCEEDS_CONFIRMED_FUNDED_AMOUNT");
-  if (fee > funded) result.issues.push("SIGNED_PLATFORM_FEE_EXCEEDS_CONFIRMED_FUNDING");
   if (result.issues.length) return result;
 
+  const basis = roundRatio(original, 50n, 100n);
+  const expectedFee = roundRatio(basis, 75n, 1_000n);
+  result.commissionBasisAmount = formatUnits(basis);
   result.platformFeeAmount = formatUnits(fee);
   result.buyerRefundAmount = formatUnits(refund);
   result.confirmedSafeBalance = formatUnits(balance);
+  if (fee !== expectedFee) result.issues.push("SIGNED_PLATFORM_FEE_DOES_NOT_MATCH_FIXED_50_PERCENT_BASIS");
   if (funded !== original) result.issues.push("CONFIRMED_FUNDING_DOES_NOT_MATCH_ORIGINAL_DEAL_VALUE");
   const seller = funded - refund - fee;
   if (seller < 0n) result.issues.push("BUYER_REFUND_AND_PLATFORM_FEE_EXCEED_CONFIRMED_FUNDING");
