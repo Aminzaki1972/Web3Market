@@ -58,14 +58,14 @@ begin
   );
   insert into public.deal_release_policies(
     id,deal_id,status,chain_id,safe_address,token_contract,deal_amount,
-    seller_wallet,platform_wallet,seller_net_amount,fee_amount,fee_percent,safe_nonce,token_symbol
+    seller_wallet,platform_wallet,seller_net_amount,fee_amount,commission_basis_amount,fee_percent,safe_nonce,token_symbol
   ) values (
     '85000000-0000-4000-8000-000000000005',v_deal,'locked',56,
     '0x2222222222222222222222222222222222222222',
     '0x3333333333333333333333333333333333333333',100,
     '0x4444444444444444444444444444444444444444',
     '0x2B15cC63eE3b833F502C065767695Fa2B584f8c9',
-    92.5,7.5,7.5,7,'USDT'
+    96.25,3.75,50,7.5,7,'USDT'
   );
 
   -- The first deal starts with no acquisition report. Its completed source
