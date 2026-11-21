@@ -133,25 +133,26 @@ Resolve/close the dispute without creating a buyer refund. Any subsequent seller
 
 All race tests must use independent PostgreSQL sessions and the actual RPC/finalizer functions, with committed disposable fixtures and bounded waits.
 
-## 5. Commission/legal blocker
+## 5. Commission/legal rule — owner-approved 2026-11-21
 
-The owner-approved Arabic 20-article agreement is present at `docs/legal/W3M-DEAL-AGREEMENT-AR-V1.0.md`, registered as `W3M-AGREEMENT-V1.0` with SHA-256 `721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531`. The isolated EIP-712 acceptance flow binds the canonical document version/hash. The owner's 2026-11-16 commission-base decision is a subsequent material clarification and is not covered by the old V1.0 hash or prior acceptances; create a new immutable version/addendum and obtain both parties' acceptance for future deals before using the clarified rule. This does not establish final independent legal review, jurisdiction-specific enforceability, production activation, or signatures by actual deal parties.
+The owner-approved Arabic 20-article agreement remains `docs/legal/W3M-DEAL-AGREEMENT-AR-V1.0.md`, document ID `W3M-AGREEMENT-V1.0`, SHA-256 `721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531`. The 2026-11-21 owner decision supersedes the earlier 2026-11-16 technical assumption that commission must always be recomputed from the full original deal value. The commission percentage remains 7.5%, but the authoritative fee is the exact `feeAmount` recorded in the immutable signed release policy for that deal.
 
-The owner has now explicitly decided (recorded on Issue #195 on 2026-11-16) that the 7.5% Web3Market commission is calculated on the **original agreed deal value**, for both full and partial buyer-refund outcomes, and is deducted from funds held in the deal Safe rather than collected separately from the seller. The commission base does not shrink with the refund amount.
-
-Canonical arithmetic rule:
-- `commission_base = original_agreed_deal_value` from the immutable, signed deal terms / locked deal amount; never use the refund amount, seller residual, or post-dispute balance as the base.
-- `platform_fee = round(commission_base * 7.5 / 100, 18)`, using the same exact decimal precision and rounding convention already enforced by the V1 release policy.
-- Calculate and bind this fee once to the original deal terms. Full and partial refunds do not prorate, waive, or recalculate it.
-- The buyer refund amount remains a separately authorized amount in the immutable dispute decision; do not infer it from the commission formula.
-- Preserve the agreement's distinction between a full refund and a partial refund. A full refund of the original deal value plus the fixed 7.5% fee requires a confirmed Safe balance sufficient for both amounts (for example, a 100 USDT refund plus 7.5 USDT fee requires at least 107.5 USDT). If the Safe contains only the original 100 USDT, do not silently relabel a 92.5 USDT net payment as a "full refund"; fail closed until the authorized decision/settlement and the new signed agreement wording resolve the allocation.
-- The exact Safe transfer set must account for the fixed platform fee and the approved buyer refund (and any separately authorized seller residual, if applicable) without exceeding the confirmed Safe-held balance. If the decision, signed terms, or available balance cannot support the exact allocation, fail closed and create no Safe request.
-- Do not alter the existing seller-release validator's exact two-transfer invariants to accommodate refunds. Buyer refunds require their own action-specific validator and tests.
+Canonical V1 allocation rule:
+- `platform_fee = signed_release_policy.feeAmount`; never recompute it from the refund amount or silently replace it with 7.5% of the full deal value.
+- The signed release policy must remain internally consistent: its fee and original seller-net amount reconcile to the signed deal amount, and its `feePercent` remains 7.5%.
+- The immutable buyer-win decision stores three amounts: `buyer_refund_amount`, `seller_payout_amount`, and `platform_fee_amount`.
+- `seller_payout = confirmed_funded_amount - buyer_refund - signed_platform_fee`. Seller payout may be zero, but never negative.
+- Require `buyer_refund + seller_payout + platform_fee = confirmed_funded_amount` and require the total allocation not to exceed the verified Safe balance. Do not use funds belonging to another deal to cover a shortfall.
+- If buyer refund plus signed fee exceeds confirmed funding, reject the decision/request. The platform fee is protected and cannot be waived because a dispute was opened or the buyer won.
+- The Safe request contains exactly three ordered USDT transfers: buyer refund, seller payout, and platform fee. A zero seller remainder is represented by an explicit zero-value seller transfer; the receipt verifier must confirm all three exact transfers.
+- Do not call a net buyer payment a gross 100% refund if the platform fee remains reserved. The decision and UI must display the exact three-way allocation so the parties can see what each recipient receives.
+- Do not weaken or reuse the seller-release validator's two-transfer assumptions. Buyer refunds retain their separate action-specific validator and receipt finalizer.
 
 Agreement/version gate:
-- The currently approved `W3M-AGREEMENT-V1.0` text and SHA-256 remain immutable; its Article 5 currently leaves the commission base to deal details and does not yet state this newly approved original-value rule explicitly.
-- Before this rule is used for a newly signed deal, publish a new immutable agreement version or explicit signed addendum, compute its new SHA-256, bind it into the EIP-712 terms flow, and require both parties to accept that exact version/hash.
-- Do not rewrite the V1.0 file in place or claim old signatures cover the amendment. Existing deals remain governed by their own exact signed terms; do not retroactively change them without valid agreement by the parties.
+- The V1.0 legal file and hash remain immutable. Article 5 leaves the commission calculation basis to the deal details; the approved technical rule uses the signed `feeAmount` as the exact locked amount.
+- The 2026-11-21 technical approval does not itself amend the legal agreement or change prior signatures. Before applying clarified wording to newly signed deals, prepare a new immutable agreement version or explicit addendum, compute its SHA-256, bind it into EIP-712 terms, and require both parties to accept that exact version/hash.
+- Existing deals remain governed by their own exact signed terms. Do not retroactively change a signed fee amount or allocation without valid agreement by the parties.
+- This remains subject to final independent legal review and does not establish jurisdiction-specific enforceability, production activation, or signatures by actual deal parties.
 
 ## 6. Implementation order
 
