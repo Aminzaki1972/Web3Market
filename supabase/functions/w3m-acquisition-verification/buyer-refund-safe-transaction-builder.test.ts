@@ -16,7 +16,7 @@ const TERMS_HASH = "b".repeat(64);
 
 function intent() {
   return buildBuyerRefundRequestIntent({
-    decision: { id: DECISION, dealId: DEAL, disputeId: DISPUTE, outcome: "buyer_wins", decisionHash: "c".repeat(64), termsHash: TERMS_HASH, buyerRefundAmount: "92.5" },
+    decision: { id: DECISION, dealId: DEAL, disputeId: DISPUTE, outcome: "buyer_wins", decisionHash: "c".repeat(64), termsHash: TERMS_HASH, buyerRefundAmount: "50", sellerPayoutAmount: "42.5", platformFeeAmount: "7.5" },
     terms: { dealId: DEAL, termsHash: TERMS_HASH, originalDealAmount: "100", chainId: 56, safeAddress: SAFE, buyerId: BUYER_ID, sellerId: SELLER_ID, buyerAccepted: true, sellerAccepted: true },
     deal: { id: DEAL, buyerId: BUYER_ID, sellerId: SELLER_ID, status: "disputed", disputeStatus: "resolved_buyer", chainId: 56, safeAddress: SAFE, tokenAddress: W3M_BNB_USDT },
     buyer: { id: BUYER_ID, wallet: BUYER, verified: true },
@@ -34,20 +34,21 @@ Deno.test("builds exact two-transfer buyer refund MultiSend calldata", () => {
   assert(built.safeTransaction.operation === 1 && built.safeTransaction.value === "0", "outer Safe operation/value must be exact");
   assert(built.safeTransaction.nonce === "7", "must bind live Safe nonce");
   const decoded = decodeSafeMultiSendCalldata(built.safeTransaction.data);
-  assert(decoded.valid && decoded.calls.length === 2, JSON.stringify(decoded.issues));
+  assert(decoded.valid && decoded.calls.length === 3, JSON.stringify(decoded.issues));
   const decision = validateSafeRefundPayload({
     chainId: 56, safeAddress: SAFE, expectedSafeAddress: SAFE,
     outerTo: built.safeTransaction.to, expectedMultiSendCallOnly: W3M_BNB_MULTISEND_CALL_ONLY,
     outerOperation: built.safeTransaction.operation, outerValue: built.safeTransaction.value,
     tokenAddress: W3M_BNB_USDT, expectedTokenAddress: W3M_BNB_USDT,
-    buyerWallet: BUYER, platformWallet: W3M_PLATFORM_WALLET,
+    buyerWallet: BUYER, sellerWallet: SELLER, platformWallet: W3M_PLATFORM_WALLET,
     originalDealAmount: "100000000000000000000",
-    buyerRefundAmount: "92500000000000000000",
+    buyerRefundAmount: "50000000000000000000", sellerPayoutAmount: "42500000000000000000",
     confirmedFundedAmount: "100000000000000000000",
-    platformFeeAmount: "7500000000000000000",
+    platformFeeAmount: "7500000000000000000", signedPlatformFeeAmount: "7500000000000000000",
     confirmedSafeBalance: "100000000000000000000",
     calls: decoded.calls,
   });
+  assert(decoded.calls[1].recipient?.toLowerCase() === SELLER && decoded.calls[1].amount === built.innerTransfers[1].amountUnits, "seller payout transfer must be exact");
   assert(decision.valid, JSON.stringify(decision.issues));
 });
 
@@ -68,12 +69,10 @@ Deno.test("blocks transfer recipient or amount substitution before encoding", ()
   assert(blocked, "platform fee must not be redirected to the buyer");
 });
 
-Deno.test("blocks partial refund amounts that leave an unapproved seller residual", () => {
+Deno.test("blocks partial refund allocation tampering before encoding", () => {
   const value = intent();
-  const partial = { ...value, buyerRefundAmount: "50", transfers: [
-    { ...value.transfers[0], amount: "50" }, value.transfers[1],
-  ] };
+  const partial = { ...value, buyerRefundAmount: "49", transfers: value.transfers };
   let blocked = false;
   try { buildBuyerRefundSafeTransaction(partial, "7"); } catch { blocked = true; }
-  assert(blocked, "partial refund without a signed seller-residual allocation must fail closed");
+  assert(blocked, "partial refund changed without matching the immutable allocation must fail closed");
 });
