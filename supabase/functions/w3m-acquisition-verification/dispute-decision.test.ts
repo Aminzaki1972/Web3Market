@@ -17,7 +17,7 @@ const assetId = "87000000-0000-4000-8000-000000000007";
 const command: W3MDisputeDecisionCommand = {
   dealId, disputeId, outcome: "buyer_wins",
   reason: "The seller did not transfer the agreed project ownership.",
-  buyerRefundAmount: "92.5", sellerPayoutAmount: "0", platformFeeAmount: "7.5",
+  buyerRefundAmount: "92.5",
   evidenceRefs: [
     { source: "deal_asset", recordId: assetId },
     { source: "deal_message", recordId: messageId },
@@ -25,6 +25,7 @@ const command: W3MDisputeDecisionCommand = {
 };
 const canonicalInput: W3MCanonicalDisputeDecisionInput = {
   ...command,
+  sellerPayoutAmount: "0", platformFeeAmount: "7.5",
   evidenceRefs: command.evidenceRefs.map((item, index): W3MCanonicalDisputeEvidenceReference => ({ ...item, contentHash: index === 0 ? "11".repeat(32) : "22".repeat(32) })),
   priorState: { dealStatus: "disputed", dealDisputeStatus: "under_review", disputeRecordStatus: "open" },
   decisionId, decidedBy: actorId,
