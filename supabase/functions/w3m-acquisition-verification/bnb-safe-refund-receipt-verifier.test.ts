@@ -64,7 +64,7 @@ Deno.test("rejects noncanonical or underconfirmed receipt",async()=>{
 Deno.test("rejects wrong buyer refund amount, extra transfer, and wrong token",async()=>{
  const wrongAmount=mock({receipt:{logs:[logs[0],{...logs[1],data:wordUint(924n*10n**17n)},logs[2]]}});
  await assertRejects(()=>verifyBnbSafeBuyerRefundReceipt(wrongAmount.rpc,expected),BnbSafeRefundReceiptVerificationError,"unexpected recipient or amount");
- const extra={...logs[2],logIndex:"0x3",topics:[transfer,wordAddress(SAFE),wordAddress("0x"+"7".repeat(40))]};
+ const extra={...logs[2],logIndex:"0x4",topics:[transfer,wordAddress(SAFE),wordAddress("0x"+"7".repeat(40))]};
  const extraTransfer=mock({receipt:{logs:[...logs,extra]}});
  await assertRejects(()=>verifyBnbSafeBuyerRefundReceipt(extraTransfer.rpc,expected),BnbSafeRefundReceiptVerificationError,"unexpected recipient or amount");
  const wrongToken=mock({receipt:{logs:[logs[0],{...logs[1],address:"0x"+"8".repeat(40)},logs[2]]}});
@@ -78,9 +78,15 @@ Deno.test("rejects Safe failure, missing or duplicate execution success",async()
  const duplicate=mock({receipt:{logs:[...logs,logs[0]]}});
  await assertRejects(()=>verifyBnbSafeBuyerRefundReceipt(duplicate.rpc,expected),BnbSafeRefundReceiptVerificationError,"ExecutionSuccess");
 });
-Deno.test("rejects platform fee not equal to 7.5% of original signed deal value",async()=>{
- const wrongFee=mock({receipt:{logs:[logs[0],logs[1],{...logs[2],data:wordUint(7n*10n**18n)}]}});
- await assertRejects(()=>verifyBnbSafeBuyerRefundReceipt(wrongFee.rpc,{...expected,platformFeeAmount:"7"}),BnbSafeRefundReceiptVerificationError,"not exactly 7.5%");
+Deno.test("rejects receipt amounts that differ from the signed three-party allocation",async()=>{
+ const wrongFee=mock({receipt:{logs:[
+   logs[0],logs[1],
+   {...logs[2],data:wordUint(5n*10n**17n)},
+   logs[3],
+ ]}});
+ await assertRejects(()=>verifyBnbSafeBuyerRefundReceipt(wrongFee.rpc,{
+   ...expected,sellerPayoutAmount:"0.5",platformFeeAmount:"7",
+ }),BnbSafeRefundReceiptVerificationError,"unexpected recipient or amount");
 });
 
 Deno.test("rejects duplicate transfer log index and malformed expectations",async()=>{
