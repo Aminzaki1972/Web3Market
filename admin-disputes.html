@@ -42,6 +42,7 @@ const esc=v=>String(v==null?"":v).replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"&lt;"
 let db=null,session=null,disputes=[],selectedId=null,selectedEvidence=new Set();
 function client(){if(db)return db;if(window.Web3MarketSupabase&&window.Web3MarketSupabase.getClient)db=window.Web3MarketSupabase.getClient();if(!db&&window.supabase&&window.supabase.createClient)db=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:"web3market-auth"}});if(!db)throw new Error("Supabase client unavailable. Refresh the page.");return db}
 function setStatus(message,isError){$("#status").textContent=message;$("#status").className=isError?"muted error":"muted"}
+function showCaseError(error){const message=error&&error.message?String(error.message):"Unable to load dispute evidence.";$("#case-panel").innerHTML='<div class="empty error">'+esc(message)+'</div>';setStatus(message,true)}
 async function verifyAal2(){
  const c=client(),a=await c.auth.mfa.getAuthenticatorAssuranceLevel();
  if(a.error)throw a.error;
@@ -77,9 +78,9 @@ async function loadQueue(){
  if(q.error)throw q.error;disputes=q.data?.disputes||[];$("#queue-count").textContent=String(disputes.length);
  if(!disputes.length){$("#queue").innerHTML='<div class="empty">No open disputes are currently waiting for review.</div>';$("#case-panel").innerHTML='<div class="empty">No case selected. New disputes will appear here after they are opened.</div>';setStatus("Administrator verified · AAL2 · Queue is empty.");return}
  $("#queue").innerHTML=disputes.map(d=>'<button class="case-btn '+(selectedId===d.id?"active":"")+'" data-case="'+esc(d.id)+'"><div class="case-title">Deal '+esc(String(d.deal_id).slice(0,8))+'…</div><div class="meta">'+esc(d.status)+' · '+esc(new Date(d.created_at).toLocaleString())+'</div><div class="meta">'+esc(String(d.reason||"").slice(0,150))+'</div></button>').join("");
- $("#queue").querySelectorAll("[data-case]").forEach(b=>b.addEventListener("click",()=>openCase(b.getAttribute("data-case"))));
+ $("#queue").querySelectorAll("[data-case]").forEach(b=>b.addEventListener("click",()=>openCase(b.getAttribute("data-case")).catch(showCaseError)));
  setStatus("Administrator verified · AAL2 · "+disputes.length+" open dispute(s).");
- if(selectedId&&disputes.some(d=>d.id===selectedId))await openCase(selectedId);else await openCase(disputes[0].id);
+ if(selectedId&&disputes.some(d=>d.id===selectedId))await openCase(selectedId).catch(showCaseError);else await openCase(disputes[0].id).catch(showCaseError);
 }
 function evidenceCard(source,row,title,body,meta){
  const key=source+":"+row.id,checked=selectedEvidence.has(key)?"checked":"";
