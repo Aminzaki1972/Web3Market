@@ -29,6 +29,7 @@ export interface AtomicSafePrepareInput {
   /** Server-derived policy after the strict Deal Room snapshot check. */
   policy: {
     dealAmount: string;
+    commissionBasisAmount: string;
     feePercent: string;
     feeAmount: string;
     sellerNetAmount: string;
@@ -65,6 +66,24 @@ function canonicalDecimal(value: string, label: string): string {
   if (!DECIMAL.test(value)) throw new Error(label + " is not a canonical decimal.");
   return value;
 }
+function roundHalfUpPercent(value: string, percent: number): string {
+  const [whole, fraction = ""] = value.split(".");
+  if (fraction.length > 18) throw new Error("Amount precision above 18 decimals is unsupported.");
+  const scale = 10n ** 18n;
+  const units = BigInt(whole) * scale + BigInt((fraction + "0".repeat(18)).slice(0,18));
+  const numerator = BigInt(Math.round(percent * 100)) ;
+  const denominator = 10_000n;
+  const rounded = (units * numerator + denominator / 2n) / denominator;
+  const wholePart = (rounded / scale).toString();
+  const fractionPart = (rounded % scale).toString().padStart(18,"0").replace(/0+$/,"");
+  return fractionPart ? wholePart + "." + fractionPart : wholePart;
+}
+function subtractDecimals(a: string,b: string): string {
+  const scale=10n**18n;
+  const toUnits=(v:string)=>{const [w,f=""]=v.split(".");if(f.length>18)throw new Error("Amount precision above 18 decimals is unsupported.");return BigInt(w)*scale+BigInt((f+"0".repeat(18)).slice(0,18));};
+  const n=toUnits(a)-toUnits(b);if(n<0n)throw new Error("Platform fee exceeds deal amount.");
+  const w=(n/scale).toString(),f=(n%scale).toString().padStart(18,"0").replace(/0+$/,"");return f?w+"."+f:w;
+}
 function lowerAddress(value: string, label: string): string {
   if (!ADDRESS.test(value)) throw new Error(label + " is not a valid EVM address.");
   return value.toLowerCase();
@@ -99,7 +118,13 @@ export async function commitAtomicSafePrepare(
   if (Number(feePercent) !== 7.5) {
     throw new Error("W3M V1 requires the platform's locked 7.5% success fee.");
   }
+  const basisAmount = canonicalDecimal(p.commissionBasisAmount, "Commission basis amount");
+  const expectedBasis = roundHalfUpPercent(amount, 50);
+  if (basisAmount !== expectedBasis) throw new Error("W3M V1 commission basis must equal 50% of the deal amount.");
   const feeAmount = canonicalDecimal(p.feeAmount, "Fee amount");
+  const expectedFee = roundHalfUpPercent(basisAmount, 7.5);
+  if (feeAmount !== expectedFee) throw new Error("W3M V1 platform fee must equal 7.5% of the fixed commission basis.");
+  if (sellerNet !== subtractDecimals(amount, feeAmount)) throw new Error("Seller net amount must equal deal amount minus platform fee.");
   const sellerNet = canonicalDecimal(p.sellerNetAmount, "Seller net amount");
   const sellerWallet = lowerAddress(p.sellerWallet, "Seller wallet");
   const platformWallet = lowerAddress(p.platformWallet, "Platform wallet");
@@ -132,6 +157,8 @@ export async function commitAtomicSafePrepare(
     p_actor_id: input.actorId,
     p_policy: {
       deal_amount: amount,
+      commission_basis_percent: "50",
+      commission_basis_amount: basisAmount,
       fee_percent: feePercent,
       fee_amount: feeAmount,
       seller_net_amount: sellerNet,
