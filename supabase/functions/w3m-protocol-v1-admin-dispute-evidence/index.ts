@@ -17,6 +17,16 @@ const headers = (origin: string) => ({
 const json = (origin: string, status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: headers(origin) });
 
+// Refuse oversized evidence responses rather than silently truncating case records.
+const MAX_EVIDENCE_RESPONSE_BYTES = 512 * 1024;
+const evidenceJson = (origin: string, body: Record<string, unknown>) => {
+  const serialized = JSON.stringify(body);
+  if (new TextEncoder().encode(serialized).byteLength > MAX_EVIDENCE_RESPONSE_BYTES) {
+    return json(origin, 413, { ok: false, error: "EVIDENCE_RESPONSE_TOO_LARGE" });
+  }
+  return new Response(serialized, { status: 200, headers: headers(origin) });
+};
+
 type EvidenceClient = {
   auth: {
     getUser(token: string): Promise<{ data: { user: { id: string } | null }; error: unknown }>;
@@ -107,7 +117,7 @@ export function createW3MAdminDisputeEvidenceHandler(dependencies: {
           .select("id,deal_id,opened_by,reason,evidence,status,created_at,updated_at")
           .in("status", ["open", "under_review"]).order("created_at", { ascending: false }).limit(100);
         if (error) throw error;
-        return json(origin, 200, { ok: true, disputes: data ?? [] });
+        return evidenceJson(origin, { ok: true, disputes: data ?? [] });
       }
 
       const { data: dispute, error: disputeError } = await supabase.from("deal_disputes")
@@ -131,7 +141,7 @@ export function createW3MAdminDisputeEvidenceHandler(dependencies: {
       ]);
       const errors = [projectResult.error, messagesResult.error, assetsResult.error, auditResult.error, eventsResult.error]
         .filter(Boolean).map(() => "EVIDENCE_SOURCE_UNAVAILABLE");
-      return json(origin, 200, {
+      return evidenceJson(origin, {
         ok: true, dispute, deal, project: projectResult.data ?? null,
         messages: messagesResult.data ?? [], assets: assetsResult.data ?? [],
         auditLogs: auditResult.data ?? [], events: eventsResult.data ?? [],
