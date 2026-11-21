@@ -3,7 +3,7 @@
 // the original deal value). The signed fee is checked against this formula;
 // it is never trusted as an unconstrained caller-supplied amount.
 const SCALE = 10n ** 18n;
-const DECIMAL = /^(0|[1-9][0-9]*)(?:\\.([0-9]{1,18}))?$/;
+const DECIMAL = /^(0|[1-9][0-9]*)(?:\.([0-9]{1,18}))?$/;
 const FEE_RATE_NUMERATOR = 375n;
 const FEE_RATE_DENOMINATOR = 10_000n;
 
