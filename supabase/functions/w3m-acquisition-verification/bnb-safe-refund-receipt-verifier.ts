@@ -128,11 +128,11 @@ export async function verifyBnbSafeBuyerRefundReceipt(
   const sellerExpected = expected.sellerPayoutAmount;
   const originalExpected = expected.originalDealAmount;
   const feeExpected = expected.platformFeeAmount;
-  if (!/^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(buyerExpected) ||
-      !/^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(originalExpected) ||
-      !/^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(feeExpected) ||
-      buyerExpected === "0" || feeExpected === "0") {
-    throw new BnbSafeRefundReceiptVerificationError("Pinned buyer-refund or platform-fee amount is invalid.");
+  const amountPattern = /^(0|[1-9][0-9]*)([.][0-9]+)?$/;
+  if (!amountPattern.test(buyerExpected) || !amountPattern.test(sellerExpected) ||
+      !amountPattern.test(originalExpected) || !amountPattern.test(feeExpected) ||
+      buyerExpected === "0") {
+    throw new BnbSafeRefundReceiptVerificationError("Pinned three-party allocation amounts are invalid.");
   }
 
   const chainId = quantity(await rpc.request<string>("eth_chainId", []), "chain ID");
