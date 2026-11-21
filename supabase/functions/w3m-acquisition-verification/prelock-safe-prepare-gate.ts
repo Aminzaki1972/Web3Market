@@ -96,6 +96,7 @@ export async function authorizePrelockSafePrepare(
     const safeAddress = required(row.deal_safe_address, "deal Safe address");
     const tokenContract = required(row.deal_token_contract, "deal token contract");
     const policyDealAmount = required(validated.deal_amount, "validated deal amount");
+    const commissionBasisAmount = required(validated.commission_basis_amount, "validated commission basis amount");
     const feePercent = required(validated.fee_percent, "validated fee percent");
     const feeAmount = required(validated.fee_amount, "validated fee amount");
     const sellerNetAmount = required(validated.seller_net_amount, "validated seller net amount");
@@ -159,6 +160,8 @@ export async function authorizePrelockSafePrepare(
         codeAudit,
         policy: {
           dealAmount: policyDealAmount,
+          commissionBasisPercent: "50",
+          commissionBasisAmount,
           feePercent,
           feeAmount,
           sellerNetAmount,
@@ -215,6 +218,7 @@ export async function authorizePrelockSafePrepare(
         authorization: report,
         policy: {
           dealAmount: policyDealAmount,
+          commissionBasisAmount,
           feePercent,
           feeAmount,
           sellerNetAmount,
