@@ -10,7 +10,7 @@ Scope: isolated V1 branch only. Planning artifact; not a production migration or
 - `deal_multisig_transactions.action` includes `refund_to_buyer`, but an enum/check value is not an implemented refund workflow.
 - The current Safe finalizer is deliberately seller-release-specific: it requires `action='release_to_seller'`, verifies exactly two USDT transfers (seller net + platform fee), then completes the deal and transfers project ownership.
 - Existing independent-session tests now exercise the actual finalizer against dispute opening, signer revocation, project ownership changes, report appends, and evidence appends. The focused legacy dispute concurrency test is not a substitute for those finalizer tests.
-- The owner-approved Arabic 20-article agreement is now committed at `docs/legal/W3M-DEAL-AGREEMENT-AR-V1.0.md` (document ID `W3M-AGREEMENT`, version `1.0`, SHA-256 `721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531`) and is integrated into the isolated EIP-712 acceptance flow under Issue #192. This owner approval is not a claim of final independent legal review or jurisdiction-specific enforceability. The agreement protects the platform's 7.5% commission but does not yet provide a sufficiently precise executable formula for allocating commission on partial buyer refunds. Partial-refund fee allocation must therefore remain fail-closed and must not be invented.
+- The owner-approved Arabic 20-article agreement is committed at `docs/legal/W3M-DEAL-AGREEMENT-AR-V1.0.md` (document ID `W3M-AGREEMENT`, version `1.0`, SHA-256 `721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531`) and is integrated into the isolated EIP-712 acceptance flow under Issue #192. On 2026-11-21, the owner explicitly approved the executable V1 allocation rule: preserve the exact `feeAmount` from the immutable signed release policy, refund the buyer's adjudicated amount, and pay the seller the remaining non-negative balance. This approval supersedes the earlier 2026-11-16 assumption that the fee must always be recomputed as 7.5% of the full original deal value. It does not modify the V1.0 legal document/hash or constitute final independent legal review or jurisdiction-specific enforceability; a new legal addendum/version and both-party acceptance remain necessary before applying clarified wording to future deals.
 
 ## 1A. Read-only live-schema inventory (2026-11-15)
 
@@ -37,7 +37,7 @@ Implementation consequence: keep decision authorization and immutable decision p
 4. Decision records and audit events are append-only; conflicting decisions fail closed.
 5. Buyer refund recipient is derived from the verified buyer account/wallet binding on the server.
 6. Full/partial refund amounts must be bounded by confirmed funded balance and exact approved deal asset/network.
-7. Platform commission is never silently waived. Partial-refund fee allocation remains blocked wherever it depends on unresolved wording in the signed agreement.
+7. Platform commission is never silently waived. For a buyer-win allocation, use the exact platform `feeAmount` already bound into the immutable signed release policy; do not recalculate it from the refund amount or assume it must equal 7.5% of the full deal value. Derive seller payout as the remaining funded balance after buyer refund and platform fee.
 8. No live wallet signing, funds movement, production migration, merge, or deployment during this implementation phase.
 
 ## 3. Proposed server-side components
@@ -72,10 +72,10 @@ The RPC updates the dispute row to `status='resolved'`, stores `resolution='buye
 ### B. Buyer-win Safe refund request
 
 For a buyer-win decision:
-- derive buyer wallet and verified funded balance from persisted server-side deal/payment records;
+- derive buyer and seller wallets, the signed platform fee, and verified funded balance from persisted server-side deal/payment records;
 - validate chain ID 56, the configured official USDT contract, the deal's Safe address, current Safe owners/threshold, current nonce, and the exact transfer payload;
 - create a `deal_multisig_transactions` row with action `refund_to_buyer` and status `awaiting_signatures`, then `signed`, `submitted`, and `confirmed` only as the Safe lifecycle advances;
-- bind the request to decision ID, exact recipient, exact token, exact amount, Safe nonce, Safe transaction hash, and immutable decision hash;
+- bind the request to decision ID, all three recipients and amounts (buyer refund, seller payout, platform fee), exact token, Safe nonce, Safe transaction hash, and immutable decision hash;
 - require the configured Safe signatures and normal Safe execution process; never broadcast or sign from the decision endpoint.
 
 Reject zero/negative amounts, amounts exceeding verified refundable balance, wrong recipient/token/network, stale nonce/owner/threshold, duplicate requests, and any mismatch between decision and transfer payload.
@@ -87,26 +87,26 @@ Do not reuse the seller-release finalizer by weakening its seller/platform trans
 Before finalizing, independently verify:
 - canonical BNB Chain receipt and configured confirmation depth;
 - successful Safe execution event for the expected Safe transaction hash;
-- exact token contract, buyer recipient, and platform-fee recipient;
-- the exact approved transfer set: buyer refund plus the protected platform-fee transfer, with no extra, duplicate, or ambiguous transfers;
+- exact token contract and the three distinct recipients: buyer, seller, and platform;
+- the exact approved three-transfer set: buyer refund + seller payout + signed platform-fee amount, with no extra, duplicate, or ambiguous transfers;
 - no reorg/receipt mismatch, duplicate transfer log, or conflicting prior finalization.
 
 One database transaction must then mark the Safe transaction confirmed, record tx/receipt references, resolve the dispute/deal to the buyer outcome, update the refund state, and append immutable audit events. Replaying the same verified tx must be idempotent; a different tx or payload must fail closed.
 
 ### C1. Atomic buyer-refund finalization RPC contract (implementation pending)
 
-The isolated TypeScript boundary and persistence adapter now define the intended server contract, but no SQL function or receipt ledger exists yet.
+The isolated branch now contains the SQL finalization RPC and append-only receipt ledger, plus the matching TypeScript receipt verifier and persistence boundary. This remains an isolated implementation pending successful CI and review; it is not deployed.
 
 - RPC name: `public.w3m_finalize_buyer_refund`; execute permission must be revoked from `PUBLIC`, `anon`, and `authenticated`, and granted only to `service_role`.
 - Adapter arguments: `p_actor_id`, `p_deal_id`, `p_request_id`, `p_decision_id`, `p_decision_hash`, `p_terms_hash`, `p_safe_tx_hash`, `p_broadcast_tx_hash`, `p_verified_receipt`, and `p_server_authorization`. The RPC must not trust these values merely because the adapter sent them; it must validate every binding against locked database rows.
-- The receipt ledger must be a separate append-only table (for example, `w3m_buyer_refund_finalizations`) with one unique finalization per request and a unique broadcast transaction hash. Store the immutable request/deal/dispute/decision IDs, Safe transaction hash, broadcast hash, canonical block number/hash, receipt confirmation count, exact token/Safe/recipient/fee transfer facts, and server-recorded timestamp. Enable RLS and grant no direct table access to browser roles.
+- The receipt ledger is the append-only `w3m_buyer_refund_receipts` table with one unique finalization per request and a unique broadcast transaction hash. It stores immutable request/deal/dispute/decision IDs, Safe transaction hash, broadcast hash, canonical block number/hash, confirmation count, exact token/Safe/three-recipient allocation facts, and server-recorded timestamp. RLS is enabled and direct browser-role access is revoked.
 - Lock order must be documented and consistent with the existing refund request/SIGN path: parent deal, dispute/decision, immutable refund request, linked Safe transaction, then signature rows/receipt ledger. Revalidate the buyer-win decision hash and exact terms hash, deal remains disputed with `resolved_buyer`, request is the sole request for that decision, Safe transaction action is `refund_to_buyer`, transaction is `signed` or `submitted`, and exactly two distinct signatures belong to two of the three owners in the immutable 2-of-3 request snapshot.
-- Validate the server attestation's BNB Chain ID 56, successful receipt status, canonical block reference and confirmation depth, outer transaction recipient equals the expected Safe, Safe `ExecutionSuccess` for the exact Safe transaction hash, exact USDT contract, exact buyer refund transfer, exact 7.5%-of-original-value platform transfer, and absence of any extra/duplicate/ambiguous transfers. Bind decision and terms hashes and all exact amounts to the immutable request/decision/terms.
+- Validate the server attestation's BNB Chain ID 56, successful receipt status, canonical block reference and confirmation depth, outer transaction recipient equals the expected Safe, Safe `ExecutionSuccess` for the exact Safe transaction hash, exact USDT contract, exact buyer refund transfer, exact seller payout transfer, exact platform fee amount from the signed release policy, and absence of any extra/duplicate/ambiguous transfers. Bind decision and terms hashes and all exact amounts to the immutable request/decision/terms.
 - In one transaction, insert the immutable receipt-ledger row, set the linked `deal_multisig_transactions` row to `confirmed` and persist the broadcast hash, transition the parent deal from `disputed` to `cancelled` with dispute status `closed`, and append an audit event. Do not change project ownership or mark the project sold on a buyer-win refund. Do not UPDATE the immutable refund request or signature rows; the request's `status` column is its creation-time snapshot, while the linked Safe transaction is the live lifecycle state.
 - Same request + same broadcast hash + identical verified receipt must return an idempotent replay. A different hash, receipt, block binding, decision, or transfer set for an already-finalized request must fail closed without changing any row.
 - Expected RPC response: `finalized=true`, exact `request_id` and `deal_id`, `status='confirmed'`, `idempotent_replay`, `receipt_id`, and exact `broadcast_tx_hash`. This matches the current isolated TypeScript adapter contract.
 
-The immutable dispute-decision RPC, request builder, Safe transaction builder, decoded-payload validator, request RPC, and receipt verifier are now deliberately restricted to a complete two-transfer allocation where `buyer_refund_amount + fixed_platform_fee = confirmed_funded_amount = original_signed_deal_value`. Any positive seller residual is rejected with `PARTIAL_REFUND_ALLOCATION_NOT_APPROVED`; the current immutable decision schema has no separately authorized seller-residual amount, so the system must not infer or leave that remainder in the Safe. A future partial allocation requires an explicit immutable decision field, exact recipient/amount binding, a three-transfer Safe payload where appropriate, and matching signature/receipt tests. The prior partial-refund test fixtures have been updated to prove that only the complete funded allocation is accepted.
+The immutable decision schema now records `buyer_refund_amount`, `seller_payout_amount`, and `platform_fee_amount`. The decision RPC derives seller payout from the confirmed deal amount and the exact signed `releasePolicy.feeAmount`; the buyer refund is the adjudicated amount. The request builder, Safe MultiSend encoder, request RPC, signature registry, receipt verifier, and finalization RPC must all bind the same three transfers and require `buyer refund + seller payout + platform fee = confirmed funded amount`, while requiring the total not to exceed the Safe balance. The signed fee amount is authoritative; no code path may recompute the fee from the buyer refund or silently substitute a full-original-value formula. A zero seller residual is permitted and is represented by a zero-value seller transfer so the exact three-recipient allocation remains explicit.
 
 This is a design contract only. The RPC, ledger, SQL fixture/tests, concurrency tests, and composed Edge Function must be implemented and pass disposable PostgreSQL CI before this path is usable. No production schema change is authorized.
 
