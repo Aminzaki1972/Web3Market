@@ -324,6 +324,9 @@ begin
      or v_result->>'deal_dispute_status' <> 'resolved_buyer'
      or v_result->>'deal_status' <> 'disputed'
      or v_result->>'idempotent_replay' <> 'false'
+     or v_result->>'buyer_refund_amount' <> '50'
+     or v_result->>'seller_payout_amount' <> '46.25'
+     or v_result->>'platform_fee_amount' <> '3.75'
      or length(v_decision_hash) <> 64 then
     raise exception 'Buyer-win decision returned an invalid state/result';
   end if;
