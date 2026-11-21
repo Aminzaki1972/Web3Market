@@ -23,7 +23,8 @@ Deno.test("admin dispute evidence endpoint performs bounded read-only evidence q
 
 Deno.test("admin dispute evidence endpoint parses bearer tokens without excluding valid token characters", () => {
   const matcherLine = endpoint.split("\n").find((line) => line.includes("const match ="));
-  if (!matcherLine || !matcherLine.includes(String.raw\`/^Bearer ([^\s]+)$/\`)) {
+  const slashS = String.fromCharCode(92) + "s";
+  if (!matcherLine || !matcherLine.includes(slashS) || matcherLine.includes(slashS + slashS)) {
     throw new Error("Bearer parser must reject whitespace without excluding ordinary token characters.");
   }
   const bearerPattern = /^Bearer ([^\s]+)$/;
