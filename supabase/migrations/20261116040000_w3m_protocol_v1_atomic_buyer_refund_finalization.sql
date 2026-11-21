@@ -21,7 +21,7 @@ create table public.w3m_buyer_refund_receipts (
   seller_wallet text not null check (seller_wallet ~ '^0x[0-9a-f]{40}$'),
   seller_payout_amount numeric(38,18) not null check (seller_payout_amount >= 0),
   platform_wallet text not null check (platform_wallet = lower('0x2b15cc63ee3b833f502c065767695fa2b584f8c9')),
-  platform_fee_amount numeric(38,18) not null check (platform_fee_amount > 0),
+  platform_fee_amount numeric(38,18) not null check (platform_fee_amount >= 0),
   receipt_block_number text not null check (receipt_block_number ~ '^0x[0-9a-f]+$'),
   receipt_block_hash text not null check (receipt_block_hash ~ '^0x[0-9a-f]{64}$'),
   confirmations integer not null check (confirmations >= 1),
