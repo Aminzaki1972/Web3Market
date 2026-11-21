@@ -40,7 +40,9 @@ begin
   select pg_get_functiondef(
     'public.w3m_record_buyer_refund_signature(uuid,uuid,text,text,text,text,text,jsonb)'::regprocedure
   ) into v_sign_definition;
-  if position('buyer_refund_amount::numeric <> v_request.refund_amount' in lower(v_sign_definition)) = 0 then
+  if position('buyer_refund_amount::numeric <> v_request.refund_amount' in lower(v_sign_definition)) = 0
+      or position('v_decision.seller_payout_amount::numeric <> v_request.seller_payout_amount' in lower(v_sign_definition)) = 0
+      or position('v_decision.platform_fee_amount::numeric <> v_request.platform_fee_amount' in lower(v_sign_definition)) = 0 then
     raise exception 'Buyer refund SIGN RPC does not bind request amount to immutable decision amount';
   end if;
   if position('p_safe_nonce' in lower(v_sign_definition)) = 0
