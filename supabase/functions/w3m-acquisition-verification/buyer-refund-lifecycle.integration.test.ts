@@ -206,7 +206,7 @@ Deno.test("mocked buyer refund lifecycle rejects forged authority, invalid signe
     chainId: 56, transactionHash: "0x" + "f".repeat(64), blockHash: "0x" + "e".repeat(64),
     blockNumber: "123456", blockTimestamp: "2026-11-16T12:00:00.000Z", confirmations: 12,
     safeAddress: SAFE, safeTxHash: SAFE_TX_HASH, tokenContract: TOKEN,
-    buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", platformWallet: PLATFORM_WALLET,
+    buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", sellerWallet: SELLER_WALLET, sellerPayoutAmount: "0", platformWallet: PLATFORM_WALLET,
     platformFeeAmount: "0.75", decisionId: DECISION, decisionHash: DECISION_HASH,
     termsHash: TERMS_HASH, executionSuccess: true,
   };
