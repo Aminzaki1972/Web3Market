@@ -288,7 +288,10 @@ begin
   if p_outcome = 'buyer_wins' then
     if jsonb_typeof(v_terms.canonical_terms->'releasePolicy') is distinct from 'object'
        or coalesce(v_terms.canonical_terms->'releasePolicy'->>'commissionBasisPercent','') <> '50'
-       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})? !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
+       or (v_terms.canonical_terms->'releasePolicy'->>'commissionBasisAmount')::numeric is distinct from round(v_deal.amount * 50 / 100,18)
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'feePercent','') <> '7.5'
+       or coalesce(v_terms.canonical_terms->'releasePolicy'->>'feeAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$'
        or coalesce(v_terms.canonical_terms->'releasePolicy'->>'sellerNetAmount','') !~ '^(0|[1-9][0-9]*)([.][0-9]{1,18})?$' then
       raise exception 'Signed release policy commission allocation is missing or malformed' using errcode = '23514';
     end if;
