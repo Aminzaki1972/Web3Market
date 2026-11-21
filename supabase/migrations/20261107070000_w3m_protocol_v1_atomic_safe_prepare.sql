@@ -89,7 +89,7 @@ begin
      or coalesce(p_policy->>'status','') <> 'locked'
      or coalesce(p_policy->>'deal_amount','') !~ '^(0|[1-9][0-9]*)(\.[0-9]+)?$'
      or coalesce(p_policy->>'commission_basis_percent','') <> '50'
-     or coalesce(p_policy->>'commission_basis_amount','') !~ '^(0|[1-9][0-9]*)(\.[0-9]+)? '^(0|[1-9][0-9]*)(\.[0-9]+)?$'
+     or coalesce(p_policy->>'commission_basis_amount','') !~ '^(0|[1-9][0-9]*)([.][0-9]+)?$'
      or coalesce(p_policy->>'fee_amount','') !~ '^(0|[1-9][0-9]*)(\.[0-9]+)?$'
      or coalesce(p_policy->>'seller_net_amount','') !~ '^(0|[1-9][0-9]*)(\.[0-9]+)?$' then
     raise exception 'Malformed canonical USDT release policy' using errcode='23514';
