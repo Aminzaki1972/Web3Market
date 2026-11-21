@@ -72,6 +72,8 @@ export async function loadFreshSafeWalletPackageContext(
     codeAudit: fresh.codeAudit,
     policy: {
       dealAmount: exactDecimal(policy.deal_amount, "policy deal amount"),
+      commissionBasisPercent: "50",
+      commissionBasisAmount: exactDecimal(policy.commission_basis_amount, "policy commission basis amount"),
       feePercent: exactDecimal(policy.fee_percent, "policy fee percent"),
       feeAmount: exactDecimal(policy.fee_amount, "policy fee amount"),
       sellerNetAmount: exactDecimal(policy.seller_net_amount, "seller net amount"),
