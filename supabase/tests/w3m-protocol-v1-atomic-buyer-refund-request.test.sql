@@ -36,7 +36,8 @@ begin
   select pg_get_functiondef(v_signature) into v_definition;
   if position('for update' in lower(v_definition))=0
      or position('buyer_wins' in lower(v_definition))=0
-     or position('round(v_original * 0.075,18)' in lower(v_definition))=0
+     or position('seller_payout_amount' in lower(v_definition))=0
+     or position('releasepolicy' in lower(v_definition))=0
      or position('safe_hash_verified' in lower(v_definition))=0
      or position('payload_verified' in lower(v_definition))=0
      or position('agreement_acceptances_verified' in lower(v_definition))=0
@@ -45,7 +46,7 @@ begin
      or position('w3m_deal_agreement_acceptances' in lower(v_definition))=0
      or position('funding_block_canonical' in lower(v_definition))=0
      or position('v_funded is distinct from v_original' in lower(v_definition))=0
-     or position('v_refund + v_fee <> v_funded' in lower(v_definition))=0
+     or position('v_refund + v_seller_payout + v_fee <> v_funded' in lower(v_definition))=0
      or lower(v_definition) !~ '(?s)buyer_refund_amount.*is distinct from.*buyerrefundamount.*numeric'
      or position('w3m_buyer_refund_request_created' in lower(v_definition))=0 then
     raise exception 'Atomic buyer refund RPC is missing a required validation or audit binding';
