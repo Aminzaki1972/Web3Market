@@ -51,6 +51,9 @@ Deno.serve(async (request) => {
   } catch {
     return json(origin, 400, { ok: false, error: "INVALID_JSON" });
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json(origin, 400, { ok: false, error: "INVALID_REQUEST_BODY" });
+  }
   if (body.disputeId !== undefined && (typeof body.disputeId !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.disputeId))) {
     return json(origin, 400, { ok: false, error: "INVALID_DISPUTE_ID" });
