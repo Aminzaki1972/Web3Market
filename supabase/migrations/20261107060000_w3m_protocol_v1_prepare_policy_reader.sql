@@ -34,7 +34,7 @@ begin
   end if;
 
   if coalesce(v_result ->> 'valid', 'false') <> 'true'
-     or coalesce(v_result ->> 'deal_amount','') !~ '^(0|[1-9][0-9]*)(\\.[0-9]+)?
+     or coalesce(v_result ->> 'deal_amount','') !~ '^(0|[1-9][0-9]*)(\.[0-9]+)?
 end;
 $function$;
 
