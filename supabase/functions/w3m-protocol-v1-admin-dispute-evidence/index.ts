@@ -45,8 +45,14 @@ Deno.serve(async (request) => {
 
   let body: { disputeId?: unknown } = {};
   try {
+    const contentLength = request.headers.get("content-length");
+    if (contentLength && (!/^\d+$/.test(contentLength) || Number(contentLength) > 16_384)) {
+      return json(origin, 413, { ok: false, error: "REQUEST_TOO_LARGE" });
+    }
     const raw = await request.text();
-    if (raw.length > 16_384) return json(origin, 413, { ok: false, error: "REQUEST_TOO_LARGE" });
+    if (new TextEncoder().encode(raw).byteLength > 16_384) {
+      return json(origin, 413, { ok: false, error: "REQUEST_TOO_LARGE" });
+    }
     body = raw ? JSON.parse(raw) : {};
   } catch {
     return json(origin, 400, { ok: false, error: "INVALID_JSON" });
