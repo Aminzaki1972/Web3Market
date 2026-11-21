@@ -20,3 +20,15 @@ Deno.test("admin dispute evidence endpoint performs bounded read-only evidence q
   }
   if (!endpoint.includes("REQUEST_TOO_LARGE")) throw new Error("Request body size must be bounded.");
 });
+
+Deno.test("admin dispute evidence endpoint parses bearer tokens without excluding valid token characters", () => {
+  const matcherLine = endpoint.split("\n").find((line) => line.includes("const match ="));
+  if (!matcherLine) throw new Error("Bearer authorization parser is missing.");
+  const match = matcherLine.match(/= (\/.*\/)\.exec\(authorization\);/);
+  if (!match) throw new Error("Bearer authorization parser must use an explicit regular expression.");
+  const bearerPattern = new Function("return " + match[1])() as RegExp;
+  assertEquals(bearerPattern.test("Bearer abcdef123456"), true);
+  assertEquals(bearerPattern.test("Bearer token-with-s"), true);
+  assertEquals(bearerPattern.test("Bearer token with spaces"), false);
+  assertEquals(bearerPattern.test("Basic abcdef123456"), false);
+});
