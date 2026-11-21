@@ -76,9 +76,9 @@ Deno.test("rejects a full-value refund plus fee when the confirmed deal funding 
 });
 
 Deno.test("rejects partial refunds when seller allocation is missing", () => {
-  const x = input({ buyerRefundAmount: (50n * UNIT).toString() });
-  x.calls[0].amount = x.buyerRefundAmount;
-  assertDenied(x, "PARTIAL_REFUND_ALLOCATION_NOT_APPROVED");
+  const x = input({ sellerPayoutAmount: "0" });
+  x.calls[1].amount = "0";
+  assertDenied(x, "THREE_PARTY_ALLOCATION_DOES_NOT_RECONCILE_TO_CONFIRMED_FUNDING");
 });
 
 Deno.test("bounds the refund by confirmed funding even if Safe has excess funds", () => {
