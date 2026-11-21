@@ -124,8 +124,8 @@ export async function commitAtomicSafePrepare(
   const feeAmount = canonicalDecimal(p.feeAmount, "Fee amount");
   const expectedFee = roundHalfUpPercent(basisAmount, 7.5);
   if (feeAmount !== expectedFee) throw new Error("W3M V1 platform fee must equal 7.5% of the fixed commission basis.");
-  if (sellerNet !== subtractDecimals(amount, feeAmount)) throw new Error("Seller net amount must equal deal amount minus platform fee.");
   const sellerNet = canonicalDecimal(p.sellerNetAmount, "Seller net amount");
+  if (sellerNet !== subtractDecimals(amount, feeAmount)) throw new Error("Seller net amount must equal deal amount minus platform fee.");
   const sellerWallet = lowerAddress(p.sellerWallet, "Seller wallet");
   const platformWallet = lowerAddress(p.platformWallet, "Platform wallet");
   const safeAddress = lowerAddress(p.safeAddress, "Safe address");
