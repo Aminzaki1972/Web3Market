@@ -64,14 +64,17 @@ function requireString(value: unknown, label: string): asserts value is string {
 }
 function canonicalDecimal(value: string, label: string): string {
   if (!DECIMAL.test(value)) throw new Error(label + " is not a canonical decimal.");
-  return value;
+  const [whole, fraction = ""] = value.split(".");
+  const normalizedWhole = whole.replace(/^0+(?=\\d)/, "");
+  const normalizedFraction = fraction.replace(/0+$/, "");
+  return normalizedFraction ? normalizedWhole + "." + normalizedFraction : normalizedWhole;
 }
-function roundHalfUpPercent(value: string, percent: number): string {
+function roundHalfUpPercent(value: string, basisPoints: bigint): string {
   const [whole, fraction = ""] = value.split(".");
   if (fraction.length > 18) throw new Error("Amount precision above 18 decimals is unsupported.");
   const scale = 10n ** 18n;
   const units = BigInt(whole) * scale + BigInt((fraction + "0".repeat(18)).slice(0,18));
-  const numerator = BigInt(Math.round(percent * 100)) ;
+  const numerator = basisPoints;
   const denominator = 10_000n;
   const rounded = (units * numerator + denominator / 2n) / denominator;
   const wholePart = (rounded / scale).toString();
@@ -119,10 +122,10 @@ export async function commitAtomicSafePrepare(
     throw new Error("W3M V1 requires the platform's locked 7.5% success fee.");
   }
   const basisAmount = canonicalDecimal(p.commissionBasisAmount, "Commission basis amount");
-  const expectedBasis = roundHalfUpPercent(amount, 50);
+  const expectedBasis = roundHalfUpPercent(amount, 5_000n);
   if (basisAmount !== expectedBasis) throw new Error("W3M V1 commission basis must equal 50% of the deal amount.");
   const feeAmount = canonicalDecimal(p.feeAmount, "Fee amount");
-  const expectedFee = roundHalfUpPercent(basisAmount, 7.5);
+  const expectedFee = roundHalfUpPercent(basisAmount, 750n);
   if (feeAmount !== expectedFee) throw new Error("W3M V1 platform fee must equal 7.5% of the fixed commission basis.");
   const sellerNet = canonicalDecimal(p.sellerNetAmount, "Seller net amount");
   if (sellerNet !== subtractDecimals(amount, feeAmount)) throw new Error("Seller net amount must equal deal amount minus platform fee.");
