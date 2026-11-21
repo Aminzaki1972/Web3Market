@@ -110,7 +110,7 @@ export async function authorizePrelockSafePrepare(
         buyerWallet.toLowerCase() === sellerWallet.toLowerCase() ||
         !ADDRESS.test(safeAddress) || !ADDRESS.test(tokenContract) ||
         tokenContract.toLowerCase() !== BNB_USDT ||
-        !DECIMAL.test(policyDealAmount) || !DECIMAL.test(feePercent) ||
+        !DECIMAL.test(policyDealAmount) || !DECIMAL.test(commissionBasisAmount) || !DECIMAL.test(feePercent) ||
         !DECIMAL.test(feeAmount) || !DECIMAL.test(sellerNetAmount)) {
       return { authorized: false, issues: ["W3M_PRELOCK_PARTY_OR_TERMS_INVALID"], phase: "PREPARE", dealId };
     }
