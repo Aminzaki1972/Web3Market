@@ -65,7 +65,7 @@ Deno.test("mocked buyer refund lifecycle: request → buyer/seller SIGN → rece
   const expectation: BnbSafeRefundReceiptExpectation = {
     broadcastTxHash: BROADCAST_TX_HASH, safeTxHash: SAFE_TX_HASH, safeAddress: SAFE,
     tokenContract: TOKEN, buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25",
-    originalDealAmount: "10", platformWallet: PLATFORM_WALLET, platformFeeAmount: "0.75",
+    sellerWallet: SELLER_WALLET, sellerPayoutAmount: "0", originalDealAmount: "10", platformWallet: PLATFORM_WALLET, platformFeeAmount: "0.75",
     minConfirmations: 12, decisionId: DECISION, decisionHash: DECISION_HASH, termsHash: TERMS_HASH,
   };
   const makeSignContext = (role: "buyer" | "seller"): BuyerRefundSignContext => ({
@@ -117,7 +117,7 @@ Deno.test("mocked buyer refund lifecycle: request → buyer/seller SIGN → rece
     chainId: 56, transactionHash: BROADCAST_TX_HASH, blockHash: "0x" + "e".repeat(64),
     blockNumber: "123456", blockTimestamp: "2026-11-16T12:00:00.000Z", confirmations: 12,
     safeAddress: SAFE, safeTxHash: SAFE_TX_HASH, tokenContract: TOKEN,
-    buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", platformWallet: PLATFORM_WALLET,
+    buyerWallet: BUYER_WALLET, buyerRefundAmount: "9.25", sellerWallet: SELLER_WALLET, sellerPayoutAmount: "0", platformWallet: PLATFORM_WALLET,
     platformFeeAmount: "0.75", decisionId: DECISION, decisionHash: DECISION_HASH,
     termsHash: TERMS_HASH, executionSuccess: true,
   };
