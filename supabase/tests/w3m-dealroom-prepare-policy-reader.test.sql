@@ -17,10 +17,11 @@ begin
 
   if v.valid <> 'true'
      or v.deal_amount <> '100.000000000000000001'
-     or v.fee_percent <> '7.500000000000000000'
-     or v.fee_amount <> '7.500000000000000000'
-     or v.seller_net_amount <> '92.500000000000000001' then
-    raise exception 'PREPARE policy reader did not preserve exact validator decimal text';
+     or v.commission_basis_amount <> '50.000000000000000001'
+     or v.fee_percent <> '7.5'
+     or v.fee_amount <> '3.750000000000000000'
+     or v.seller_net_amount <> '96.250000000000000001' then
+    raise exception 'PREPARE policy reader did not calculate the fixed 50% basis and 7.5% basis fee';
   end if;
 
   select * into v
