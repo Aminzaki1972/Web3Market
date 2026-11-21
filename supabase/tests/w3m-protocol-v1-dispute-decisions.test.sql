@@ -184,7 +184,7 @@ begin
     jsonb_build_object('protocol','W3M Protocol V1','agreementDocument',jsonb_build_object(
       'documentId','W3M-AGREEMENT','version','1.0','locale','ar',
       'sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
-      'releasePolicy',jsonb_build_object('feePercent','7.5','feeAmount','7.5','sellerNetAmount','92.5'))
+      'releasePolicy',jsonb_build_object('feePercent','7.5','feeAmount','3.75','sellerNetAmount','96.25'))
   ) returning id into v_terms1;
 
   insert into public.w3m_deal_terms_versions(
@@ -328,9 +328,9 @@ begin
     raise exception 'Buyer-win decision returned an invalid state/result';
   end if;
 
-  if (select count(*) from public.w3m_deal_dispute_decisions where id=v_decision_id and buyer_refund_amount='50' and seller_payout_amount='42.5' and platform_fee_amount='7.5') <> 1
+  if (select count(*) from public.w3m_deal_dispute_decisions where id=v_decision_id and buyer_refund_amount='50' and seller_payout_amount='46.25' and platform_fee_amount='3.75') <> 1
      or (select count(*) from public.w3m_deal_dispute_decisions
-          where id=v_decision_id and canonical_payload->>'buyerRefundAmount'='50' and canonical_payload->>'sellerPayoutAmount'='42.5' and canonical_payload->>'platformFeeAmount'='7.5' and jsonb_array_length(evidence_refs)=4
+          where id=v_decision_id and canonical_payload->>'buyerRefundAmount'='50' and canonical_payload->>'sellerPayoutAmount'='46.25' and canonical_payload->>'platformFeeAmount'='3.75' and jsonb_array_length(evidence_refs)=4
             and decision_hash=encode(extensions.digest(convert_to(canonical_payload::text,'UTF8'),'sha256'),'hex')) <> 1 then
     raise exception 'Immutable decision row or canonical hash is missing';
   end if;
@@ -416,7 +416,7 @@ begin
 
   v_snapshot := public.w3m_read_dealroom_dispute_decision_snapshot(v_deal1);
   if v_snapshot->'decision'->>'outcome' <> 'buyer_wins'
-     or v_snapshot->'decision'->>'buyer_refund_amount' <> '50' or v_snapshot->'decision'->>'seller_payout_amount' <> '42.5' or v_snapshot->'decision'->>'platform_fee_amount' <> '7.5' then
+     or v_snapshot->'decision'->>'buyer_refund_amount' <> '50' or v_snapshot->'decision'->>'seller_payout_amount' <> '46.25' or v_snapshot->'decision'->>'platform_fee_amount' <> '3.75' then
     raise exception 'Server dispute snapshot did not preserve buyer-wins outcome';
   end if;
 
