@@ -1,11 +1,10 @@
 (() => {
   'use strict';
-  const SUPABASE_URL = 'https://hzhqlexnhtukfljcvnyd.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI';
+  const supabaseConfig = () => window.Web3MarketSupabase?.getConfig?.() || {};
   const root = () => document.getElementById('passport');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]));
   const show = html => { if (root()) root().innerHTML = html; };
-  const headers = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, Accept: 'application/json' };
+  const headers = { apikey: supabaseConfig().publishableKey, Authorization: 'Bearer ' + supabaseConfig().publishableKey, Accept: 'application/json' };
   const isUuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
   const safeUrl = value => { try { const u = new URL(String(value || '')); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
   const field = (label, value) => '<div class="item"><small>' + esc(label) + '</small><strong>' + esc(value || 'Not available') + '</strong></div>';
@@ -15,9 +14,9 @@
     const select = 'id,title,description,short_description,full_description,category,website_url,github_url,technology_stack,blockchain,ai_score,status,project_status,ai_status,created_at,w3m_identity_id,verification';
     let url;
     if (isUuid(q)) {
-      url = SUPABASE_URL + '/rest/v1/projects?id=eq.' + encodeURIComponent(q) + '&select=' + select + '&limit=1';
+      url = supabaseConfig().url + '/rest/v1/projects?id=eq.' + encodeURIComponent(q) + '&select=' + select + '&limit=1';
     } else {
-      url = SUPABASE_URL + '/rest/v1/projects?title=ilike.' + encodeURIComponent('*' + q.replace(/[,*()]/g, ' ') + '*') + '&select=' + select + '&order=created_at.desc&limit=20';
+      url = supabaseConfig().url + '/rest/v1/projects?title=ilike.' + encodeURIComponent('*' + q.replace(/[,*()]/g, ' ') + '*') + '&select=' + select + '&order=created_at.desc&limit=20';
     }
     const response = await fetch(url, { headers, cache: 'no-store' });
     if (!response.ok) throw new Error('Project lookup failed (' + response.status + ').');
@@ -34,7 +33,7 @@
   }
   async function identityFor(project) {
     if (!project.w3m_identity_id) return null;
-    const url = SUPABASE_URL + '/rest/v1/project_identities?id=eq.' + encodeURIComponent(project.w3m_identity_id) + '&select=identity_code,first_seen_at,identity_status&limit=1';
+    const url = supabaseConfig().url + '/rest/v1/project_identities?id=eq.' + encodeURIComponent(project.w3m_identity_id) + '&select=identity_code,first_seen_at,identity_status&limit=1';
     const response = await fetch(url, { headers, cache: 'no-store' });
     if (!response.ok) return null;
     const rows = await response.json();
