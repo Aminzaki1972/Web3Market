@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { auditPriority, buildAuditChunks, calculateAuditCoverage, isTransientAuditError, selectAuditBatch, selectAuditCandidates } from "./audit-selection.ts";
+import { auditPriority, buildAuditChunks, calculateAuditCoverage, isTransientAuditError, isGitHubRateLimitError, selectAuditBatch, selectAuditCandidates } from "./audit-selection.ts";
 
 Deno.test("production source is prioritized ahead of harnesses and tests", () => {
   const tree = [
@@ -110,4 +110,22 @@ Deno.test("transient Gemini HTTP failures remain resumable and permanent failure
   assertEquals(isTransientAuditError("Gemini API 429: quota exhausted"), true);
   assertEquals(isTransientAuditError("Gemini-only audit could not complete chunk 1 (HTTP 404): model not found."), false);
   assertEquals(isTransientAuditError("Invalid JSON returned by Gemini"), false);
+});
+
+
+Deno.test("GitHub primary and secondary rate limits are resumable, but access denial is not", () => {
+  assertEquals(isTransientAuditError("GitHub API rate limit exceeded (403). Retry in 3600s. Remaining requests: 0."), true);
+  assertEquals(isTransientAuditError("GitHub API rate limit exceeded (429). Retry in 60s."), true);
+  assertEquals(isTransientAuditError("Raw GitHub HTTP 429"), true);
+  assertEquals(isTransientAuditError("GitHub API access denied (403): Resource not accessible by integration."), false);
+  assertEquals(isTransientAuditError("GitHub repository or resource not found (404)."), false);
+});
+
+
+Deno.test("raw GitHub rate-limit errors bubble out of per-file handling", () => {
+  assertEquals(isGitHubRateLimitError("GitHub API rate limit exceeded (429). Retry in 60s."), true);
+  assertEquals(isGitHubRateLimitError("GitHub API rate limit exceeded (403). Retry in 3600s."), true);
+  assertEquals(isGitHubRateLimitError("Raw GitHub HTTP 429"), true);
+  assertEquals(isGitHubRateLimitError("Raw GitHub HTTP 403"), false);
+  assertEquals(isGitHubRateLimitError("Raw GitHub HTTP 404"), false);
 });
