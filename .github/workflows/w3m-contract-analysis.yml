@@ -172,31 +172,15 @@ jobs:
             echo "No foundry.toml found; skipping Foundry build."
           fi
 
-      - name: Install pinned Slither
+      - name: Install pinned Slither and compiler manager
         shell: bash
         run: |
           set -euo pipefail
           python3 -m pip install --user "slither-analyzer==0.11.6"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/slither" --version
-          SOLC_VERSION="0.8.20"
-          if [ -f "$GITHUB_WORKSPACE/target/foundry.toml" ]; then
-            SOLC_VERSION="$(python3 - "$GITHUB_WORKSPACE/target/foundry.toml" <<'PY'
-          import re, sys, tomllib
-          with open(sys.argv[1], "rb") as handle:
-              config = tomllib.load(handle)
-          version = config.get("profile", {}).get("default", {}).get("solc_version") or config.get("solc_version") or "0.8.20"
-          if not re.fullmatch(r"^[0-9]+[.][0-9]+[.][0-9]+$", str(version)):
-              raise SystemExit(f"Unsupported solc_version in foundry.toml: {version!r}")
-          print(version)
-          PY
-          )"
-          fi
-          echo "Using solc version: $SOLC_VERSION"
-          solc-select install "$SOLC_VERSION"
-          solc-select use "$SOLC_VERSION"
-          solc --version
-
+          command -v solc-select
+          # The fixture selects 0.8.20 separately. Target compilers are selected per source file below.
 
       - name: Smoke-test Slither on the intentionally vulnerable fixture
         shell: bash
@@ -243,28 +227,12 @@ jobs:
             smoke-slither.stderr.log
           if-no-files-found: error
           retention-days: 14
-      - name: Restore target Solidity compiler for Slither analysis
+      - name: Prepare per-file Solidity compiler selection
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          SOLC_VERSION="0.8.20"
-          if [ -f "$GITHUB_WORKSPACE/target/foundry.toml" ]; then
-            SOLC_VERSION="$(python3 - "$GITHUB_WORKSPACE/target/foundry.toml" <<'PY'
-          import re, sys, tomllib
-          with open(sys.argv[1], "rb") as handle:
-              config = tomllib.load(handle)
-          version = config.get("profile", {}).get("default", {}).get("solc_version") or config.get("solc_version") or "0.8.20"
-          if not re.fullmatch(r"^[0-9]+[.][0-9]+[.][0-9]+$", str(version)):
-              raise SystemExit(f"Unsupported solc_version in foundry.toml: {version!r}")
-          print(version)
-          PY
-          )"
-          fi
-          echo "Restoring target compiler: $SOLC_VERSION"
-          solc-select install "$SOLC_VERSION"
-          solc-select use "$SOLC_VERSION"
-          solc --version
+          echo "Target compiler will be selected separately for each Solidity source file."
 
       - name: Run Slither across configured Solidity source roots
         if: steps.source.outputs.has_solidity == 'true'
@@ -320,6 +288,42 @@ jobs:
           for INDEX in "${!SOL_FILES[@]}"; do
             FILE="${SOL_FILES[$INDEX]}"
             REPORT="$GITHUB_WORKSPACE/slither-individual/report-$INDEX.json"
+            SOLC_VERSION="$(python3 - "$FILE" "$GITHUB_WORKSPACE/target/foundry.toml" <<'PY'
+          import os, re, sys, tomllib
+          source_path, foundry_path = sys.argv[1:]
+          if os.path.isfile(foundry_path):
+              with open(foundry_path, "rb") as handle:
+                  config = tomllib.load(handle)
+              version = config.get("profile", {}).get("default", {}).get("solc_version") or config.get("solc_version")
+              if version:
+                  version = str(version)
+                  if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
+                      raise SystemExit(f"Unsupported solc_version in foundry.toml: {version!r}")
+                  print(version)
+                  raise SystemExit(0)
+          with open(source_path, encoding="utf-8", errors="replace") as handle:
+              source = handle.read()
+          match = re.search(r"pragma\\s+solidity\\s+([^;]+);", source)
+          if not match:
+              print("0.8.20")
+              raise SystemExit(0)
+          constraint = match.group(1).strip()
+          versions = re.findall(r"(?:\\d+\\.){2}\\d+", constraint)
+          if not versions:
+              raise SystemExit(f"Cannot resolve Solidity pragma for {source_path}: {constraint}")
+          major, minor, patch = map(int, versions[0].split("."))
+          if constraint.startswith("^") or constraint.startswith("~"):
+              latest_patch = {(0,4):26,(0,5):17,(0,6):12,(0,7):6,(0,8):30}.get((major,minor),patch)
+              version = f"{major}.{minor}.{latest_patch}"
+          else:
+              version = versions[0]
+          print(version)
+          PY
+          )"
+            echo "Analyzing ${FILE#"$GITHUB_WORKSPACE/target/"} with solc $SOLC_VERSION"
+            solc-select install "$SOLC_VERSION"
+            solc-select use "$SOLC_VERSION"
+            solc --version
             set +e
             slither "$FILE" --json "$REPORT" > "$GITHUB_WORKSPACE/slither-individual/stdout-$INDEX.log" 2> "$GITHUB_WORKSPACE/slither-individual/stderr-$INDEX.log"
             CODE=$?
