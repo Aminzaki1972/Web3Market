@@ -55,3 +55,65 @@ jobs:
         run: deno test supabase/functions/w3m-code-audit/audit-findings.test.ts
       - name: Run mocked worker-flow integration tests
         run: deno test supabase/functions/w3m-code-audit/audit-worker-flow.integration.test.ts
+
+  wake-fixture-experiment:
+    name: Experimental Wake detector scan (fixture only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Web3Market fixture
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install pinned Wake release
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "eth-wake==4.21.0"
+          wake --version
+          wake detect --help > wake-detect-help.txt
+
+      - name: Configure the fixture compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > wake.toml <<'TOML'
+          [compiler.solc]
+          target_version = "0.8.20"
+          TOML
+
+      - name: Run Wake detectors against the intentionally vulnerable fixture
+        shell: bash
+        run: |
+          set -uo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures"
+          test -d "$FIXTURE"
+          set +e
+          wake detect all "$FIXTURE" 2>&1 | tee wake-detect.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          echo "Wake detector process exit: $CODE"
+          test -s wake-detect.log
+          exit "$CODE"
+
+      - name: Upload Wake experiment logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: w3m-wake-fixture-experiment-${{ github.run_id }}
+          path: |
+            wake.toml
+            wake-detect-help.txt
+            wake-detect.log
+            .wake/
+          if-no-files-found: warn
+          retention-days: 7
