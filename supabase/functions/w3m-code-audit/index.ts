@@ -10,6 +10,8 @@ import { buildTrustBadgeCompletionEvidence } from "./trust-badge-evidence.ts";
 import { analyzeSmartContracts } from "./contract-analysis.ts";
 import { githubApiGet } from "./github-api.ts";
 import { dispatchStaticAnalysis, retrieveStaticAnalysisReport } from "./github-static-analysis.ts";
+import { hasSolidityFiles } from "./audit-analysis-policy.ts";
+import { hasAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
 const allowedOrigins=new Set(["https://web3market.xyz","https://www.web3market.xyz"]);
 function corsHeaders(req:Request){const origin=req.headers.get("Origin")||"";let trusted=allowedOrigins.has(origin);if(!trusted){try{const host=new URL(origin).hostname;trusted=/^(?:[a-z0-9-]+\.)*web3market\.pages\.dev$/i.test(host)&&new URL(origin).protocol==="https:"}catch(_){trusted=false}}const headers:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin"};if(trusted)headers["Access-Control-Allow-Origin"]=origin;return headers;}
 const json=(req:Request,x:any,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...corsHeaders(req),"Content-Type":"application/json"}});
@@ -49,7 +51,7 @@ const modelFallbacks=["gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-li
  await onProgress?.({status:"retrying",chunk:i+1,total_chunks:chunks.length,attempt,max_attempts:maxAttempts,error:lastDetail.slice(0,500),retry_after_seconds:Math.ceil(delay/1000)});
  await new Promise(resolve=>setTimeout(resolve,delay));
 }
-let t="",usedModel=modelName;if(!r?.ok){throw Error("Gemini-only audit could not complete chunk "+(i+1)+" after "+maxAttempts+" attempts (HTTP "+lastStatus+"): "+lastDetail.slice(0,1800)+". No paid OpenAI fallback was attempted.");}else{const j=await r.json();t=j?.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("")||"";}if(!t)throw Error(usedModel+" returned no analysis for chunk "+(i+1));let parsed:any;try{parsed=JSON.parse(t)}catch(e){throw Error(usedModel+" returned invalid JSON for chunk "+(i+1)+": "+String((e as any)?.message||e));}if(usedModel==="gpt-4o-mini")parsed._w3m_provider="openai";results.push(parsed);processed++;await onProgress?.({status:"chunk_completed",chunk:i+1,total_chunks:chunks.length,current_chunk:i+1,result:parsed,model_used:usedModel});}const keys=["security","architecture","code_quality","dependencies","testing","documentation","web3","scalability","ai_fit"],scores:any={};for(const k of keys)scores[k]=Math.round(results.reduce((n,x)=>n+Number(x?.category_scores?.[k]??0),0)/results.length);const seen=new Set<string>(),findings:any[]=[];for(const r of results)for(const f of (Array.isArray(r?.findings)?r.findings:[])){const key=String(f.file_path||"")+"|"+String(f.line_start||"")+"|"+String(f.title||"").toLowerCase();if(!seen.has(key)){seen.add(key);findings.push(f);}}const severityRank:Record<string,number>={critical:0,high:1,medium:2,low:3,info:4};findings.sort((a,b)=>(severityRank[String(a.severity)]??9)-(severityRank[String(b.severity)]??9));const nextChunk=Math.min(chunks.length,startChunk+processed);const complete=nextChunk>=chunks.length;return{summary:"Multi-pass analysis across "+chunks.length+" evidence chunks. "+results.map(x=>String(x?.summary||"").trim()).filter(Boolean).slice(0,6).join(" | ").slice(0,12000),category_scores:scores,findings:findings.slice(0,100),chunks_analyzed:chunks.length,next_chunk:nextChunk,complete,model_used:results.some((x:any)=>x?._w3m_provider==="openai")?"gpt-4o-mini":modelName};}
+let t="",usedModel=modelName;if(!r?.ok){throw Error("Gemini-only audit could not complete chunk "+(i+1)+" after "+maxAttempts+" attempts (HTTP "+lastStatus+"): "+lastDetail.slice(0,1800)+". No paid OpenAI fallback was attempted.");}else{const j=await r.json();t=j?.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("")||"";}if(!t)throw Error(usedModel+" returned no analysis for chunk "+(i+1));let parsed:any;try{parsed=JSON.parse(t)}catch(e){throw Error(usedModel+" returned invalid JSON for chunk "+(i+1)+": "+String((e as any)?.message||e));}if(usedModel==="gpt-4o-mini")parsed._w3m_provider="openai";results.push(parsed);processed++;await onProgress?.({status:"chunk_completed",chunk:i+1,total_chunks:chunks.length,current_chunk:i+1,result:parsed,model_used:usedModel});}const keys=["security","architecture","code_quality","dependencies","testing","documentation","web3","scalability","ai_fit"],scores:any={};for(const k of keys)scores[k]=Math.round(results.reduce((n,x)=>n+Number(x?.category_scores?.[k]??0),0)/results.length);const seen=new Set<string>(),findings:any[]=[];for(const r of results)for(const f of (Array.isArray(r?.findings)?r.findings:[])){const key=String(f.file_path||"")+"|"+String(f.line_start||"")+"|"+String(f.title||"").toLowerCase();if(!seen.has(key)){seen.add(key);findings.push(f);}}const severityRank:Record<string,number>={critical:0,high:1,medium:2,low:3,info:4};findings.sort((a,b)=>(severityRank[String(a.severity)]??9)-(severityRank[String(b.severity)]??9));const nextChunk=Math.min(chunks.length,startChunk+processed);const complete=nextChunk>=chunks.length;return{summary:synthesizeChunkSummaries(results,chunks.length),category_scores:scores,findings:findings.slice(0,100),chunks_analyzed:chunks.length,next_chunk:nextChunk,complete,model_used:results.some((x:any)=>x?._w3m_provider==="openai")?"gpt-4o-mini":modelName};}
 function clamp(n:number){return Math.max(0,Math.min(100,n));}
 function risk(n:number){return n>=90?"Excellent":n>=80?"Low Risk":n>=70?"Moderate Risk":n>=60?"High Risk":"Critical Risk";}
 async function run(sb:any,a:any,r:any){
@@ -67,7 +69,10 @@ async function run(sb:any,a:any,r:any){
   if(pinError)throw Error("Unable to pin the audited repository commit: "+String(pinError.message||pinError));
   let staticAnalysisReport:any=null;
   let staticAnalysisRunId:number|undefined;
-  if(["smart_contract","complete"].includes(auditType)&&(tree.tree||[]).some((item:any)=>item.type==="blob"&&/\.sol$/i.test(String(item.path||"")))){
+  const hasSolidity=hasSolidityFiles(tree.tree||[]);
+  // Solidity repositories always receive the independent scanner, even when the
+  // member selected the generic Code Audit entry point.
+  if(hasSolidity){
     const token=Deno.env.get("W3M_GITHUB_ACTIONS_TOKEN")||"";
     const target={owner:r.owner,repo:r.name,commitSha:String(sha),auditId:String(a.id)};
     const stage=progressState.static_analysis||{};
@@ -176,7 +181,7 @@ async function run(sb:any,a:any,r:any){
     if(p.result){savedResults.push(p.result);patch.ai_chunk_results=savedResults;}
     const progressSave=await sb.from("code_audits").update(patch).eq("id",a.id);
     assertAuditWriteSucceeded(progressSave,"Unable to persist AI chunk result/checkpoint");
-  },savedResults,startChunk,1,auditType,staticAnalysisReport?.findings||[]);
+  },savedResults,startChunk,1,hasSolidity?"smart_contract":auditType,staticAnalysisReport?.findings||[]);
   if(!out.complete){
     const {error:chunkCheckpointError}=await sb.from("code_audits").update({status:"queued",current_chunk:Number(out.next_chunk??startChunk),total_chunks:Number(out.chunks_analyzed||0),analysis_progress:{...progressState,status:"queued",file_batch_index:fileBatchIndex,total_file_batches:totalFileBatches,eligible_files:candidateCount,batch_stats:batchStats,current_chunk:Number(out.next_chunk??startChunk),total_chunks:Number(out.chunks_analyzed||0),updated_at:new Date().toISOString()}}).eq("id",a.id);
     if(chunkCheckpointError)throw Error("Unable to persist AI chunk checkpoint: "+String(chunkCheckpointError.message||chunkCheckpointError));
@@ -204,12 +209,13 @@ async function run(sb:any,a:any,r:any){
   const totalUnreadable=badgeEvidence.unreadable_files;
   const s=out.category_scores||{};
   const validExecutiveScore=(v:any)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=100;
-  if(!validExecutiveScore(s.scalability)||!validExecutiveScore(s.ai_fit))throw Error("AI response is missing valid Scalability or AI-Fit scores (expected numbers from 0 to 100).");
-  const sc={security:Number(s.security)||0,architecture:Number(s.architecture)||0,code_quality:Number(s.code_quality)||0,dependencies:Number(s.dependencies)||0,testing:Number(s.testing)||0,documentation:Number(s.documentation)||0,web3:Number(s.web3)||0,scalability:s.scalability,ai_fit:s.ai_fit};
+  const aiFitApplicable=hasAiEvidence(files,m.description||"");
+  if(!validExecutiveScore(s.scalability)||(aiFitApplicable&&!validExecutiveScore(s.ai_fit)))throw Error("AI response is missing a valid Scalability score or applicable AI-Fit score (expected numbers from 0 to 100).");
+  const sc={security:Number(s.security)||0,architecture:Number(s.architecture)||0,code_quality:Number(s.code_quality)||0,dependencies:Number(s.dependencies)||0,testing:Number(s.testing)||0,documentation:Number(s.documentation)||0,web3:Number(s.web3)||0,scalability:s.scalability,ai_fit:aiFitApplicable?s.ai_fit:null};
   const web3=allCandidates.some((f:any)=>/\.(sol|rs)$/i.test(f.path))||/web3|blockchain|wallet|smart contract/i.test(m.description||"");
   let score=web3?sc.security*.30+sc.architecture*.20+sc.code_quality*.15+sc.dependencies*.10+sc.testing*.10+sc.documentation*.05+sc.web3*.10:sc.security*.35+sc.architecture*.25+sc.code_quality*.15+sc.dependencies*.10+sc.testing*.10+sc.documentation*.05;
   const aiFindings=Array.isArray(out.findings)?out.findings.slice(0,100):[];
-  const staticContractFindings=["smart_contract","complete"].includes(auditType)?analyzeSmartContracts(files):[];
+  const staticContractFindings=hasSolidity?analyzeSmartContracts(files):[];
   const scannerFindings=(Array.isArray(staticAnalysisReport?.findings)?staticAnalysisReport.findings:[]).map((f:any)=>({severity:f.severity,category:"static_analysis_"+String(f.engine||"unknown"),title:"["+String(f.engine||"Static")+" candidate] "+String(f.title||f.detector||"Static-analysis finding"),status:"needs_verification",file_path:String(f.file_path||""),line_start:Number(f.line_start||1),line_end:Number(f.line_end||f.line_start||1),evidence:String(f.description||"Static-analysis candidate; requires AI/human review."),description:String(f.description||"Static-analysis candidate; not a confirmed vulnerability."),recommendation:"Review this independent scanner candidate against the exact source and exploit preconditions.",confidence:f.confidence==="high"?80:f.confidence==="medium"?60:f.confidence==="low"?40:50}));
   const findings=[...aiFindings,...staticContractFindings,...scannerFindings].slice(0,150);
   score=clamp(score);const coverage=calculateAuditCoverage(totalScannedFiles,candidateCount);
