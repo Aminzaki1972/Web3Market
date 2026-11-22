@@ -48,3 +48,15 @@ Deno.test("empty streamed response is accepted at a zero byte limit", async () =
   assertEquals(result.tooLarge, false);
   assertEquals(Array.from(result.bytes || []), []);
 });
+
+
+Deno.test("non-finite byte limits fail closed instead of disabling the stream cap", async () => {
+  for (const limit of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    const result = await readResponseBytesLimited(
+      new Response(new Uint8Array([1])),
+      limit,
+    );
+    assertEquals(result.tooLarge, true);
+    assertEquals(result.bytes, null);
+  }
+});
