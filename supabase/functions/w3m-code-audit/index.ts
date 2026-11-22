@@ -11,7 +11,7 @@ import { analyzeSmartContracts } from "./contract-analysis.ts";
 import { githubApiGet } from "./github-api.ts";
 import { dispatchStaticAnalysis, retrieveStaticAnalysisReport } from "./github-static-analysis.ts";
 import { hasSolidityFiles } from "./audit-analysis-policy.ts";
-import { accumulateAiEvidence, hasAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
+import { accumulateAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
 const allowedOrigins=new Set(["https://web3market.xyz","https://www.web3market.xyz"]);
 function corsHeaders(req:Request){const origin=req.headers.get("Origin")||"";let trusted=allowedOrigins.has(origin);if(!trusted){try{const host=new URL(origin).hostname;trusted=/^(?:[a-z0-9-]+\.)*web3market\.pages\.dev$/i.test(host)&&new URL(origin).protocol==="https:"}catch(_){trusted=false}}const headers:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin"};if(trusted)headers["Access-Control-Allow-Origin"]=origin;return headers;}
 const json=(req:Request,x:any,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...corsHeaders(req),"Content-Type":"application/json"}});
