@@ -118,7 +118,7 @@ Deno.test("accepts an explicitly retired Aderyn engine without claiming it ran",
   report.engines.aderyn = {
     version: "retired",
     status: "retired",
-    process_exit_code: 0,
+    process_exit_code: -1,
   };
   const result = validateStaticAnalysisReport(report, {
     repository: "owner/repo",
@@ -126,5 +126,6 @@ Deno.test("accepts an explicitly retired Aderyn engine without claiming it ran",
     auditId: "123e4567-e89b-42d3-a456-426614174000",
   });
   assertEquals(result.engines.aderyn.status, "retired");
+  assertEquals(result.engines.aderyn.process_exit_code, -1);
   assertEquals(result.engines.aderyn.version, "retired");
 });
