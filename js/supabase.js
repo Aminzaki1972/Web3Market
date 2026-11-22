@@ -6,7 +6,7 @@ const SUPABASE_PUBLISHABLE_KEY="sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI";
 const STORAGE_KEY="web3market-auth";
 let client=null;
 let initStarted=false;
-function publish(){if(!client)return;window.Web3MarketSupabase={client:client,supabase:client,getClient:getClient,getSession:getSession,getUser:getUser,isInitialized:()=>!!client};window.web3marketSupabase=client;window.supabaseClient=client}
+function publish(){if(!client)return;window.Web3MarketSupabase={client:client,supabase:client,getClient:getClient,getSession:getSession,getUser:getUser,getConfig:()=>({url:SUPABASE_URL,publishableKey:SUPABASE_PUBLISHABLE_KEY}),isInitialized:()=>!!client};window.web3marketSupabase=client;window.supabaseClient=client}
 function initialize(){if(client)return client;if(!window.supabase||typeof window.supabase.createClient!=="function")return null;try{client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:STORAGE_KEY}});publish();return client}catch(e){console.error("Web3Market Supabase:",e);client=null;return null}}
 function getClient(){return client||initialize()}
 async function waitForClient(timeout=8000){const started=Date.now();while(!client&&Date.now()-started<timeout){initialize();if(client)break;await new Promise(r=>setTimeout(r,100))}return client}
