@@ -217,6 +217,32 @@ jobs:
           PY
 
 
+      - name: Smoke-test compiler resolver and Slither on Solidity 0.6 fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/w3m-tools/tests/w3m-contract-analysis/fixtures/src/LegacyTxOriginFixture.sol"
+          EMPTY_CONFIG="$RUNNER_TEMP/w3m-no-foundry.toml"
+          touch "$EMPTY_CONFIG"
+          SOLC_VERSION="$(python3 w3m-tools/scripts/w3m-contract-analysis/resolve_solc.py "$FIXTURE" "$EMPTY_CONFIG")"
+          test "$SOLC_VERSION" = "0.6.12"
+          echo "Resolver selected Solidity $SOLC_VERSION for pragma ^0.6.0"
+          solc-select install "$SOLC_VERSION"
+          solc-select use "$SOLC_VERSION"
+          solc --version
+          slither "$FIXTURE" --fail-none --json "$GITHUB_WORKSPACE/legacy-solc06-slither.json" > "$GITHUB_WORKSPACE/legacy-solc06.stdout.log" 2> "$GITHUB_WORKSPACE/legacy-solc06.stderr.log"
+          python3 - "$GITHUB_WORKSPACE/legacy-solc06-slither.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          if report.get("success") is not True or report.get("error") is not None:
+              raise SystemExit(f"Solidity 0.6 Slither report failed: {report.get('error')}")
+          checks = {row.get("check") for row in report.get("results", {}).get("detectors", [])}
+          if "tx-origin" not in checks:
+              raise SystemExit(f"Slither did not detect the expected tx-origin fixture issue: {sorted(checks)}")
+          print("Solidity 0.6.12 compile + Slither tx-origin detector passed.")
+          PY
+
       - name: Upload isolated Slither smoke-test report
         uses: actions/upload-artifact@v4
         with:
