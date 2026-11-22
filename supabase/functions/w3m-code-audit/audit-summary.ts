@@ -23,8 +23,8 @@ export function synthesizeChunkSummaries(results: ChunkResult[], chunkCount: num
       const repeatsNoAiFit = /\bai[\s_-]*fit\b/i.test(text) &&
         /(?:\b0(?:\.0+)?\b|\bzero\b|no evidence|absence|no ai|not present|without ai)/i.test(text);
       const repeatsNoAiComponents = /\bno\s+(?:ai|artificial intelligence|machine learning|ai\/ml)\s+(?:components|integration|features)\b/i.test(text);
-      const key = repeatsNoAiFit ? "__no_ai_fit_evidence__"
-        : repeatsNoAiComponents ? "__no_ai_components__" : normalized;
+      const key = (repeatsNoAiFit || repeatsNoAiComponents)
+        ? "__no_ai_evidence_or_fit__" : normalized;
       if (!key || seen.has(key)) continue;
       seen.add(key);
       uniqueSentences.push(text);
