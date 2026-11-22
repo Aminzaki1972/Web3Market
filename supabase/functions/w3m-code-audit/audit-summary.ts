@@ -39,6 +39,7 @@ const AI_EVIDENCE_PATTERNS = [
   /\b(?:openai|anthropic|gemini|cohere|mistral|hugging\s*face|huggingface|ollama|replicate|langchain|llamaindex|tensorflow|pytorch|torch|transformers|onnxruntime|vertex\s*ai|azure\s*openai|bedrock)\b/i,
   /@(?:ai-sdk|google\/generative-ai|google\/genai)\//i,
   /\b(?:large language model|machine learning|deep learning|neural network|llm inference)\b/i,
+  /\b(?:artificial intelligence|ai[- ]?(?:powered|application|assistant|agent|model|feature|integration|workflow|tool))\b/i,
 ];
 
 export function hasAiEvidence(files: Array<{ path?: string; content?: string }>, description = ""): boolean {
