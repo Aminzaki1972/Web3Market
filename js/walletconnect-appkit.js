@@ -37,6 +37,7 @@ import { bsc } from "https://esm.sh/@reown/appkit@1.8.24/networks?bundle";
           "eth_accounts",
           "eth_requestAccounts",
           "wallet_switchEthereumChain",
+          "wallet_addEthereumChain",
           "personal_sign"
         ]
       },
