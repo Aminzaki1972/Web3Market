@@ -1,10 +1,7 @@
 "use strict";
 (function(){
  const page=document.getElementById('page');
- const SUPABASE_URL='https://hzhqlexnhtukfljcvnyd.supabase.co';
- const SUPABASE_KEY='sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI';
- let fallbackClient=null;
- const sb=()=>{const x=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;if(x?.from)return x;if(fallbackClient?.from)return fallbackClient;if(window.supabase?.createClient){try{fallbackClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'web3market-auth'}});return fallbackClient}catch(e){console.error(e)}}return null};
+ const sb=()=>{const x=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;return x?.from?x:null};
  const esc=v=>String(v??'').replace(/[&<>\"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#039;'}[m]));
  const money=(v,c='USD')=>{if(v===null||v===undefined||v==='')return 'Price on request';const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat('en-US',{style:'currency',currency:c||'USD',maximumFractionDigits:0}).format(n):'Price on request'};
  const valuationMoney=(v,c='USD')=>{if(v===null||v===undefined||v==='')return 'Not available';const n=Number(v);return Number.isFinite(n)&&n>0?money(n,c):'Not available'};
