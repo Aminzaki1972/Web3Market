@@ -157,8 +157,11 @@ Deno.test("does not log raw cryptographic recovery exception details", async () 
     if (result.valid || !result.issues.includes("STORED_SIGNATURE_RECOVERY_FAILED")) {
       throw new Error("Cryptographic exception was not rejected");
     }
-    if (logged.length !== 1 || logged[0].join(" ").includes(secretLikeDetail) ||
-        logged[0].join(" ").includes(SIG_A) || logged[0].join(" ").includes(HASH)) {
+    if (logged.length !== 2 || logged.some((entry) => {
+      const line = entry.join(" ");
+      return line.includes(secretLikeDetail) || line.includes(SIG_A) || line.includes(SIG_B) ||
+        line.includes(HASH);
+    })) {
       throw new Error("Raw cryptographic exception details were logged");
     }
   } finally {
