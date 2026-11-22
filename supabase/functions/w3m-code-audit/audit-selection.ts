@@ -63,7 +63,7 @@ export function buildAuditChunks(files: Array<{ path: string; content: string }>
 // Match normalized GitHub API and raw-content rate-limit errors before they are
 // downgraded to ordinary unreadable-file warnings by the per-file fetch handler.
 export function isGitHubRateLimitError(message: string): boolean {
-  return /GitHub API rate limit exceeded|Raw GitHub HTTP 429\\b/i.test(message);
+  return /GitHub API rate limit exceeded|Raw GitHub HTTP 429\b/i.test(message);
 }
 
 export function isTransientAuditError(message: string): boolean {
