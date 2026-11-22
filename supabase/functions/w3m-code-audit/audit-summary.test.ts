@@ -1,0 +1,32 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { hasAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
+
+Deno.test("chunk summaries remove repeated sentences but preserve distinct evidence", () => {
+  const summary = synthesizeChunkSummaries([
+    { summary: "No AI components are present in the source. AMM storage uses guarded upgradeable contracts." },
+    { summary: "No AI components are present in the source. Swap closing validates balances and PnL." },
+    { summary: "The AMM storage uses guarded upgradeable contracts." },
+  ], 3);
+
+  assertEquals(summary.includes("No AI components are present in the source."), true);
+  assertEquals(summary.split("No AI components are present in the source.").length - 1, 1);
+  assertEquals(summary.includes("Swap closing validates balances and PnL."), true);
+  assertEquals(summary.includes("Multi-pass analysis across 3 evidence chunks."), true);
+});
+
+Deno.test("empty chunk summaries still return an explicit synthesis header", () => {
+  assertEquals(
+    synthesizeChunkSummaries([], 0),
+    "Multi-pass analysis across 0 evidence chunks.",
+  );
+});
+
+Deno.test("AI Fit is not applicable without explicit AI evidence", () => {
+  assertEquals(hasAiEvidence([{ path: "contracts/Pool.sol", content: "contract Pool {}" }]), false);
+});
+
+Deno.test("AI Fit applies when repository code explicitly integrates an AI provider", () => {
+  assertEquals(hasAiEvidence([
+    { path: "src/assistant.ts", content: 'import OpenAI from "openai";' },
+  ]), true);
+});
