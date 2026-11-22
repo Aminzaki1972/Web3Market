@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { applyFindingPenalty, auditFindingKey, deduplicateAuditFindings } from "./audit-scoring.ts";
+import { applyFindingPenalty, auditFindingKey, deduplicateAuditFindings, planAuditFindingPersistence } from "./audit-scoring.ts";
 
 Deno.test("approved severity weights are applied to confirmed findings", () => {
   const result = applyFindingPenalty(100, [
@@ -75,4 +75,23 @@ Deno.test("score is clamped at zero and informational findings do not reduce it"
   ]);
   assertEquals(result.adjustedScore, 0);
   assertEquals(result.points, 50);
+});
+
+
+Deno.test("retry persistence upgrades a stored needs-verification finding to confirmed", () => {
+  const existing = [{
+    id: "finding-1", severity: "high", status: "needs_verification",
+    file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer",
+  }];
+  const candidate = {
+    severity: "high", status: "confirmed", category: "security",
+    file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer",
+    evidence: "Confirmed unsafe transfer", description: "Confirmed by source evidence",
+    recommendation: "Check the return value", confidence: 95,
+  };
+  const plan = planAuditFindingPersistence(existing, [candidate]);
+  assertEquals(plan.inserts.length, 0);
+  assertEquals(plan.updates.length, 1);
+  assertEquals(plan.updates[0].id, "finding-1");
+  assertEquals(plan.updates[0].finding.status, "confirmed");
 });
