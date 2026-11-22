@@ -240,7 +240,6 @@
   }catch(e){
    console.error('Safe deployment',e); safeDeploymentError='Fetch/Network error: '+String(e?.message||'Unknown error');
    addSafeLog('ERROR: '+safeDeploymentError);
-   addSafeLog('ERROR: '+safeDeploymentError);
    return false;
   }finally{
    safeDeploymentBusy=false;
