@@ -152,7 +152,8 @@ async function run(sb:any,a:any,r:any){
      // A raw-content 429 is a repository-wide transient rate limit, not a
      // single unreadable file. Bubble it up so the audit pauses and can resume.
      if(isGitHubRateLimitError(fetchError)){
-      throw Error("GitHub API rate limit exceeded (429). Retry in 60s.");
+      // Preserve the provider-supplied reset/retry delay for the resume timer.
+      throw Error(fetchError);
      }
      unreadableFiles++;
      console.warn("W3M audit skipped unreadable file",{path:x.path,error:fetchError});
