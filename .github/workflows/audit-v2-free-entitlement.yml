@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "supabase/functions/w3m-code-audit/index.ts"
+      - "supabase/functions/w3m-code-audit/audit-download.ts"
+      - "supabase/functions/w3m-code-audit/audit-download.test.ts"
       - "js/code-audit.js"
       - "code-audit.html"
       - "supabase/functions/verify-audit-payment/**"
@@ -80,6 +82,8 @@ jobs:
           deno-version: v2.x
       - name: Type-check payment verifier, guest checkout and report access
         run: deno check supabase/functions/verify-audit-payment/index.ts supabase/functions/create-audit-payment-order/index.ts supabase/functions/guest-audit-access/index.ts supabase/functions/w3m-code-audit/index.ts
+      - name: Test bounded streamed audit downloads
+        run: deno test supabase/functions/w3m-code-audit/audit-download.test.ts
       - name: Test exact token transfer matching
         run: deno test --allow-net supabase/functions/verify-audit-payment/payment-verification.test.ts
       - name: Test encrypted guest report token retries
