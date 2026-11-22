@@ -231,7 +231,7 @@
       var address = accounts && accounts[0];
       if (!/^0x[a-fA-F0-9]{40}$/.test(address || "")) throw new Error("Wallet address could not be read.");
       notice("Wallet connected. Preparing free ownership signature…");
-      var chainReady = window.Web3MarketReown && window.Web3MarketReown.isProvider(provider) ? Promise.resolve() : switchBSC(provider);
+      var chainReady = switchBSC(provider);
       return chainReady.then(function () { return getAuth(); }).then(function (auth) {
         if (!auth) throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
         var role = opts.role || "seller";
