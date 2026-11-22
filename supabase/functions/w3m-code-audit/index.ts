@@ -12,7 +12,7 @@ import { githubApiGet } from "./github-api.ts";
 import { dispatchStaticAnalysis, retrieveStaticAnalysisReport } from "./github-static-analysis.ts";
 import { hasSolidityFiles } from "./audit-analysis-policy.ts";
 import { accumulateAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
-import { applyFindingPenalty, deduplicateAuditFindings } from "./audit-scoring.ts";
+import { applyFindingPenalty, auditFindingKey as auditScoringFindingKey, deduplicateAuditFindings, planAuditFindingPersistence } from "./audit-scoring.ts";
 const allowedOrigins=new Set(["https://web3market.xyz","https://www.web3market.xyz"]);
 function corsHeaders(req:Request){const origin=req.headers.get("Origin")||"";let trusted=allowedOrigins.has(origin);if(!trusted){try{const host=new URL(origin).hostname;trusted=/^(?:[a-z0-9-]+\.)*web3market\.pages\.dev$/i.test(host)&&new URL(origin).protocol==="https:"}catch(_){trusted=false}}const headers:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin"};if(trusted)headers["Access-Control-Allow-Origin"]=origin;return headers;}
 const json=(req:Request,x:any,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...corsHeaders(req),"Content-Type":"application/json"}});
@@ -221,11 +221,17 @@ async function run(sb:any,a:any,r:any){
   const scannerFindings=(Array.isArray(staticAnalysisReport?.findings)?staticAnalysisReport.findings:[]).map((f:any)=>({severity:f.severity,category:"static_analysis_"+String(f.engine||"unknown"),title:"["+String(f.engine||"Static")+" candidate] "+String(f.title||f.detector||"Static-analysis finding"),status:"needs_verification",file_path:String(f.file_path||""),line_start:Number(f.line_start||1),line_end:Number(f.line_end||f.line_start||1),evidence:String(f.description||"Static-analysis candidate; requires AI/human review."),description:String(f.description||"Static-analysis candidate; not a confirmed vulnerability."),recommendation:"Review this independent scanner candidate against the exact source and exploit preconditions.",confidence:f.confidence==="high"?80:f.confidence==="medium"?60:f.confidence==="low"?40:50}));
   const findings=deduplicateAuditFindings([...aiFindings,...staticContractFindings,...scannerFindings]).slice(0,150);
   score=clamp(score);const coverage=calculateAuditCoverage(totalScannedFiles,candidateCount);
-  // Sequential-retry mitigation without changing production schema.
-  const existingFindingRows=await collectPages(async (from,to)=>await sb.from("code_audit_findings").select("severity,category,title,file_path,line_start").eq("audit_id",a.id).range(from,to));
-  const missingFindings=filterMissingAuditFindings(findings,(existingFindingRows||[]) as any[]);
-  if(missingFindings.length){
-    const {error:findingInsertError}=await sb.from("code_audit_findings").insert(missingFindings.map((f:any)=>({audit_id:a.id,severity:f.severity,category:f.category,title:f.title,status:f.status,file_path:f.file_path,line_start:f.line_start,line_end:f.line_end,evidence:f.evidence,description:f.description,recommendation:f.recommendation,confidence:f.confidence})));
+  // Reconcile retry results with persisted rows so stronger status/severity evidence
+  // upgrades the existing finding instead of being silently discarded.
+  const existingFindingRows=await collectPages<any>(async (from,to)=>await sb.from("code_audit_findings").select("id,severity,status,category,title,file_path,line_start").eq("audit_id",a.id).range(from,to));
+  const persistencePlan=planAuditFindingPersistence(existingFindingRows||[],findings);
+  for(const item of persistencePlan.updates){
+    const f:any=item.finding;
+    const {error}=await sb.from("code_audit_findings").update({severity:f.severity,status:f.status,category:f.category,title:f.title,line_end:f.line_end,evidence:f.evidence,description:f.description,recommendation:f.recommendation,confidence:f.confidence}).eq("id",item.id).eq("audit_id",a.id);
+    if(error)throw Error("Unable to upgrade persisted audit finding: "+String(error.message||error));
+  }
+  if(persistencePlan.inserts.length){
+    const {error:findingInsertError}=await sb.from("code_audit_findings").insert(persistencePlan.inserts.map((f:any)=>({audit_id:a.id,severity:f.severity,category:f.category,title:f.title,status:f.status,file_path:f.file_path,line_start:f.line_start,line_end:f.line_end,evidence:f.evidence,description:f.description,recommendation:f.recommendation,confidence:f.confidence})));
     if(findingInsertError)throw Error("Unable to persist audit findings: "+String(findingInsertError.message||findingInsertError));
   }
   const persistedFindingRows=await collectPages<any>(async (from,to)=>await sb.from("code_audit_findings").select("severity,status,confidence,file_path,line_start,title,category").eq("audit_id",a.id).range(from,to));
