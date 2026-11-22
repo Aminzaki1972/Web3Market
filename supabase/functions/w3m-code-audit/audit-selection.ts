@@ -1,7 +1,7 @@
 export const SKIP=/^(node_modules|vendor|\.git|dist|build|coverage|\.next|\.cache|target|bin|obj)(\/|$)/i;
 export const SKIP_EXT=/\.(png|jpe?g|gif|webp|svg|ico|pdf|zip|tar|gz|mp4|mp3|woff2?|ttf|eot)$/i;
 const CODE=/\.(sol|ts|tsx|js|jsx|mjs|cjs|py|rs|go|java|kt|sql|html?|css|scss|sass|less|vue|svelte|php|rb|swift|c|h|cc|cpp|hpp|sh|bash|ps1)$/i;
-const IMPORTANT=new Set(["package.json","package-lock.json","pnpm-lock.yaml","yarn.lock","requirements.txt","pyproject.toml","Cargo.toml","go.mod","pom.xml","build.gradle","build.gradle.kts","settings.gradle","settings.gradle.kts","composer.json","composer.lock","Gemfile","Gemfile.lock","Dockerfile","docker-compose.yml","docker-compose.yaml","Makefile","deno.json","deno.jsonc","tsconfig.json","vite.config.js","vite.config.ts","next.config.js","next.config.ts","webpack.config.js","foundry.toml","hardhat.config.js","hardhat.config.ts","truffle-config.js","remappings.txt"]);
+const LOCKFILE=/^(package-lock\\.json|npm-shrinkwrap\\.json|pnpm-lock\\.yaml|yarn\\.lock|bun\\.lockb?|Cargo\\.lock|composer\\.lock|Gemfile\\.lock|Pipfile\\.lock|poetry\\.lock|uv\\.lock|go\\.sum|packages\\.lock\\.json)$/i;\nconst IMPORTANT=new Set(["package.json","requirements.txt","pyproject.toml","Cargo.toml","go.mod","pom.xml","build.gradle","build.gradle.kts","settings.gradle","settings.gradle.kts","composer.json","composer.lock","Gemfile","Gemfile.lock","Dockerfile","docker-compose.yml","docker-compose.yaml","Makefile","deno.json","deno.jsonc","tsconfig.json","vite.config.js","vite.config.ts","next.config.js","next.config.ts","webpack.config.js","foundry.toml","hardhat.config.js","hardhat.config.ts","truffle-config.js","remappings.txt"]);
 export function tier(p:string){const b=p.split("/").pop()||"";if(IMPORTANT.has(b)||p.startsWith("supabase/")||p.startsWith(".github/")||/\.(ya?ml|json)$/.test(p))return 2;if(CODE.test(p))return 1;return 3;}
 const TEST_PATH=/(^|\/)(tests?|specs?|__tests__|__mocks__|fixtures?|mocks?|harness|certora|echidna|medusa)(\/|$)|\.(test|spec)\.[^.]+$/i;
 const CRITICAL_PATH=/(^|\/)(contracts?|src\/contracts?|supabase\/functions|api|app\/api|pages\/api|server|middleware|auth|security|escrow|settlement|payment|payments|wallet|multisig|access-control|accesscontrol|policies)(\/|$)/i;
@@ -16,7 +16,7 @@ export function auditPriority(p:string){
  if(CODE.test(p))return 2;
  return 3;
 }
-export function selectAuditCandidates(tree:any[],limit=100){const allCandidates=tree.filter((x:any)=>x.type==="blob"&&!SKIP.test(x.path)&&!SKIP_EXT.test(x.path)&&tier(x.path)<=2).sort((a:any,b:any)=>auditPriority(a.path)-auditPriority(b.path)||a.path.localeCompare(b.path));return {allCandidates,candidates:allCandidates.slice(0,limit),candidateCount:allCandidates.length};}
+export function selectAuditCandidates(tree:any[],limit=100){const allCandidates=tree.filter((x:any)=>x.type==="blob"&&!SKIP.test(x.path)&&!SKIP_EXT.test(x.path)&&!LOCKFILE.test((String(x.path).split("/").pop()||""))&&tier(x.path)<=2).sort((a:any,b:any)=>auditPriority(a.path)-auditPriority(b.path)||a.path.localeCompare(b.path));return {allCandidates,candidates:allCandidates.slice(0,limit),candidateCount:allCandidates.length};}
 // Coverage deliberately uses the full eligible-file denominator, not the capped selected list.
 export function calculateAuditCoverage(scanned:number,eligible:number){return Math.max(0,Math.min(100,Math.round(scanned/Math.max(1,eligible)*100)));}
 
