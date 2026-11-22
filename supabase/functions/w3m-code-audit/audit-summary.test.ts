@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { hasAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
+import { accumulateAiEvidence, hasAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
 
 Deno.test("chunk summaries remove repeated sentences but preserve distinct evidence", () => {
   const summary = synthesizeChunkSummaries([
@@ -35,4 +35,25 @@ Deno.test("AI Fit applies when repository code explicitly integrates an AI provi
 
 Deno.test("AI Fit applies when repository description explicitly identifies an AI product", () => {
   assertEquals(hasAiEvidence([], "AI-powered portfolio assistant"), true);
+});
+
+Deno.test("AI evidence discovered in an earlier file batch remains applicable", () => {
+  const firstBatch = accumulateAiEvidence(false, [
+    { path: "src/assistant.ts", content: 'import OpenAI from "openai";' },
+  ]);
+  const finalBatch = accumulateAiEvidence(firstBatch, [
+    { path: "contracts/Pool.sol", content: "contract Pool {}" },
+  ]);
+  assertEquals(firstBatch, true);
+  assertEquals(finalBatch, true);
+});
+
+Deno.test("AI evidence remains not applicable across batches with no evidence", () => {
+  const firstBatch = accumulateAiEvidence(false, [
+    { path: "contracts/Pool.sol", content: "contract Pool {}" },
+  ]);
+  const finalBatch = accumulateAiEvidence(firstBatch, [
+    { path: "src/index.ts", content: "export const ready = true;" },
+  ]);
+  assertEquals(finalBatch, false);
 });
