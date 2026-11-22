@@ -51,3 +51,11 @@ export function hasAiEvidence(files: Array<{ path?: string; content?: string }>,
   ].join("\n");
   return AI_EVIDENCE_PATTERNS.some((pattern) => pattern.test(evidence));
 }
+
+export function accumulateAiEvidence(
+  previouslyDetected: boolean,
+  files: Array<{ path?: string; content?: string }>,
+  description = "",
+): boolean {
+  return previouslyDetected === true || hasAiEvidence(files, description);
+}
