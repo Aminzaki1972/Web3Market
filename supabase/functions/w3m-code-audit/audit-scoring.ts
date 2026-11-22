@@ -23,16 +23,48 @@ export function auditFindingKey(finding: AuditFinding): string {
   ].join("|");
 }
 
+const SEVERITY_RANK: Record<string, number> = {
+  critical: 5,
+  high: 4,
+  medium: 3,
+  low: 2,
+  info: 1,
+};
+
+const STATUS_RANK: Record<string, number> = {
+  confirmed: 3,
+  likely: 2,
+  needs_verification: 1,
+};
+
 export function deduplicateAuditFindings<T extends AuditFinding>(findings: T[]): T[] {
-  const seen = new Set<string>();
-  const unique: T[] = [];
+  const unique = new Map<string, T>();
   for (const finding of findings || []) {
     const key = auditFindingKey(finding);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(finding);
+    const existing = unique.get(key);
+    if (!existing) {
+      unique.set(key, finding);
+      continue;
+    }
+
+    // A lower-confidence duplicate must never hide a confirmed finding merely
+    // because it appeared first (AI findings, local candidates, scanner order).
+    const existingSeverity = String(existing.severity || "").toLowerCase();
+    const nextSeverity = String(finding.severity || "").toLowerCase();
+    const existingStatus = String(existing.status || "").toLowerCase();
+    const nextStatus = String(finding.status || "").toLowerCase();
+    unique.set(key, {
+      ...existing,
+      ...finding,
+      severity: (SEVERITY_RANK[nextSeverity] || 0) > (SEVERITY_RANK[existingSeverity] || 0)
+        ? finding.severity
+        : existing.severity,
+      status: (STATUS_RANK[nextStatus] || 0) > (STATUS_RANK[existingStatus] || 0)
+        ? finding.status
+        : existing.status,
+    });
   }
-  return unique;
+  return [...unique.values()];
 }
 
 export function applyFindingPenalty(baseScore: number, findings: AuditFinding[]) {
