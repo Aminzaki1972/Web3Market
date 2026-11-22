@@ -55,28 +55,43 @@ import { bsc } from "https://esm.sh/@reown/appkit@1.8.24/networks?bundle";
   });
 
   const providerSet = new WeakSet();
-  modal.subscribeProvider((state) => {
-    if (!pending || processing || !state || !state.isConnected || !state.provider) return;
-    const task = pending;
-    pending = null;
+  function deliver(provider, walletName, task) {
+    if (!provider || !task || processing) return;
     processing = true;
-    try { providerSet.add(state.provider); } catch (_) {}
-    const info = modal.getWalletInfo ? modal.getWalletInfo() : null;
-    const walletName = info && info.name
-      ? info.name
-      : (modal.getWalletProviderType && modal.getWalletProviderType()) || "WalletConnect";
+    try { providerSet.add(provider); } catch (_) {}
     Promise.resolve()
-      .then(() => task.onConnect(state.provider, walletName))
+      .then(() => task.onConnect(provider, walletName || "WalletConnect"))
       .catch((error) => {
         if (typeof task.onError === "function") task.onError(error);
       })
       .finally(() => { processing = false; });
+  }
+
+  modal.subscribeProvider((state) => {
+    if (!pending || processing || !state || !state.isConnected || !state.provider) return;
+    const task = pending;
+    pending = null;
+    const info = modal.getWalletInfo ? modal.getWalletInfo() : null;
+    const walletName = info && info.name
+      ? info.name
+      : (modal.getWalletProviderType && modal.getWalletProviderType()) || "WalletConnect";
+    deliver(state.provider, walletName, task);
   });
 
   window.Web3MarketReown = Object.freeze({
     openConnect(onConnect, onError) {
       if (typeof onConnect !== "function") throw new TypeError("A wallet connection callback is required.");
       pending = { onConnect, onError };
+      if (modal.getIsConnected && modal.getIsConnected()) {
+        const provider = modal.getWalletProvider && modal.getWalletProvider();
+        const info = modal.getWalletInfo ? modal.getWalletInfo() : null;
+        if (provider) {
+          const task = pending;
+          pending = null;
+          deliver(provider, info && info.name, task);
+          return;
+        }
+      }
       modal.open({ view: "Connect", namespace: "eip155" });
     },
     isProvider(provider) {
