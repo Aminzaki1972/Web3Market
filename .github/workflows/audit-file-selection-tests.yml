@@ -102,7 +102,20 @@ jobs:
           set -e
           echo "Wake detector process exit: $CODE"
           test -s wake-detect.log
-          exit "$CODE"
+          if [ "$CODE" -eq 3 ]; then
+            grep -q "Possible reentrancy" wake-detect.log || {
+              echo "Wake returned findings exit code without the expected fixture reentrancy detection."
+              exit 1
+            }
+            echo "Wake detected the expected reentrancy issue in the vulnerable fixture."
+            exit 0
+          fi
+          if [ "$CODE" -ne 0 ]; then
+            echo "Wake failed with an unexpected process exit code."
+            exit "$CODE"
+          fi
+          echo "Wake returned no findings, but the fixture is expected to trigger reentrancy."
+          exit 1
 
       - name: Upload Wake experiment logs
         if: always()
