@@ -104,11 +104,13 @@ jobs:
           echo "Wake detector process exit: $CODE"
           test -s wake-detect.log
           if [ "$CODE" -eq 3 ]; then
-            grep -q "Possible reentrancy" wake-detect.log || {
-              echo "Wake returned findings exit code without the expected fixture reentrancy detection."
-              exit 1
-            }
-            echo "Wake detected the expected reentrancy issue in the vulnerable fixture."
+            for expected in "Possible reentrancy" "Possibly unsafe delegatecall" "Unchecked return value" "Unsafe usage of tx.origin"; do
+              grep -q "$expected" wake-detect.log || {
+                echo "Wake output is missing expected fixture detector: $expected"
+                exit 1
+              }
+            done
+            echo "Wake detected the expected reentrancy, delegatecall, unchecked-return, and tx.origin fixture patterns."
             exit 0
           fi
           if [ "$CODE" -ne 0 ]; then
@@ -189,6 +191,15 @@ jobs:
               print(path.rsplit("/", 1)[-1], "detector_count=", len(detectors))
               for item in detectors:
                   print("  ", item.get("check"), "-", item.get("impact"), "-", item.get("confidence"))
+              checks = {d.get("check") for d in detectors}
+              if path.endswith("slither-vault.json"):
+                  expected = {"reentrancy-eth", "arbitrary-send-eth"}
+                  if not expected.issubset(checks):
+                      raise SystemExit(f"Vulnerable vault fixture is missing expected Slither detectors: {expected - checks}")
+              if path.endswith("slither-patterns.json"):
+                  expected = {"controlled-delegatecall", "unchecked-lowlevel"}
+                  if not expected.issubset(checks):
+                      raise SystemExit(f"Vulnerable patterns fixture is missing expected Slither detectors: {expected - checks}")
               if path.endswith(("slither-safe.json", "slither-safe-withdrawal.json", "slither-safe-patterns.json")):
                   serious = [d for d in detectors if d.get("impact") in ("High", "Medium")]
                   if serious:
