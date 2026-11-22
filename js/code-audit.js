@@ -102,7 +102,8 @@
    ]);
    if(fr.error)throw fr.error;if(filesr.error)throw filesr.error;
    const fl=fr.data||[], files=filesr.data||[], cnt=counts(fl);
-   const hasAutoFixCandidates=fl.some(f=>["critical","high","medium"].includes(String(f.severity||"").toLowerCase())&&String(f.file_path||"").trim());
+   const isAutoFixAllowedPath=path=>{const value=String(path||"");if(!value||value.startsWith("/")||value.split("/").some(part=>part===".."||part==="."))return false;if(/(^|\/)(?:\.env(?:\..*)?|secrets?|credentials?|package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|deno\.lock|Cargo\.lock|composer\.lock|Gemfile\.lock|go\.sum|\.github|\.git|supabase\/migrations)(?:\/|$)/i.test(value))return false;return /\.(?:ts|tsx|js|jsx|mjs|cjs|sol|rs|py|go|java|cs|php|rb|vue|svelte|html|css)$/i.test(value);};
+   const hasAutoFixCandidates=fl.some(f=>["critical","high","medium"].includes(String(f.severity||"").toLowerCase())&&isAutoFixAllowedPath(String(f.file_path||"").trim()));
    const score=a.overall_score==null?null:Number(a.overall_score);
    const risk=String(a.risk_level||"Pending");
    const date=a.completed_at||a.created_at||new Date().toISOString();
