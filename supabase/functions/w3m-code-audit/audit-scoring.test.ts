@@ -95,3 +95,19 @@ Deno.test("retry persistence upgrades a stored needs-verification finding to con
   assertEquals(plan.updates[0].id, "finding-1");
   assertEquals(plan.updates[0].finding.status, "confirmed");
 });
+
+
+Deno.test("retry persistence never downgrades a stronger stored status or severity", () => {
+  const existing = [{
+    id: "finding-2", severity: "medium", status: "confirmed",
+    file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer",
+  }];
+  const candidate = {
+    severity: "high", status: "likely", category: "security",
+    file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer",
+  };
+  const plan = planAuditFindingPersistence(existing, [candidate]);
+  assertEquals(plan.updates.length, 1);
+  assertEquals(plan.updates[0].finding.severity, "high");
+  assertEquals(plan.updates[0].finding.status, "confirmed");
+});
