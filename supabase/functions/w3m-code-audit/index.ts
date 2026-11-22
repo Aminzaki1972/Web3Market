@@ -8,43 +8,16 @@ import { assertAuditWriteSucceeded } from "./audit-persistence.ts";
 import { filterMissingAuditFindings } from "./audit-findings.ts";
 import { buildTrustBadgeCompletionEvidence } from "./trust-badge-evidence.ts";
 import { analyzeSmartContracts } from "./contract-analysis.ts";
+import { githubApiGet } from "./github-api.ts";
 import { dispatchStaticAnalysis, retrieveStaticAnalysisReport } from "./github-static-analysis.ts";
 const allowedOrigins=new Set(["https://web3market.xyz","https://www.web3market.xyz"]);
 function corsHeaders(req:Request){const origin=req.headers.get("Origin")||"";let trusted=allowedOrigins.has(origin);if(!trusted){try{const host=new URL(origin).hostname;trusted=/^(?:[a-z0-9-]+\.)*web3market\.pages\.dev$/i.test(host)&&new URL(origin).protocol==="https:"}catch(_){trusted=false}}const headers:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin"};if(trusted)headers["Access-Control-Allow-Origin"]=origin;return headers;}
 const json=(req:Request,x:any,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...corsHeaders(req),"Content-Type":"application/json"}});
 const fail=(req:Request,m:string,s=400,extra:any={})=>json(req,{ok:false,error:m,...extra},s);
 
-function repo(u:string){const cleaned=String(u||"").replace(/\p{Cf}/gu,"").trim();const x=new URL(cleaned);if(x.protocol!=="https:"||x.hostname.toLowerCase()!=="github.com")throw Error("Only public GitHub repositories are supported.");const p=x.pathname.split("/").filter(Boolean).map(v=>decodeURIComponent(v).replace(/\p{Cf}/gu,"").trim());if(p.length!==2||!p[0]||!p[1])throw Error("Invalid GitHub repository URL. Paste only https://github.com/owner/repository.");return {owner:p[0],name:p[1].replace(/\.git$/i,"")};}
-
-async function gh(path:string){
- const token=String(Deno.env.get("W3M_GITHUB_PUBLIC_READ_TOKEN")||"").trim();
- const headers:Record<string,string>={"Accept":"application/vnd.github+json","User-Agent":"Web3Market-W3M-Code-Audit","X-GitHub-Api-Version":"2022-11-28"};
- if(token)headers["Authorization"]="Bearer "+token;
- let lastMessage="",lastStatus=0,lastRetry=0;
- for(let attempt=0;attempt<3;attempt++){
-  const r=await fetch("https://api.github.com"+path,{headers});
-  if(r.ok)return r.json();
-  lastStatus=r.status;
-  const body=await r.text().catch(()=>"");
-  let detail="";
-  try{const parsed=JSON.parse(body);detail=String(parsed?.message||"");}catch(_){detail=body.slice(0,240);}
-  const remaining=r.headers.get("X-RateLimit-Remaining");
-  const reset=Number(r.headers.get("X-RateLimit-Reset")||0);
-  const retryHeader=Number(r.headers.get("Retry-After")||0);
-  const rateLimited=r.status===429||(r.status===403&&(remaining==="0"||/rate limit|secondary rate limit|abuse detection/i.test(detail)));
-  if(rateLimited){
-   const resetDelay=reset>0?Math.max(1,reset-Math.floor(Date.now()/1000)):0;
-   lastRetry=retryHeader>0?retryHeader:resetDelay||(/secondary rate limit|abuse detection/i.test(detail)?60:Math.min(30,2**(attempt+1)));
-   lastMessage="GitHub API rate limit exceeded ("+r.status+").";
-   if(attempt<2&&lastRetry<=8){await new Promise(resolve=>setTimeout(resolve,lastRetry*1000));continue;}
-   throw Error(lastMessage+" Retry in "+lastRetry+"s. Remaining requests: "+(remaining??"unknown")+".");
-  }
-  if(r.status===403)throw Error("GitHub API access denied (403)"+(detail?": "+detail.slice(0,240):".")+" Check repository visibility and the optional W3M_GITHUB_PUBLIC_READ_TOKEN secret.");
-  if(r.status===404)throw Error("GitHub repository or resource not found (404). Make sure the repository is public.");
-  if([500,502,503,504].includes(r.status)&&attempt<2){await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));continue;}
-  throw Error("GitHub API "+r.status+(detail?": "+detail.slice(0,240):""));
- }
- throw Error(lastMessage||("GitHub API request failed (HTTP "+lastStatus+")."));
+function repo(u:string){const cleaned=String(u||"").replace(/\p{Cf}/gu,"").trim();const x=new URL(cleaned);if(x.protocol!=="https:"||x.hostname.toLowerCase()!=="github.com")throw Error("Only public GitHub repositories are supported.");const p=x.pathname.split("/").filter(Boolean).map(v=>decodeURIComponent(v).replace(/\p{Cf}/gu,"").trim());if(p.length!==2||!p[0]||!p[1])throw Error("Invalid GitHub repository URL. Paste only https://github.com/owner/repository.");return async function gh(path:string){
+ return githubApiGet(path,{token:String(Deno.env.get("W3M_GITHUB_PUBLIC_READ_TOKEN")||"").trim()});
+} API request failed (HTTP "+lastStatus+")."));
 }
 const schema={type:"OBJECT",properties:{summary:{type:"STRING"},category_scores:{type:"OBJECT",properties:{security:{type:"NUMBER",minimum:0,maximum:100},architecture:{type:"NUMBER",minimum:0,maximum:100},code_quality:{type:"NUMBER",minimum:0,maximum:100},dependencies:{type:"NUMBER",minimum:0,maximum:100},testing:{type:"NUMBER",minimum:0,maximum:100},documentation:{type:"NUMBER",minimum:0,maximum:100},web3:{type:"NUMBER",minimum:0,maximum:100},scalability:{type:"NUMBER",minimum:0,maximum:100},ai_fit:{type:"NUMBER",minimum:0,maximum:100}},required:["security","architecture","code_quality","dependencies","testing","documentation","web3","scalability","ai_fit"]},findings:{type:"ARRAY",items:{type:"OBJECT",properties:{severity:{type:"STRING",enum:["critical","high","medium","low","info"]},category:{type:"STRING"},title:{type:"STRING"},status:{type:"STRING",enum:["confirmed","likely","needs_verification"]},file_path:{type:"STRING"},line_start:{type:"INTEGER"},line_end:{type:"INTEGER"},evidence:{type:"STRING"},description:{type:"STRING"},recommendation:{type:"STRING"},confidence:{type:"NUMBER",minimum:0,maximum:100}},required:["severity","category","title","status","file_path","line_start","line_end","evidence","description","recommendation","confidence"]}}},required:["summary","category_scores","findings"]}
 async function ai(files:any[],name:string,onProgress?:(p:any)=>Promise<void>,initialResults:any[]=[],startChunk=0,maxChunks=1,auditType="code",staticCandidates:any[]=[]){const key=Deno.env.get("GEMINI_API_KEY");if(!key)throw Error("GEMINI_API_KEY is not configured.");const maxChars=90000;const ordered=[...files].sort((a,b)=>auditPriority(a.path)-auditPriority(b.path)||a.path.localeCompare(b.path));const chunks=buildAuditChunks(ordered,maxChars);if(!chunks.length)throw Error("No analyzable source files were fetched.");const results:any[]=[...initialResults];let processed=0;let modelName="gemini-3.8-flash";for(let i=startChunk;i<chunks.length && processed<maxChunks;i++){await onProgress?.({status:"analyzing",chunk:i+1,total_chunks:chunks.length});const contractFocus=["smart_contract","complete"].includes(auditType)?" SMART-CONTRACT MODE: prioritize Solidity/EVM threat modeling. Examine access control and privilege escalation, reentrancy and checks-effects-interactions, external calls and return values, delegatecall/proxy storage collisions, upgrade authorization, initialization/reinitialization, signature replay/domain separation, oracle manipulation, flash-loan-sensitive accounting, precision/rounding, unchecked arithmetic, denial of service, gas griefing, unsafe randomness, timestamp dependence, token-standard edge cases, pause/emergency controls, and asset custody. Only report issues supported by this chunk; explain exploit preconditions and impact; distinguish confirmed from likely and needs_verification. Do not claim compilation, fuzzing, deployment simulation, formal verification, or a complete security audit unless those tests actually ran." : "";
