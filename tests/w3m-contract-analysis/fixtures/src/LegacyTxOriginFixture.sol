@@ -10,7 +10,8 @@ contract LegacyTxOriginFixture {
         owner = msg.sender;
     }
 
-    function isOwner() external view returns (bool) {
-        return tx.origin == owner;
+    function sweep(address payable recipient) external {
+        require(tx.origin == owner, "not owner");
+        recipient.transfer(address(this).balance);
     }
 }
