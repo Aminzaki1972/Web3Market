@@ -1,4 +1,4 @@
-name: W3M Slither + Aderyn Contract Analysis
+name: W3M Slither Contract Analysis
 run-name: W3M Static Analysis ${{ inputs.audit_id }}
 
 on:
@@ -197,15 +197,6 @@ jobs:
           solc-select use "$SOLC_VERSION"
           solc --version
 
-      - name: Install pinned Aderyn with installer checksum verification
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -fsSL             "https://github.com/Cyfrin/aderyn/releases/download/aderyn-v0.6.8/aderyn-installer.sh"             -o /tmp/aderyn-installer.sh
-          echo "6c005c222681f1349caa31aa7c9d55b0fd0ae779c0faad65e8eaa6dc872f8faf  /tmp/aderyn-installer.sh" | sha256sum -c -
-          sh /tmp/aderyn-installer.sh
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/aderyn" --version
 
       - name: Smoke-test Slither on the intentionally vulnerable fixture
         shell: bash
@@ -217,24 +208,32 @@ jobs:
           solc --version
           set +e
           cd w3m-tools/tests/w3m-contract-analysis/fixtures
-          slither src/VulnerableVaultFixture.sol --json "$GITHUB_WORKSPACE/smoke-slither.json" > "$GITHUB_WORKSPACE/smoke-slither.stdout.log" 2> "$GITHUB_WORKSPACE/smoke-slither.stderr.log"
+          slither src/VulnerableVaultFixture.sol --fail-none --json "$GITHUB_WORKSPACE/smoke-slither.json" > "$GITHUB_WORKSPACE/smoke-slither.stdout.log" 2> "$GITHUB_WORKSPACE/smoke-slither.stderr.log"
           CODE=$?
           echo "Slither fixture process exit: $CODE"
           if [ ! -s "$GITHUB_WORKSPACE/smoke-slither.json" ]; then cat "$GITHUB_WORKSPACE/smoke-slither.stderr.log"; exit 1; fi
           python3 -m json.tool "$GITHUB_WORKSPACE/smoke-slither.json" > /dev/null
+          python3 - "$GITHUB_WORKSPACE/smoke-slither.json" "$CODE" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          if report.get("success") is not True or report.get("error") is not None:
+              raise SystemExit(f"Slither fixture report is not successful: {report.get('error')}")
+          detectors = {
+              item.get("check")
+              for item in report.get("results", {}).get("detectors", [])
+          }
+          expected = {"arbitrary-send-eth", "reentrancy-eth"}
+          missing = expected - detectors
+          if missing:
+              raise SystemExit(f"Slither did not detect expected fixture vulnerabilities: {sorted(missing)}")
+          print(f"Slither produced {len(detectors)} detector types and detected expected fixture vulnerabilities.")
+          if int(sys.argv[2]) != 0:
+              print(f"Slither returned process exit {sys.argv[2]} despite a successful JSON report; exit code is retained for review.")
+          PY
 
-      - name: Smoke-test Aderyn on the intentionally vulnerable fixture
-        shell: bash
-        run: |
-          set +e
-          cd w3m-tools/tests/w3m-contract-analysis/fixtures
-          aderyn . --output "$GITHUB_WORKSPACE/smoke-aderyn.json" > "$GITHUB_WORKSPACE/smoke-aderyn.stdout.log" 2> "$GITHUB_WORKSPACE/smoke-aderyn.stderr.log"
-          CODE=$?
-          echo "Aderyn fixture process exit: $CODE"
-          if [ ! -s "$GITHUB_WORKSPACE/smoke-aderyn.json" ]; then cat "$GITHUB_WORKSPACE/smoke-aderyn.stderr.log"; exit 1; fi
-          python3 -m json.tool "$GITHUB_WORKSPACE/smoke-aderyn.json" > /dev/null
 
-      - name: Upload isolated engine smoke-test reports
+      - name: Upload isolated Slither smoke-test report
         uses: actions/upload-artifact@v4
         with:
           name: w3m-static-analysis-smoke-tests-${{ github.run_id }}
@@ -242,9 +241,6 @@ jobs:
             smoke-slither.json
             smoke-slither.stdout.log
             smoke-slither.stderr.log
-            smoke-aderyn.json
-            smoke-aderyn.stdout.log
-            smoke-aderyn.stderr.log
           if-no-files-found: error
           retention-days: 14
       - name: Restore target Solidity compiler for Slither analysis
@@ -376,37 +372,11 @@ jobs:
           echo "exit_code=$MAX_EXIT" >> "$GITHUB_OUTPUT"
           echo "Slither analyzed $ANALYZED_CONTRACTS contract(s) across ${#SOL_FILES[@]} Solidity file(s); findings: $(python3 -c 'import json; print(len(json.load(open("slither.json"))["results"]["detectors"]))')"
 
-      - name: Run Aderyn (preserve scan when engine cannot compile target)
+      - name: Record Aderyn retirement in the report
         if: steps.source.outputs.has_solidity == 'true'
-        id: aderyn
         shell: bash
-        env:
-          FOUNDRY_EVM_VERSION: osaka
         run: |
-          set +e
-          cd target
-          aderyn . --output ../aderyn.json > ../aderyn.stdout.log 2> ../aderyn.stderr.log
-          CODE=$?
-          set -e
-          STATUS="completed"
-          if [ ! -s ../aderyn.json ]; then
-            if grep -Eiq 'clz.*only available.*osaka|only available for Osaka-compatible VMs|currently compiling for "prague"' ../aderyn.stdout.log ../aderyn.stderr.log; then
-              STATUS="unsupported_evm_target"
-              echo "::warning::Aderyn could not compile this Osaka target (known upstream EVM-target limitation). Slither results will be retained; Aderyn is explicitly marked unavailable."
-            else
-              STATUS="failed"
-              echo "::warning::Aderyn did not produce JSON. The overall scan will retain Slither output and explicitly report Aderyn failure."
-            fi
-            printf '{"high_issues":{"issues":[]},"low_issues":{"issues":[]}}\n' > ../aderyn.json
-            echo "----- Aderyn stdout -----"
-            cat ../aderyn.stdout.log || true
-            echo "----- Aderyn stderr -----"
-            cat ../aderyn.stderr.log || true
-          else
-            python3 -m json.tool ../aderyn.json > /dev/null
-          fi
-          echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "::notice::Aderyn is retired and is not executed. The report will explicitly mark this engine as retired; Slither remains the active scanner."
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
@@ -425,7 +395,31 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s w3m-tools/tests/w3m-contract-analysis -p 'test_*.py' -v
 
-      - name: Normalize independent engine outputs
+      - name: Verify retired Aderyn report metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMP_DIR="$(mktemp -d)"
+          printf '{"success":true,"results":{"detectors":[]}}\n' > "$TMP_DIR/slither.json"
+          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py \
+            --slither "$TMP_DIR/slither.json" \
+            --repository "owner/repo" \
+            --commit "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+            --aderyn-status retired \
+            --output "$TMP_DIR/report.json"
+          python3 - "$TMP_DIR/report.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          aderyn = report["engines"]["aderyn"]
+          assert aderyn["status"] == "retired", aderyn
+          assert aderyn["version"] == "retired", aderyn
+          assert aderyn["process_exit_code"] == -1, aderyn
+          assert not any(row["engine"] == "aderyn" for row in report["findings"])
+          print("Aderyn is accurately represented as retired and not executed.")
+          PY
+
+      - name: Normalize static-analysis report
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
         env:
@@ -433,11 +427,10 @@ jobs:
           TARGET_SHA: ${{ steps.target.outputs.sha }}
           AUDIT_ID: ${{ steps.target.outputs.audit_id }}
           SLITHER_EXIT: ${{ steps.slither.outputs.exit_code }}
-          ADERYN_EXIT: ${{ steps.aderyn.outputs.exit_code }}
-          ADERYN_STATUS: ${{ steps.aderyn.outputs.status }}
+          ADERYN_STATUS: retired
         run: |
           set -euo pipefail
-          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py             --slither slither.json             --aderyn aderyn.json             --repository "$TARGET_REPOSITORY"             --commit "$TARGET_SHA"             --audit-id "$AUDIT_ID"             --slither-exit "$SLITHER_EXIT"             --aderyn-exit "$ADERYN_EXIT"             --aderyn-status "$ADERYN_STATUS"             --output w3m-contract-analysis.json
+          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py             --slither slither.json             --repository "$TARGET_REPOSITORY"             --commit "$TARGET_SHA"             --audit-id "$AUDIT_ID"             --slither-exit "$SLITHER_EXIT"             --aderyn-status "$ADERYN_STATUS"             --output w3m-contract-analysis.json
           python3 -m json.tool w3m-contract-analysis.json > /dev/null
 
       - name: Upload raw and normalized reports
@@ -447,11 +440,72 @@ jobs:
           name: w3m-contract-analysis-${{ steps.target.outputs.repo }}-${{ steps.target.outputs.sha }}
           path: |
             slither.json
-            aderyn.json
             w3m-contract-analysis.json
             slither.stdout.log
             slither.stderr.log
-            aderyn.stdout.log
-            aderyn.stderr.log
           if-no-files-found: error
           retention-days: 14
+
+  aderyn-source-experiment:
+    name: Experimental Aderyn source build and fixture scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Web3Market fixture
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out archived Aderyn source at immutable commit
+        uses: actions/checkout@v4
+        with:
+          repository: Cyfrin/aderyn
+          ref: a902831fcb31a83e97c62e0b7c3a2794f2f2f9a2
+          path: aderyn-source
+          persist-credentials: false
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Aderyn from archived source
+        working-directory: aderyn-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --package aderyn
+          ./target/release/aderyn --version
+
+      - name: Install Solidity compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user "solc-select==1.0.4"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/solc-select" install 0.8.20
+          "$HOME/.local/bin/solc-select" use 0.8.20
+          solc --version
+
+      - name: Run Aderyn against intentionally vulnerable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures"
+          "$GITHUB_WORKSPACE/aderyn-source/target/release/aderyn" \
+            --skip-update-check \
+            --output "$GITHUB_WORKSPACE/aderyn-fixture.json" \
+            "$FIXTURE"
+          test -s "$GITHUB_WORKSPACE/aderyn-fixture.json"
+          python3 -m json.tool "$GITHUB_WORKSPACE/aderyn-fixture.json" > /dev/null
+          echo "Aderyn source build completed and produced a valid JSON fixture report."
+
+      - name: Upload experimental Aderyn report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aderyn-source-experiment-${{ github.run_id }}
+          path: |
+            aderyn-fixture.json
+          if-no-files-found: ignore
+          retention-days: 7
