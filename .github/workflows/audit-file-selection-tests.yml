@@ -9,6 +9,7 @@ on:
       - "supabase/functions/_shared/github-app*"
       - "supabase/migrations/*w3m_github_app_installations.sql"
       - ".github/workflows/audit-file-selection-tests.yml"
+      - "tests/w3m-contract-analysis/fixtures/**"
   push:
     branches:
       - main
@@ -55,3 +56,188 @@ jobs:
         run: deno test supabase/functions/w3m-code-audit/audit-findings.test.ts
       - name: Run mocked worker-flow integration tests
         run: deno test supabase/functions/w3m-code-audit/audit-worker-flow.integration.test.ts
+
+  wake-fixture-experiment:
+    name: Experimental Wake detector scan (fixture only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Web3Market fixture
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned Wake release
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "eth-wake==4.21.0"
+          wake --version
+          wake detect --help > wake-detect-help.txt
+
+      - name: Configure the fixture compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > wake.toml <<'TOML'
+          [compiler.solc]
+          target_version = "0.8.20"
+          TOML
+
+      - name: Run Wake detectors against the intentionally vulnerable fixture
+        shell: bash
+        run: |
+          set -uo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures"
+          test -d "$FIXTURE"
+          set +e
+          wake detect all "$FIXTURE" 2>&1 | tee wake-detect.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          echo "Wake detector process exit: $CODE"
+          test -s wake-detect.log
+          if [ "$CODE" -eq 3 ]; then
+            for expected in "Possible reentrancy" "Possibly unsafe delegatecall" "Unchecked return value" "Unsafe usage of tx.origin"; do
+              grep -q "$expected" wake-detect.log || {
+                echo "Wake output is missing expected fixture detector: $expected"
+                exit 1
+              }
+            done
+            echo "Wake detected the expected reentrancy, delegatecall, unchecked-return, and tx.origin fixture patterns."
+            exit 0
+          fi
+          if [ "$CODE" -ne 0 ]; then
+            echo "Wake failed with an unexpected process exit code."
+            exit "$CODE"
+          fi
+          echo "Wake returned no findings, but the fixture is expected to trigger reentrancy."
+          exit 1
+
+      - name: Check Wake against the safe reference fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures/src/SecureReferenceFixture.sol"
+          set +e
+          wake detect all "$FIXTURE" 2>&1 | tee wake-safe.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          echo "Wake safe-fixture process exit: $CODE"
+          if [ "$CODE" -ne 0 ]; then
+            echo "Wake reported findings or failed on the safe reference fixture."
+            exit "$CODE"
+          fi
+          grep -q "No detections found" wake-safe.log || {
+            echo "Wake did not explicitly confirm a clean safe-reference scan."
+            exit 1
+          }
+
+      - name: Check Wake against the safe withdrawal fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures/src/SecureWithdrawalFixture.sol"
+          set +e
+          wake detect all "$FIXTURE" 2>&1 | tee wake-safe-withdrawal.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          echo "Wake safe-withdrawal fixture process exit: $CODE"
+          if [ "$CODE" -ne 0 ]; then
+            echo "Wake reported findings or failed on the checks-effects-interactions fixture."
+            exit "$CODE"
+          fi
+          grep -q "No detections found" wake-safe-withdrawal.log || {
+            echo "Wake did not explicitly confirm a clean safe-withdrawal scan."
+            exit 1
+          }
+
+      - name: Check Wake against the safe authorization fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures/src/SecurePatternsFixture.sol"
+          set +e
+          wake detect all "$FIXTURE" 2>&1 | tee wake-safe-patterns.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          echo "Wake safe-patterns fixture process exit: $CODE"
+          if [ "$CODE" -ne 0 ]; then
+            echo "Wake reported findings or failed on the safe authorization fixture."
+            exit "$CODE"
+          fi
+          grep -q "No detections found" wake-safe-patterns.log || {
+            echo "Wake did not explicitly confirm a clean safe-authorization scan."
+            exit 1
+          }
+
+      - name: Run pinned Slither against the same fixture files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "slither-analyzer==0.11.6"
+          solc-select install 0.8.20
+          solc-select use 0.8.20
+          cd "$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures"
+          slither src/VulnerableVaultFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-vault.json"
+          slither src/VulnerablePatternsFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-patterns.json"
+          slither src/SecureReferenceFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-safe.json"
+          slither src/SecureWithdrawalFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-safe-withdrawal.json"
+          slither src/SecurePatternsFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-safe-patterns.json"
+          python -m json.tool "$GITHUB_WORKSPACE/slither-vault.json" > /dev/null
+          python -m json.tool "$GITHUB_WORKSPACE/slither-patterns.json" > /dev/null
+          python -m json.tool "$GITHUB_WORKSPACE/slither-safe.json" > /dev/null
+          python -m json.tool "$GITHUB_WORKSPACE/slither-safe-withdrawal.json" > /dev/null
+          python -m json.tool "$GITHUB_WORKSPACE/slither-safe-patterns.json" > /dev/null
+          python - "$GITHUB_WORKSPACE/slither-vault.json" "$GITHUB_WORKSPACE/slither-patterns.json" "$GITHUB_WORKSPACE/slither-safe.json" "$GITHUB_WORKSPACE/slither-safe-withdrawal.json" "$GITHUB_WORKSPACE/slither-safe-patterns.json" <<'PY'
+          import json, sys
+          for path in sys.argv[1:]:
+              data = json.load(open(path))
+              detectors = data.get("results", {}).get("detectors", [])
+              print(path.rsplit("/", 1)[-1], "detector_count=", len(detectors))
+              for item in detectors:
+                  print("  ", item.get("check"), "-", item.get("impact"), "-", item.get("confidence"))
+              checks = {d.get("check") for d in detectors}
+              if path.endswith("slither-vault.json"):
+                  expected = {"reentrancy-eth", "arbitrary-send-eth"}
+                  if not expected.issubset(checks):
+                      raise SystemExit(f"Vulnerable vault fixture is missing expected Slither detectors: {expected - checks}")
+              if path.endswith("slither-patterns.json"):
+                  expected = {"controlled-delegatecall", "unchecked-lowlevel"}
+                  if not expected.issubset(checks):
+                      raise SystemExit(f"Vulnerable patterns fixture is missing expected Slither detectors: {expected - checks}")
+              if path.endswith(("slither-safe.json", "slither-safe-withdrawal.json", "slither-safe-patterns.json")):
+                  serious = [d for d in detectors if d.get("impact") in ("High", "Medium")]
+                  if serious:
+                      raise SystemExit(f"Safe fixture has High/Medium Slither findings: {serious}")
+                  unsafe = [d for d in detectors if d.get("check") in ("reentrancy-eth", "reentrancy-no-eth", "controlled-delegatecall", "arbitrary-send-eth")]
+                  if unsafe:
+                      raise SystemExit(f"Safe fixture triggered an unexpected security detector: {unsafe}")
+          PY
+
+      - name: Upload Wake experiment logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: w3m-wake-fixture-experiment-${{ github.run_id }}
+          path: |
+            wake.toml
+            wake-detect-help.txt
+            wake-detect.log
+            wake-safe.log
+            wake-safe-withdrawal.log
+            wake-safe-patterns.log
+            slither-vault.json
+            slither-patterns.json
+            slither-safe.json
+            slither-safe-withdrawal.json
+            slither-safe-patterns.json
+            .wake/
+          if-no-files-found: warn
+          retention-days: 7
