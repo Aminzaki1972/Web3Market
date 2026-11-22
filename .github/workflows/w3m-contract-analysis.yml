@@ -288,38 +288,7 @@ jobs:
           for INDEX in "${!SOL_FILES[@]}"; do
             FILE="${SOL_FILES[$INDEX]}"
             REPORT="$GITHUB_WORKSPACE/slither-individual/report-$INDEX.json"
-            SOLC_VERSION="$(python3 - "$FILE" "$GITHUB_WORKSPACE/target/foundry.toml" <<'PY'
-          import os, re, sys, tomllib
-          source_path, foundry_path = sys.argv[1:]
-          if os.path.isfile(foundry_path):
-              with open(foundry_path, "rb") as handle:
-                  config = tomllib.load(handle)
-              version = config.get("profile", {}).get("default", {}).get("solc_version") or config.get("solc_version")
-              if version:
-                  version = str(version)
-                  if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
-                      raise SystemExit(f"Unsupported solc_version in foundry.toml: {version!r}")
-                  print(version)
-                  raise SystemExit(0)
-          with open(source_path, encoding="utf-8", errors="replace") as handle:
-              source = handle.read()
-          match = re.search(r"pragma\\s+solidity\\s+([^;]+);", source)
-          if not match:
-              print("0.8.20")
-              raise SystemExit(0)
-          constraint = match.group(1).strip()
-          versions = re.findall(r"(?:\\d+\\.){2}\\d+", constraint)
-          if not versions:
-              raise SystemExit(f"Cannot resolve Solidity pragma for {source_path}: {constraint}")
-          major, minor, patch = map(int, versions[0].split("."))
-          if constraint.startswith("^") or constraint.startswith("~"):
-              latest_patch = {(0,4):26,(0,5):17,(0,6):12,(0,7):6,(0,8):30}.get((major,minor),patch)
-              version = f"{major}.{minor}.{latest_patch}"
-          else:
-              version = versions[0]
-          print(version)
-          PY
-          )"
+            SOLC_VERSION="$(python3 w3m-tools/scripts/w3m-contract-analysis/resolve_solc.py "$FILE" "$GITHUB_WORKSPACE/target/foundry.toml")"
             echo "Analyzing ${FILE#"$GITHUB_WORKSPACE/target/"} with solc $SOLC_VERSION"
             solc-select install "$SOLC_VERSION"
             solc-select use "$SOLC_VERSION"
