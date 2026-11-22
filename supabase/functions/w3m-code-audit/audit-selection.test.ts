@@ -116,6 +116,7 @@ Deno.test("transient Gemini HTTP failures remain resumable and permanent failure
 Deno.test("GitHub primary and secondary rate limits are resumable, but access denial is not", () => {
   assertEquals(isTransientAuditError("GitHub API rate limit exceeded (403). Retry in 3600s. Remaining requests: 0."), true);
   assertEquals(isTransientAuditError("GitHub API rate limit exceeded (429). Retry in 60s."), true);
+  assertEquals(isTransientAuditError("Raw GitHub HTTP 429"), true);
   assertEquals(isTransientAuditError("GitHub API access denied (403): Resource not accessible by integration."), false);
   assertEquals(isTransientAuditError("GitHub repository or resource not found (404)."), false);
 });
