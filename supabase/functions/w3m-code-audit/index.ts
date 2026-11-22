@@ -140,7 +140,7 @@ async function run(sb:any,a:any,r:any){
      const fetchError=String((e as any)?.message||e);
      // A raw-content 429 is a repository-wide transient rate limit, not a
      // single unreadable file. Bubble it up so the audit pauses and can resume.
-     if(/Raw GitHub HTTP 429\\b/i.test(fetchError)){
+     if(/Raw GitHub HTTP 429\b/i.test(fetchError)){
       throw Error("GitHub API rate limit exceeded (429). Retry in 60s.");
      }
      unreadableFiles++;
