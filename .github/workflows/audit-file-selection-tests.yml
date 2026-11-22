@@ -118,6 +118,28 @@ jobs:
           echo "Wake returned no findings, but the fixture is expected to trigger reentrancy."
           exit 1
 
+      - name: Run pinned Slither against the same fixture files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "slither-analyzer==0.11.6"
+          solc-select install 0.8.20
+          solc-select use 0.8.20
+          cd "$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures"
+          slither src/VulnerableVaultFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-vault.json"
+          slither src/VulnerablePatternsFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-patterns.json"
+          python -m json.tool "$GITHUB_WORKSPACE/slither-vault.json" > /dev/null
+          python -m json.tool "$GITHUB_WORKSPACE/slither-patterns.json" > /dev/null
+          python - "$GITHUB_WORKSPACE/slither-vault.json" "$GITHUB_WORKSPACE/slither-patterns.json" <<'PY'
+          import json, sys
+          for path in sys.argv[1:]:
+              data = json.load(open(path))
+              detectors = data.get("results", {}).get("detectors", [])
+              print(path.rsplit("/", 1)[-1], "detector_count=", len(detectors))
+              for item in detectors:
+                  print("  ", item.get("check"), "-", item.get("impact"), "-", item.get("confidence"))
+          PY
+
       - name: Upload Wake experiment logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -127,6 +149,8 @@ jobs:
             wake.toml
             wake-detect-help.txt
             wake-detect.log
+            slither-vault.json
+            slither-patterns.json
             .wake/
           if-no-files-found: warn
           retention-days: 7
