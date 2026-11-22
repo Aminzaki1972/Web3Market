@@ -172,6 +172,9 @@ export function createAllowlistedBnbRpcClient(input: {
       try {
         payload = await response.json();
       } catch {
+        if (timeoutSignal.aborted) {
+          throw new BnbRevenueAdapterError("RPC request timed out.");
+        }
         throw new BnbRevenueAdapterError("RPC returned invalid JSON.");
       }
       if (!isRecord(payload) || payload.id !== requestId || !("result" in payload)) {
