@@ -112,3 +112,19 @@ Deno.test("accepts an explicit Aderyn execution failure without calling it compl
   });
   assertEquals(result.engines.aderyn.status, "failed");
 });
+
+Deno.test("accepts an explicitly retired Aderyn engine without claiming it ran", () => {
+  const report: any = validReport();
+  report.engines.aderyn = {
+    version: "retired",
+    status: "retired",
+    process_exit_code: 0,
+  };
+  const result = validateStaticAnalysisReport(report, {
+    repository: "owner/repo",
+    commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  });
+  assertEquals(result.engines.aderyn.status, "retired");
+  assertEquals(result.engines.aderyn.version, "retired");
+});
