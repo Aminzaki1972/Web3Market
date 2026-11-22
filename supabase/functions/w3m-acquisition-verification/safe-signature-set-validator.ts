@@ -107,7 +107,13 @@ export async function validateSafeSignatureSet(
         signature: row.signature,
         expectedAddress: wallet,
       });
-    } catch {
+    } catch (error) {
+      // Preserve fail-closed verification while retaining a safe diagnostic
+      // for operational review; never log signatures or the typed-data digest.
+      console.warn(
+        "W3M Safe signature recovery failed:",
+        error instanceof Error ? error.message : "Unknown verification error",
+      );
       valid = false;
     }
     if (!valid) {
