@@ -122,7 +122,17 @@ export function planAuditFindingPersistence<T extends AuditFinding>(
       (statusRank[String(prior.status || "").toLowerCase()] || 0);
     const severityImproved = (severityRank[String(finding.severity || "").toLowerCase()] || 0) >
       (severityRank[String(prior.severity || "").toLowerCase()] || 0);
-    if (prior.id && (statusImproved || severityImproved)) updates.push({ id: prior.id, finding });
+    if (prior.id && (statusImproved || severityImproved)) {
+      // Preserve the strongest value independently for status and severity;
+      // improving one dimension must never downgrade the other on retry.
+      const merged = {
+        ...prior,
+        ...finding,
+        status: statusImproved ? finding.status : prior.status,
+        severity: severityImproved ? finding.severity : prior.severity,
+      } as T;
+      updates.push({ id: prior.id, finding: merged });
+    }
   }
   return { inserts, updates };
 }
