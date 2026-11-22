@@ -2,9 +2,8 @@
 (async function(){
  const form=document.querySelector('#evidenceForm'),status=document.querySelector('#status'),saveStatus=document.querySelector('#saveStatus'),history=document.querySelector('#history'),title=document.querySelector('#title');
  if(!form)return;
- const supabaseConfig=()=>window.Web3MarketSupabase?.getConfig?.()||{};
  const esc=v=>String(v??'').replace(/[&<>\"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#039;'}[m]));
- async function getClient(){for(let i=0;i<50;i++){const sb=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;if(sb?.auth)return sb;await new Promise(r=>setTimeout(r,100));}if(window.supabase?.createClient)return window.supabase.createClient(supabaseConfig().url,supabaseConfig().publishableKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'web3market-auth'}});return null;}
+ async function getClient(){for(let i=0;i<50;i++){const sb=window.Web3MarketSupabase?.getClient?.();if(sb?.auth)return sb;await new Promise(r=>setTimeout(r,100));}return null;}
  const sb=await getClient(); if(!sb){status.textContent='Unable to connect to the database.';return;}
  const {data:{user},error:ae}=await sb.auth.getUser(); if(ae||!user){location.replace('login.html?next='+encodeURIComponent(location.href));return;}
  const pid=new URLSearchParams(location.search).get('project_id'); if(!pid){status.textContent='Missing project_id.';return;}
