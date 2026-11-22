@@ -1,10 +1,7 @@
 "use strict";
 (async function(){
  const app=document.querySelector('#app');
- const supabaseConfig=()=>window.Web3MarketSupabase?.getConfig?.()||{};
- const STORAGE_KEY='web3market-auth';
- let fallbackClient=null;
- const sb=()=>{const x=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;if(x?.from)return x;if(fallbackClient?.from)return fallbackClient;if(window.supabase?.createClient){try{fallbackClient=window.supabase.createClient(supabaseConfig().url,supabaseConfig().publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:STORAGE_KEY}});return fallbackClient}catch(e){console.error(e)}}return null};
+ const sb=()=>window.Web3MarketSupabase?.getClient?.()||null;
  const esc=v=>String(v??'').replace(/[&<>\"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#039;'}[m]));
  const id=new URLSearchParams(location.search).get('id');
  if(!id){app.innerHTML='<div class="dd-card">Project not specified.</div>';return;}
