@@ -131,7 +131,18 @@ async function run(sb:any,a:any,r:any){
     try{
      const encodedPath=String(x.path).split("/").map((part:string)=>encodeURIComponent(part)).join("/");
      const response=await fetch("https://raw.githubusercontent.com/"+r.owner+"/"+r.name+"/"+sha+"/"+encodedPath,{headers:{"User-Agent":"Web3Market-W3M-Code-Audit"}});
-     if(!response.ok)throw Error("Raw GitHub HTTP "+response.status);
+     if(!response.ok){
+      const remaining=response.headers.get("X-RateLimit-Remaining");
+      const retryAfter=Number(response.headers.get("Retry-After")||0);
+      const reset=Number(response.headers.get("X-RateLimit-Reset")||0);
+      const rateLimited=response.status===429||(response.status===403&&(remaining==="0"||retryAfter>0||reset>0));
+      if(rateLimited){
+       const resetDelay=reset>0?Math.max(1,reset-Math.floor(Date.now()/1000)):0;
+       const wait=retryAfter>0?retryAfter:resetDelay||60;
+       throw Error("GitHub API rate limit exceeded ("+response.status+"). Retry in "+wait+"s.");
+      }
+      throw Error("Raw GitHub HTTP "+response.status);
+     }
      const bounded=await readResponseBytesLimited(response,maxFileBytes);
      if(bounded.tooLarge){oversizedFiles++;return null;}
      if(!bounded.bytes)throw Error("Raw GitHub response body was unavailable.");
