@@ -1,19 +1,20 @@
-# W3M Slither + Aderyn analysis layer
+# W3M Slither contract analysis layer
 
-This is the first isolated implementation step for adding independent Solidity static-analysis engines to W3M AI Code Audit.
+This is the isolated Solidity static-analysis step for W3M AI Code Audit, currently using Slither as its active scanner.
 
 ## Current scope
 
-- GitHub Actions runs Slither and Aderyn on a public GitHub repository at an immutable 40-character commit SHA.
+- GitHub Actions runs Slither on a public GitHub repository at an immutable 40-character commit SHA.
+- Aderyn is retired upstream and is not installed or executed. The normalized report explicitly marks Aderyn as `retired`; it does not fabricate an empty successful result.
 - The target repository is cloned without credentials. No customer secrets, Supabase keys, wallet keys, or deployment credentials are passed to the analysis job.
-- Tool versions are pinned: Slither 0.11.6 and Aderyn 0.6.8.
+- Slither is pinned to version 0.11.6. Aderyn is recorded as retired and has no active version.
 - Raw reports and logs are retained as a 14-day GitHub Actions artifact.
-- `normalize.py` converts Slither JSON and Aderyn JSON into the versioned `w3m.static-analysis.v1` envelope.
+- `normalize.py` converts Slither JSON into the versioned `w3m.static-analysis.v1` envelope and records the retired Aderyn status.
 - Each candidate is explicitly marked `confirmed: false` and `triage_status: needs_ai_triage`. Shared file/line locations are correlation hints only; they are not automatically merged.
 
 ## Run it
 
-1. Open GitHub → Actions → **W3M Slither + Aderyn Contract Analysis**.
+1. Open GitHub → Actions → **W3M Slither Contract Analysis**.
 2. Choose **Run workflow**.
 3. Enter a public GitHub repository URL.
 4. Optionally provide an exact 40-character commit SHA. Leave blank to resolve the repository's current default-branch HEAD at run start.
@@ -42,7 +43,7 @@ python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
 ## Limitations
 
 - This is static analysis, not a complete security audit.
-- Missing imports, unavailable dependencies, unsupported compiler versions, or framework-specific build requirements may prevent one or both engines from completing.
+- Missing imports, unavailable dependencies, unsupported compiler versions, or framework-specific build requirements may prevent Slither from completing.
 - The workflow intentionally does not run `npm install`, `forge install`, arbitrary project scripts, tests, fuzzers, or deployment simulations.
 - A non-zero scanner process exit code is recorded separately from findings. A valid JSON report is required for a scanner to be considered completed.
-- Slither is AGPL-3.0 and Aderyn is GPL-3.0. Review license obligations before offering these engines as part of a commercial hosted service.
+- Slither is AGPL-3.0. Review its license obligations before offering it as part of a commercial hosted service.
