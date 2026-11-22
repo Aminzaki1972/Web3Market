@@ -96,6 +96,11 @@ class ExecutiveAuditScoreSmokeTests(unittest.TestCase):
         self.assertIn("ai_fit:aiFitApplicable?s.ai_fit:null", self.engine)
         self.assertIn("validExecutiveScore=(v:any)=>typeof v===\"number\"", self.engine)
 
+    def test_persisted_overall_score_and_risk_use_severity_adjusted_score(self):
+        self.assertIn("overall_score:Number(penalty.adjustedScore.toFixed(2))", self.engine)
+        self.assertIn("risk_level:risk(penalty.adjustedScore)", self.engine)
+        self.assertIn("finding_penalty:{points:penalty.points", self.engine)
+
     def test_migration_is_additive_and_keeps_historical_nulls(self):
         self.assertIn("ADD COLUMN IF NOT EXISTS scalability_score integer", self.migration)
         self.assertIn("ADD COLUMN IF NOT EXISTS ai_fit_score integer", self.migration)
