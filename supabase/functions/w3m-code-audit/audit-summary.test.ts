@@ -4,12 +4,14 @@ import { hasAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
 Deno.test("chunk summaries remove repeated sentences but preserve distinct evidence", () => {
   const summary = synthesizeChunkSummaries([
     { summary: "No AI components are present in the source. AMM storage uses guarded upgradeable contracts." },
-    { summary: "No AI components are present in the source. Swap closing validates balances and PnL." },
-    { summary: "The AMM storage uses guarded upgradeable contracts." },
+    { summary: "AI fit is rated 0 due to the absence of AI components. Swap closing validates balances and PnL." },
+    { summary: "AI Fit is set to 0 because there is no evidence of AI integration. The AMM storage uses guarded upgradeable contracts." },
   ], 3);
 
   assertEquals(summary.includes("No AI components are present in the source."), true);
   assertEquals(summary.split("No AI components are present in the source.").length - 1, 1);
+  assertEquals(summary.includes("AI fit is rated 0 due to the absence of AI components."), false);
+  assertEquals(summary.includes("AI Fit is set to 0 because there is no evidence of AI integration."), false);
   assertEquals(summary.includes("Swap closing validates balances and PnL."), true);
   assertEquals(summary.includes("Multi-pass analysis across 3 evidence chunks."), true);
 });
