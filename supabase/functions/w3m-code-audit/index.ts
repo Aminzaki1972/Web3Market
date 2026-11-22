@@ -137,8 +137,14 @@ async function run(sb:any,a:any,r:any){
      if(!bounded.bytes)throw Error("Raw GitHub response body was unavailable.");
      return {path:x.path,content:new TextDecoder().decode(bounded.bytes)};
     }catch(e){
+     const fetchError=String((e as any)?.message||e);
+     // A raw-content 429 is a repository-wide transient rate limit, not a
+     // single unreadable file. Bubble it up so the audit pauses and can resume.
+     if(/Raw GitHub HTTP 429\\b/i.test(fetchError)){
+      throw Error("GitHub API rate limit exceeded (429). Retry in 60s.");
+     }
      unreadableFiles++;
-     console.warn("W3M audit skipped unreadable file",{path:x.path,error:String((e as any)?.message||e)});
+     console.warn("W3M audit skipped unreadable file",{path:x.path,error:fetchError});
      return null;
     }
    }));
