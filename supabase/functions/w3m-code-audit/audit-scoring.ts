@@ -89,3 +89,40 @@ export function applyFindingPenalty(baseScore: number, findings: AuditFinding[])
     confirmedCount, likelyCount, unverifiedCount, uniqueFindingCount: unique.length,
   };
 }
+
+
+export type PersistedAuditFinding = AuditFinding & { id?: string | null };
+export type AuditFindingPersistencePlan<T extends AuditFinding> = {
+  inserts: T[];
+  updates: Array<{ id: string; finding: T }>;
+};
+
+export function planAuditFindingPersistence<T extends AuditFinding>(
+  existing: PersistedAuditFinding[],
+  candidates: T[],
+): AuditFindingPersistencePlan<T> {
+  const severityRank: Record<string, number> = { critical: 5, high: 4, medium: 3, low: 2, info: 1 };
+  const statusRank: Record<string, number> = { confirmed: 3, likely: 2, needs_verification: 1 };
+  const byKey = new Map<string, PersistedAuditFinding>();
+  for (const row of existing || []) {
+    const key = auditFindingKey(row);
+    const prior = byKey.get(key);
+    if (!prior || (row.id && !prior.id)) byKey.set(key, row);
+  }
+  const winners = deduplicateAuditFindings(candidates || []);
+  const inserts: T[] = [];
+  const updates: Array<{ id: string; finding: T }> = [];
+  for (const finding of winners) {
+    const prior = byKey.get(auditFindingKey(finding));
+    if (!prior) {
+      inserts.push(finding);
+      continue;
+    }
+    const statusImproved = (statusRank[String(finding.status || "").toLowerCase()] || 0) >
+      (statusRank[String(prior.status || "").toLowerCase()] || 0);
+    const severityImproved = (severityRank[String(finding.severity || "").toLowerCase()] || 0) >
+      (severityRank[String(prior.severity || "").toLowerCase()] || 0);
+    if (prior.id && (statusImproved || severityImproved)) updates.push({ id: prior.id, finding });
+  }
+  return { inserts, updates };
+}
