@@ -11,7 +11,7 @@ import { analyzeSmartContracts } from "./contract-analysis.ts";
 import { githubApiGet } from "./github-api.ts";
 import { dispatchStaticAnalysis, retrieveStaticAnalysisReport } from "./github-static-analysis.ts";
 import { hasSolidityFiles } from "./audit-analysis-policy.ts";
-import { hasAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
+import { accumulateAiEvidence, hasAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
 const allowedOrigins=new Set(["https://web3market.xyz","https://www.web3market.xyz"]);
 function corsHeaders(req:Request){const origin=req.headers.get("Origin")||"";let trusted=allowedOrigins.has(origin);if(!trusted){try{const host=new URL(origin).hostname;trusted=/^(?:[a-z0-9-]+\.)*web3market\.pages\.dev$/i.test(host)&&new URL(origin).protocol==="https:"}catch(_){trusted=false}}const headers:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin"};if(trusted)headers["Access-Control-Allow-Origin"]=origin;return headers;}
 const json=(req:Request,x:any,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...corsHeaders(req),"Content-Type":"application/json"}});
@@ -61,7 +61,7 @@ async function run(sb:any,a:any,r:any){
   const {data:resumeState,error:resumeStateError}=await sb.from("code_audits").select("ai_chunk_results,current_chunk,total_chunks,analysis_progress,commit_sha,repo_owner,repo_name,branch,audit_type").eq("id",a.id).maybeSingle();if(resumeStateError)throw Error("Unable to read audit resume state: "+String(resumeStateError.message||resumeStateError));if(!resumeState)throw Error("Audit record was not found while starting worker."); const priorProgress=resumeState.analysis_progress||{}; const isResume=(Array.isArray(resumeState.ai_chunk_results)&&Number(resumeState.current_chunk||0)>0)||Number(priorProgress.file_batch_index||0)>0; const startSave=await sb.from("code_audits").update({status:"scanning",started_at:new Date().toISOString(),analysis_progress:{...priorProgress,status:"scanning",current_chunk:isResume?Number(resumeState.current_chunk||0):0,total_chunks:isResume?Number(resumeState.total_chunks||0):0,updated_at:new Date().toISOString()},current_chunk:isResume?Number(resumeState.current_chunk||0):0,retry_count:0}).eq("id",a.id);assertAuditWriteSucceeded(startSave,"Unable to persist initial worker state");
   const m=await gh("/repos/"+r.owner+"/"+r.name);if(m.private)throw Error("Private repositories are not supported in this MVP.");
   const savedSha=String(resumeState?.commit_sha||"");const hasSavedSha=/^[0-9a-f]{40}$/i.test(savedSha);const branch=hasSavedSha&&resumeState?.branch?String(resumeState.branch):(String(m.default_branch||"main"));let sha=hasSavedSha?savedSha:"";if(!sha){const branchPath=String(branch).split("/").map(encodeURIComponent).join("/");const branchRef=await gh("/repos/"+r.owner+"/"+r.name+"/git/ref/heads/"+branchPath);sha=String(branchRef?.object?.sha||"");}if(!/^[0-9a-f]{40}$/i.test(String(sha||"")))throw Error("GitHub did not return a valid commit SHA for branch "+branch+".");
-  const progressState=resumeState?.analysis_progress||{};
+  let progressState=resumeState?.analysis_progress||{};
   const auditType=String(resumeState.audit_type||"code");
   const tree=await gh("/repos/"+r.owner+"/"+r.name+"/git/trees/"+sha+"?recursive=1");if(tree.truncated)throw Error("Repository tree is too large for GitHub's recursive tree API; no partial audit was reported.");
   // Pin the exact snapshot before dispatching an external scanner or returning for polling.
@@ -171,7 +171,8 @@ async function run(sb:any,a:any,r:any){
     throw Error("No readable source files were fetched in the final file batch. The audit was not marked complete; review the recorded skipped-file details and retry.");
   }
   const lines=files.reduce((n,f)=>n+f.content.split("\n").length,0);
-  const analyzingSave=await sb.from("code_audits").update({status:"analyzing",repo_owner:r.owner,repo_name:r.name,branch,commit_sha:sha,files_scanned:files.length,lines_scanned:lines,language:m.language||null}).eq("id",a.id);assertAuditWriteSucceeded(analyzingSave,"Unable to persist analysis-start status");
+  progressState={...progressState,ai_evidence_detected:accumulateAiEvidence(Boolean(progressState.ai_evidence_detected),files,m.description||"")};
+   const analyzingSave=await sb.from("code_audits").update({status:"analyzing",repo_owner:r.owner,repo_name:r.name,branch,commit_sha:sha,files_scanned:files.length,lines_scanned:lines,language:m.language||null,analysis_progress:{...progressState,status:"analyzing",updated_at:new Date().toISOString()}}).eq("id",a.id);assertAuditWriteSucceeded(analyzingSave,"Unable to persist analysis-start status");
   const {data:state}=await sb.from("code_audits").select("ai_chunk_results,current_chunk,total_chunks,retry_count").eq("id",a.id).maybeSingle();
   const savedResults=Array.isArray(state?.ai_chunk_results)?state.ai_chunk_results:[];
   const startChunk=Number(state?.current_chunk||0);
@@ -209,7 +210,7 @@ async function run(sb:any,a:any,r:any){
   const totalUnreadable=badgeEvidence.unreadable_files;
   const s=out.category_scores||{};
   const validExecutiveScore=(v:any)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=100;
-  const aiFitApplicable=hasAiEvidence(files,m.description||"");
+  const aiFitApplicable=Boolean(progressState.ai_evidence_detected);
   if(!validExecutiveScore(s.scalability)||(aiFitApplicable&&!validExecutiveScore(s.ai_fit)))throw Error("AI response is missing a valid Scalability score or applicable AI-Fit score (expected numbers from 0 to 100).");
   const sc={security:Number(s.security)||0,architecture:Number(s.architecture)||0,code_quality:Number(s.code_quality)||0,dependencies:Number(s.dependencies)||0,testing:Number(s.testing)||0,documentation:Number(s.documentation)||0,web3:Number(s.web3)||0,scalability:s.scalability,ai_fit:aiFitApplicable?s.ai_fit:null};
   const web3=allCandidates.some((f:any)=>/\.(sol|rs)$/i.test(f.path))||/web3|blockchain|wallet|smart contract/i.test(m.description||"");
