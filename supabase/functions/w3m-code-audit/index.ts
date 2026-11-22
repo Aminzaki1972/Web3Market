@@ -135,7 +135,7 @@ async function run(sb:any,a:any,r:any){
       const remaining=response.headers.get("X-RateLimit-Remaining");
       const retryAfter=Number(response.headers.get("Retry-After")||0);
       const reset=Number(response.headers.get("X-RateLimit-Reset")||0);
-      const rateLimited=response.status===429||(response.status===403&&(remaining==="0"||retryAfter>0||reset>0));
+      const rateLimited=response.status===429||(response.status===403&&(remaining==="0"||retryAfter>0));
       if(rateLimited){
        const resetDelay=reset>0?Math.max(1,reset-Math.floor(Date.now()/1000)):0;
        const wait=retryAfter>0?retryAfter:resetDelay||60;
