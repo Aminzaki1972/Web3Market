@@ -17,8 +17,15 @@ const fail=(req:Request,m:string,s=400,extra:any={})=>json(req,{ok:false,error:m
 
 function repo(u:string){const cleaned=String(u||"").replace(/\p{Cf}/gu,"").trim();const x=new URL(cleaned);if(x.protocol!=="https:"||x.hostname.toLowerCase()!=="github.com")throw Error("Only public GitHub repositories are supported.");const p=x.pathname.split("/").filter(Boolean).map(v=>decodeURIComponent(v).replace(/\p{Cf}/gu,"").trim());if(p.length!==2||!p[0]||!p[1])throw Error("Invalid GitHub repository URL. Paste only https://github.com/owner/repository.");return {owner:p[0],name:p[1].replace(/\.git$/i,"")};}
 
+const githubReadToken=String(Deno.env.get("W3M_GITHUB_PUBLIC_READ_TOKEN")||"").trim();
 async function gh(path:string){
- return githubApiGet(path,{token:String(Deno.env.get("W3M_GITHUB_PUBLIC_READ_TOKEN")||"").trim()});
+ return githubApiGet(path,{
+  token:githubReadToken,
+  onResponse:(details)=>console.info("W3M GitHub API auth diagnostic",{
+   tokenConfigured:Boolean(githubReadToken),
+   ...details,
+  }),
+ });
 }
 const schema={type:"OBJECT",properties:{summary:{type:"STRING"},category_scores:{type:"OBJECT",properties:{security:{type:"NUMBER",minimum:0,maximum:100},architecture:{type:"NUMBER",minimum:0,maximum:100},code_quality:{type:"NUMBER",minimum:0,maximum:100},dependencies:{type:"NUMBER",minimum:0,maximum:100},testing:{type:"NUMBER",minimum:0,maximum:100},documentation:{type:"NUMBER",minimum:0,maximum:100},web3:{type:"NUMBER",minimum:0,maximum:100},scalability:{type:"NUMBER",minimum:0,maximum:100},ai_fit:{type:"NUMBER",minimum:0,maximum:100}},required:["security","architecture","code_quality","dependencies","testing","documentation","web3","scalability","ai_fit"]},findings:{type:"ARRAY",items:{type:"OBJECT",properties:{severity:{type:"STRING",enum:["critical","high","medium","low","info"]},category:{type:"STRING"},title:{type:"STRING"},status:{type:"STRING",enum:["confirmed","likely","needs_verification"]},file_path:{type:"STRING"},line_start:{type:"INTEGER"},line_end:{type:"INTEGER"},evidence:{type:"STRING"},description:{type:"STRING"},recommendation:{type:"STRING"},confidence:{type:"NUMBER",minimum:0,maximum:100}},required:["severity","category","title","status","file_path","line_start","line_end","evidence","description","recommendation","confidence"]}}},required:["summary","category_scores","findings"]}
 async function ai(files:any[],name:string,onProgress?:(p:any)=>Promise<void>,initialResults:any[]=[],startChunk=0,maxChunks=1,auditType="code",staticCandidates:any[]=[]){const key=Deno.env.get("GEMINI_API_KEY");if(!key)throw Error("GEMINI_API_KEY is not configured.");const maxChars=90000;const ordered=[...files].sort((a,b)=>auditPriority(a.path)-auditPriority(b.path)||a.path.localeCompare(b.path));const chunks=buildAuditChunks(ordered,maxChars);if(!chunks.length)throw Error("No analyzable source files were fetched.");const results:any[]=[...initialResults];let processed=0;let modelName="gemini-3.8-flash";for(let i=startChunk;i<chunks.length && processed<maxChunks;i++){await onProgress?.({status:"analyzing",chunk:i+1,total_chunks:chunks.length});const contractFocus=["smart_contract","complete"].includes(auditType)?" SMART-CONTRACT MODE: prioritize Solidity/EVM threat modeling. Examine access control and privilege escalation, reentrancy and checks-effects-interactions, external calls and return values, delegatecall/proxy storage collisions, upgrade authorization, initialization/reinitialization, signature replay/domain separation, oracle manipulation, flash-loan-sensitive accounting, precision/rounding, unchecked arithmetic, denial of service, gas griefing, unsafe randomness, timestamp dependence, token-standard edge cases, pause/emergency controls, and asset custody. Only report issues supported by this chunk; explain exploit preconditions and impact; distinguish confirmed from likely and needs_verification. Do not claim compilation, fuzzing, deployment simulation, formal verification, or a complete security audit unless those tests actually ran." : "";
@@ -104,7 +111,18 @@ async function run(sb:any,a:any,r:any){
    const batch=await Promise.all(batchReadableCandidates.slice(i,i+4).map(async (x:any)=>{
     try{
      const encodedPath=String(x.path).split("/").map((part:string)=>encodeURIComponent(part)).join("/");
-     const response=await fetch("https://raw.githubusercontent.com/"+r.owner+"/"+r.name+"/"+sha+"/"+encodedPath,{headers:{"User-Agent":"Web3Market-W3M-Code-Audit"}});
+     const rawHeaders:Record<string,string>={"User-Agent":"Web3Market-W3M-Code-Audit"};
+     if(githubReadToken)rawHeaders.Authorization="Bearer "+githubReadToken;
+     const response=await fetch("https://raw.githubusercontent.com/"+r.owner+"/"+r.name+"/"+sha+"/"+encodedPath,{headers:rawHeaders});
+     console.info("W3M GitHub raw-content auth diagnostic",{
+      tokenConfigured:Boolean(githubReadToken),
+      authHeaderSent:Boolean(rawHeaders.Authorization),
+      host:"raw.githubusercontent.com",
+      status:response.status,
+      rateLimitRemaining:response.headers.get("X-RateLimit-Remaining"),
+      retryAfter:response.headers.get("Retry-After"),
+      requestId:response.headers.get("X-GitHub-Request-Id"),
+     });
      if(!response.ok){
       const remaining=response.headers.get("X-RateLimit-Remaining");
       const retryAfter=Number(response.headers.get("Retry-After")||0);

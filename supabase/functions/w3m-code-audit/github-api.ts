@@ -3,6 +3,14 @@ export type GitHubApiOptions = {
   fetcher?: typeof fetch;
   sleep?: (milliseconds: number) => Promise<void>;
   now?: () => number;
+  onResponse?: (details: {
+    host: string;
+    status: number;
+    authHeaderSent: boolean;
+    rateLimitRemaining: string | null;
+    rateLimitLimit: string | null;
+    requestId: string | null;
+  }) => void;
 };
 
 export async function githubApiGet(path: string, options: GitHubApiOptions = {}): Promise<any> {
@@ -21,6 +29,14 @@ export async function githubApiGet(path: string, options: GitHubApiOptions = {})
   let lastStatus = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
     const response = await fetcher("https://api.github.com" + path, { headers });
+    options.onResponse?.({
+      host: "api.github.com",
+      status: response.status,
+      authHeaderSent: Boolean(token),
+      rateLimitRemaining: response.headers.get("X-RateLimit-Remaining"),
+      rateLimitLimit: response.headers.get("X-RateLimit-Limit"),
+      requestId: response.headers.get("X-GitHub-Request-Id"),
+    });
     if (response.ok) return response.json();
 
     lastStatus = response.status;
