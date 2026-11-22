@@ -52,6 +52,7 @@ jobs:
             node --check "$file"
           done
           node tests/security/check-cdn-sri.mjs
+          node --test tests/security/deal-room-safe-deployment-lock.test.mjs
 
   profile-guard-migration:
     runs-on: ubuntu-latest
