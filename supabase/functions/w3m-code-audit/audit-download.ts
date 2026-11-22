@@ -1,5 +1,5 @@
 export async function readResponseBytesLimited(response: Response, maxBytes: number): Promise<{ bytes: Uint8Array | null; tooLarge: boolean }> {
-  const limit = Math.max(0, Math.floor(maxBytes));
+  const limit = Number.isFinite(maxBytes) ? Math.max(0, Math.floor(maxBytes)) : 0;
   const declared = Number(response.headers.get("content-length") || 0);
   if (Number.isFinite(declared) && declared > limit) {
     try { await response.body?.cancel("Response exceeds configured byte limit"); } catch { /* best effort */ }
