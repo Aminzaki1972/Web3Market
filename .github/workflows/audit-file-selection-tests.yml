@@ -40,6 +40,10 @@ jobs:
         run: deno test supabase/functions/w3m-code-audit/contract-analysis.test.ts
       - name: Run audit selection unit tests
         run: deno test supabase/functions/w3m-code-audit/audit-selection.test.ts
+      - name: Run audit-analysis policy tests
+        run: deno test supabase/functions/w3m-code-audit/audit-analysis-policy.test.ts
+      - name: Run chunk-summary and AI applicability tests
+        run: deno test supabase/functions/w3m-code-audit/audit-summary.test.ts
       - name: Run GitHub API retry and rate-limit unit tests
         run: deno test supabase/functions/w3m-code-audit/github-api.test.ts
       - name: Run audit archive unit tests
