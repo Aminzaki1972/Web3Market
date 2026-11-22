@@ -4,12 +4,8 @@
 (function () {
   'use strict';
 
-  const SUPABASE_URL = 'https://hzhqlexnhtukfljcvnyd.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI';
-
   function client() {
-    return window.Web3MarketSupabase?.getClient?.() || window.supabaseClient || window.web3marketSupabase ||
-      (window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null);
+    return window.Web3MarketSupabase?.getClient?.() || window.supabaseClient || window.web3marketSupabase || null;
   }
 
   function values(value) {
