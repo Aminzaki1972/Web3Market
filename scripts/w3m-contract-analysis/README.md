@@ -1,6 +1,6 @@
 # W3M Slither contract analysis layer
 
-This is the first isolated implementation step for adding independent Solidity static-analysis engines to W3M AI Code Audit.
+This is the isolated Solidity static-analysis step for W3M AI Code Audit, currently using Slither as its active scanner.
 
 ## Current scope
 
