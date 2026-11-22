@@ -62,7 +62,7 @@ export function deduplicateAuditFindings<T extends AuditFinding>(findings: T[]):
       status: (STATUS_RANK[nextStatus] || 0) > (STATUS_RANK[existingStatus] || 0)
         ? finding.status
         : existing.status,
-    });
+    } as T);
   }
   return [...unique.values()];
 }
