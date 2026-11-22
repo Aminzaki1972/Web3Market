@@ -9,6 +9,7 @@ on:
       - "supabase/functions/_shared/github-app*"
       - "supabase/migrations/*w3m_github_app_installations.sql"
       - ".github/workflows/audit-file-selection-tests.yml"
+      - "tests/w3m-contract-analysis/fixtures/**"
   push:
     branches:
       - main
