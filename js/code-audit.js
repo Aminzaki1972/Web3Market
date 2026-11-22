@@ -263,9 +263,9 @@ async function start(){
    }catch(e){console.warn("W3M audit resume request failed",e);}
  }
  async function openGuestReport(){
-   const params=new URLSearchParams(location.search);
+   const params=new URLSearchParams((location.hash||"").replace(/^#/,""));
    const linkToken=window.__W3MGuestReportToken||params.get("guest_report");
-   // The HTML head removes this bearer token before analytics scripts load.
+   // The HTML head removes this fragment token before analytics scripts load.
    try{delete window.__W3MGuestReportToken;}catch(_){window.__W3MGuestReportToken=null;}
    const key="w3m_guest_audit_session:v1";
    const legacyKey="w3m_guest_audit_session";
