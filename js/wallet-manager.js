@@ -13,6 +13,37 @@
   var LINKED_PROVIDER_KEY = "web3market-linked-wallet-provider";
   var LINKED_ROUTE_PREFIX = "web3market-wallet-route:";
   var announcedProviders = [];
+  var reownLoadPromise = null;
+
+  function ensureReown() {
+    if (window.Web3MarketReown) return Promise.resolve(true);
+    if (!reownLoadPromise) {
+      reownLoadPromise = new Promise(function(resolve) {
+        var id = "web3market-reown-appkit-module";
+        var script = document.getElementById(id);
+        var settled = false;
+        function finish(ok) {
+          if (settled) return;
+          settled = true;
+          resolve(!!(ok && window.Web3MarketReown));
+        }
+        if (!script) {
+          script = document.createElement("script");
+          script.id = id;
+          script.type = "module";
+          script.src = "/js/walletconnect-appkit.js?v=20261123-reown-1";
+          script.addEventListener("load", function(){ finish(true); }, {once:true});
+          script.addEventListener("error", function(){ finish(false); }, {once:true});
+          document.head.appendChild(script);
+        } else {
+          script.addEventListener("load", function(){ finish(true); }, {once:true});
+          script.addEventListener("error", function(){ finish(false); }, {once:true});
+        }
+        setTimeout(function(){ finish(!!window.Web3MarketReown); }, 20000);
+      }).finally(function(){ if (!window.Web3MarketReown) reownLoadPromise = null; });
+    }
+    return reownLoadPromise;
+  }
 
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>\"']/g, function (m) {
@@ -200,7 +231,8 @@
       var address = accounts && accounts[0];
       if (!/^0x[a-fA-F0-9]{40}$/.test(address || "")) throw new Error("Wallet address could not be read.");
       notice("Wallet connected. Preparing free ownership signature…");
-      return switchBSC(provider).then(function () { return getAuth(); }).then(function (auth) {
+      var chainReady = window.Web3MarketReown && window.Web3MarketReown.isProvider(provider) ? Promise.resolve() : switchBSC(provider);
+      return chainReady.then(function () { return getAuth(); }).then(function (auth) {
         if (!auth) throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
         var role = opts.role || "seller";
         var purpose = opts.purpose || "wallet_ownership";
@@ -343,6 +375,7 @@
 
   window.Web3MarketWalletManager = {
     connectAndVerify: connectAndVerify,
+    ensureReown: ensureReown,
     listWallets: listWallets,
     getDetected: getDetected,
     getLinkedWalletName: getLinkedWalletName,
