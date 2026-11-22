@@ -61,11 +61,21 @@ export function validateStaticAnalysisReport(
       String(report.audit_id || "") !== expected.auditId) {
     throw new Error("Static-analysis report does not match the requested repository, commit, and audit.");
   }
-  for (const engine of ["slither", "aderyn"]) {
-    const item = report.engines?.[engine];
-    if (!item || !["completed", "unsupported_evm_target", "failed", "retired"].includes(item.status) || !Number.isInteger(item.process_exit_code)) {
-      throw new Error(`Static-analysis report is missing a valid ${engine} execution status.`);
-    }
+  const slither = report.engines?.slither;
+  if (!slither ||
+      slither.version !== "0.11.6" ||
+      slither.status !== "completed" ||
+      ![0, 255].includes(slither.process_exit_code) ||
+      !Number.isInteger(slither.process_exit_code)) {
+    throw new Error("Static-analysis report does not prove a completed Slither 0.11.6 run.");
+  }
+
+  const aderyn = report.engines?.aderyn;
+  if (!aderyn ||
+      aderyn.version !== "retired" ||
+      aderyn.status !== "retired" ||
+      aderyn.process_exit_code !== -1) {
+    throw new Error("Static-analysis report must identify Aderyn as retired and not executed.");
   }
   if (!Array.isArray(report.findings) ||
       report.findings.some((item: any) => !item || typeof item !== "object" ||
