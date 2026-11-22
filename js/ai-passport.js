@@ -1,8 +1,10 @@
 (() => {
 'use strict';
-const SUPABASE_URL="https://hzhqlexnhtukfljcvnyd.supabase.co";
-const SUPABASE_KEY="sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI";
-const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SUPABASE_CONFIG=window.Web3MarketSupabase?.getConfig?.()||{};
+const SUPABASE_URL=SUPABASE_CONFIG.url||"";
+const SUPABASE_KEY=SUPABASE_CONFIG.publishableKey||"";
+if(!SUPABASE_URL||!SUPABASE_KEY)console.error("Web3Market Supabase shared configuration is unavailable.");
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
 const val=(v,e='Not available')=>v===null||v===undefined||v===''?e:v;
 const status=(k,l)=>'<span class="status '+k+'">'+l+'</span>';
 async function session(){try{return await window.Web3MarketSupabase?.getSession?.()||null}catch{return null}}

@@ -126,6 +126,7 @@ export function createAllowlistedBnbRpcClient(input: {
   rpcUrl: string;
   allowedHosts: string[];
   fetchImpl?: typeof fetch;
+  timeoutMs?: number;
 }): JsonRpcClient {
   let parsedUrl: URL;
   try {
@@ -139,17 +140,31 @@ export function createAllowlistedBnbRpcClient(input: {
     throw new BnbRevenueAdapterError("RPC endpoint must use HTTPS and an explicitly allowlisted hostname.");
   }
 
+  const timeoutMs = input.timeoutMs ?? 10000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) {
+    throw new BnbRevenueAdapterError("RPC timeout must be between 1 and 60000 milliseconds.");
+  }
   const fetchImpl = input.fetchImpl ?? fetch;
   let requestId = 0;
   return {
     async request<T>(method: string, params: unknown[]): Promise<T> {
       requestId += 1;
-      const response = await fetchImpl(parsedUrl.toString(), {
-        method: "POST",
-        redirect: "error",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params }),
-      });
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
+      let response: Response;
+      try {
+        response = await fetchImpl(parsedUrl.toString(), {
+          method: "POST",
+          redirect: "error",
+          signal: timeoutSignal,
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params }),
+        });
+      } catch {
+        if (timeoutSignal.aborted) {
+          throw new BnbRevenueAdapterError("RPC request timed out.");
+        }
+        throw new BnbRevenueAdapterError("RPC network request failed.");
+      }
       if (!response.ok) {
         throw new BnbRevenueAdapterError(`RPC HTTP request failed with status ${response.status}.`);
       }
@@ -157,6 +172,9 @@ export function createAllowlistedBnbRpcClient(input: {
       try {
         payload = await response.json();
       } catch {
+        if (timeoutSignal.aborted) {
+          throw new BnbRevenueAdapterError("RPC request timed out.");
+        }
         throw new BnbRevenueAdapterError("RPC returned invalid JSON.");
       }
       if (!isRecord(payload) || payload.id !== requestId || !("result" in payload)) {

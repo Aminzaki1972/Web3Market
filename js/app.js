@@ -79,30 +79,43 @@
        A MutationObserver is used because the widget may be injected later by
        another script or by a cached/deployed version of the homepage. */
     function removeLegacyVolumeCounter() {
-        const remove = () => {
-            const selectors = [
-                "#web3market-volume-counter",
-                ".wm-volume-counter",
-                '[aria-label="Total completed transaction volume"]'
-            ];
+        const selectors = [
+            "#web3market-volume-counter",
+            ".wm-volume-counter",
+            '[aria-label="Total completed transaction volume"]'
+        ].join(",");
 
-            document.querySelectorAll(selectors.join(",")).forEach((el) => el.remove());
-
-            document.querySelectorAll("body *").forEach((el) => {
+        const removeFrom = (root) => {
+            if (!root || root.nodeType !== 1) return;
+            if (root.matches(selectors)) {
+                root.remove();
+                return;
+            }
+            root.querySelectorAll(selectors).forEach((el) => el.remove());
+            const inspectText = (el) => {
                 if (el.children.length === 0 && /total transaction volume/i.test(el.textContent || "")) {
-                    const parent = el.closest(".counter, .wm-volume-counter, [class*="counter"], [id*="volume"]");
+                    const parent = el.closest(".counter, .wm-volume-counter, [class*='counter'], [id*='volume']");
                     (parent || el).remove();
                 }
-            });
-
-            const grid = document.querySelector(".projectCounters .counterGrid");
-            if (grid) {
-                grid.style.gridTemplateColumns = "repeat(4,minmax(0,1fr))";
-            }
+            };
+            inspectText(root);
+            root.querySelectorAll("*").forEach(inspectText);
         };
 
-        remove();
-        const observer = new MutationObserver(remove);
+        const adjustGrid = () => {
+            const grid = document.querySelector(".projectCounters .counterGrid");
+            if (grid) grid.style.gridTemplateColumns = "repeat(4,minmax(0,1fr))";
+        };
+
+        removeFrom(document.body);
+        adjustGrid();
+
+        const observer = new MutationObserver((mutations) => {
+            mutations.forEach((mutation) => {
+                mutation.addedNodes.forEach((node) => removeFrom(node));
+            });
+            adjustGrid();
+        });
         observer.observe(document.body, { childList: true, subtree: true });
     }
 

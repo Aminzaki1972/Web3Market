@@ -32,3 +32,31 @@ Deno.test("response at the byte limit is accepted", async () => {
   assertEquals(result.tooLarge, false);
   assertEquals(Array.from(result.bytes || []), [1, 2, 3]);
 });
+
+Deno.test("streamed chunks are copied in order without retaining a chunk list", async () => {
+  const chunks = [new Uint8Array([1, 2]), new Uint8Array([3]), new Uint8Array([4, 5])];
+  const response = new Response(new ReadableStream<Uint8Array>({
+    start(controller) { chunks.forEach((chunk) => controller.enqueue(chunk)); controller.close(); },
+  }));
+  const result = await readResponseBytesLimited(response, 16);
+  assertEquals(result.tooLarge, false);
+  assertEquals(Array.from(result.bytes || []), [1, 2, 3, 4, 5]);
+});
+
+Deno.test("empty streamed response is accepted at a zero byte limit", async () => {
+  const result = await readResponseBytesLimited(new Response(new Uint8Array()), 0);
+  assertEquals(result.tooLarge, false);
+  assertEquals(Array.from(result.bytes || []), []);
+});
+
+
+Deno.test("non-finite byte limits fail closed instead of disabling the stream cap", async () => {
+  for (const limit of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    const result = await readResponseBytesLimited(
+      new Response(new Uint8Array([1])),
+      limit,
+    );
+    assertEquals(result.tooLarge, true);
+    assertEquals(result.bytes, null);
+  }
+});

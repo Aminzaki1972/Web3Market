@@ -2,11 +2,8 @@
 (function(){
  const root=document.getElementById("auditApp");
  const initialRepoInput=document.getElementById("auditRepo");
- const SUPABASE_URL="https://hzhqlexnhtukfljcvnyd.supabase.co";
- const SUPABASE_KEY="sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI";
- let localClient=null;
- const client=()=>localClient||window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
- const ensureClient=async()=>{let c=client();if(c)return c;if(window.supabase?.createClient){localClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:"web3market-auth"}});return localClient}throw Error("Supabase client library failed to load.");};
+ const client=()=>window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
+ const ensureClient=async()=>{const c=client();if(c)return c;throw Error("Shared Web3Market Supabase client failed to initialize.");};
  async function refreshGitHubConnectionStatus(){
    const buttons=[...document.querySelectorAll("#connectGitHubApp")];
    if(!buttons.length)return;
@@ -266,9 +263,9 @@ async function start(){
    }catch(e){console.warn("W3M audit resume request failed",e);}
  }
  async function openGuestReport(){
-   const params=new URLSearchParams(location.search);
+   const params=new URLSearchParams((location.hash||"").replace(/^#/,""));
    const linkToken=window.__W3MGuestReportToken||params.get("guest_report");
-   // The HTML head removes this bearer token before analytics scripts load.
+   // The HTML head removes this fragment token before analytics scripts load.
    try{delete window.__W3MGuestReportToken;}catch(_){window.__W3MGuestReportToken=null;}
    const key="w3m_guest_audit_session:v1";
    const legacyKey="w3m_guest_audit_session";

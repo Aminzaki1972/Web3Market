@@ -143,3 +143,28 @@ Deno.test("fails closed when stored signer rows are not an array", async () => {
     throw new Error("Malformed signature rows were not rejected");
   }
 });
+
+
+Deno.test("does not log raw cryptographic recovery exception details", async () => {
+  const originalWarn = console.warn;
+  const logged: unknown[][] = [];
+  console.warn = (...args: unknown[]) => { logged.push(args); };
+  try {
+    const secretLikeDetail = "recovery failed for signature " + SIG_A + " digest " + HASH;
+    const result = await validateSafeSignatureSet(input(), async () => {
+      throw new Error(secretLikeDetail);
+    });
+    if (result.valid || !result.issues.includes("STORED_SIGNATURE_RECOVERY_FAILED")) {
+      throw new Error("Cryptographic exception was not rejected");
+    }
+    if (logged.length !== 2 || logged.some((entry) => {
+      const line = entry.join(" ");
+      return line.includes(secretLikeDetail) || line.includes(SIG_A) || line.includes(SIG_B) ||
+        line.includes(HASH);
+    })) {
+      throw new Error("Raw cryptographic exception details were logged");
+    }
+  } finally {
+    console.warn = originalWarn;
+  }
+});

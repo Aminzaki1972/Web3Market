@@ -49,10 +49,13 @@
       var sessionResult = await client.auth.getSession();
       var session = sessionResult && sessionResult.data && sessionResult.data.session;
       if (session && session.access_token) {
-        var url = "https://hzhqlexnhtukfljcvnyd.supabase.co/rest/v1/profiles?select=role&id=eq." +
+        var config = window.Web3MarketSupabase && typeof window.Web3MarketSupabase.getConfig === "function"
+          ? window.Web3MarketSupabase.getConfig() : {};
+        if (!config.url || !config.publishableKey) return "";
+        var url = config.url + "/rest/v1/profiles?select=role&id=eq." +
           encodeURIComponent(user.id) + "&limit=1";
         var response = await fetch(url, { headers: {
-          "apikey": "sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI",
+          "apikey": config.publishableKey,
           "Authorization": "Bearer " + session.access_token,
           "Accept": "application/json"
         }, cache: "no-store" });

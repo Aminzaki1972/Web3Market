@@ -7,16 +7,17 @@
 <link rel="stylesheet" href="css/code-audit.css">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><!-- Google tag (gtag.js) — Web3Market GA4 -->
 <script>
-  // Strip one-time guest report bearer tokens before analytics or third-party scripts load.
+  // Read one-time guest report bearer tokens from the URL fragment only.
+  // Fragments are not sent to the origin server or included in HTTP Referer headers.
   (function () {
     try {
-      var params = new URLSearchParams(window.location.search);
+      var params = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
       var token = params.get("guest_report");
       if (token) {
         window.__W3MGuestReportToken = token;
         params.delete("guest_report");
-        var query = params.toString();
-        history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + location.hash);
+        var fragment = params.toString();
+        history.replaceState(null, "", location.pathname + location.search + (fragment ? "#" + fragment : ""));
       }
     } catch (_) { window.__W3MDisableAnalytics = true; }
   })();

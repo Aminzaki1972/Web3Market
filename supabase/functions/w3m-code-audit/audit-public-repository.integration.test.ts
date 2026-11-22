@@ -2,14 +2,21 @@ import { assertEquals, assert } from "jsr:@std/assert@1";
 import { selectAuditBatch, selectAuditCandidates } from "./audit-selection.ts";
 
 // Pinned public repository commit: this is a live GitHub tree integration test,
-// not a Gemini/Supabase end-to-end audit. It uses no credentials or paid services.
+// not a Gemini/Supabase end-to-end audit. In CI it uses the read-only Actions
+// token when available to avoid unauthenticated GitHub API rate limits.
 Deno.test("real public repository tree is covered across every bounded batch", async () => {
   const owner = "OpenZeppelin";
   const repo = "openzeppelin-contracts";
   const sha = "11565e5f6277a320408025e649240056ba6a3919";
+  const token = Deno.env.get("GITHUB_TOKEN");
+  const headers = new Headers({
+    "User-Agent": "Web3Market-W3M-Audit-Integration-Test",
+    "Accept": "application/vnd.github+json",
+  });
+  if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(
     `https://api.github.com/repos/${owner}/${repo}/git/trees/${sha}?recursive=1`,
-    { headers: { "User-Agent": "Web3Market-W3M-Audit-Integration-Test", "Accept": "application/vnd.github+json" } },
+    { headers },
   );
   assert(response.ok, `GitHub tree request failed: HTTP ${response.status}`);
   const tree = await response.json();
