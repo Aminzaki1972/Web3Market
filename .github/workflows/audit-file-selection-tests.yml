@@ -133,6 +133,21 @@ jobs:
             exit "$CODE"
           fi
 
+      - name: Check Wake against the safe withdrawal fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures/src/SecureWithdrawalFixture.sol"
+          set +e
+          wake detect all "$FIXTURE" 2>&1 | tee wake-safe-withdrawal.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          echo "Wake safe-withdrawal fixture process exit: $CODE"
+          if [ "$CODE" -ne 0 ]; then
+            echo "Wake reported findings or failed on the checks-effects-interactions fixture."
+            exit "$CODE"
+          fi
+
       - name: Run pinned Slither against the same fixture files
         shell: bash
         run: |
@@ -144,10 +159,12 @@ jobs:
           slither src/VulnerableVaultFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-vault.json"
           slither src/VulnerablePatternsFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-patterns.json"
           slither src/SecureReferenceFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-safe.json"
+          slither src/SecureWithdrawalFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-safe-withdrawal.json"
           python -m json.tool "$GITHUB_WORKSPACE/slither-vault.json" > /dev/null
           python -m json.tool "$GITHUB_WORKSPACE/slither-patterns.json" > /dev/null
           python -m json.tool "$GITHUB_WORKSPACE/slither-safe.json" > /dev/null
-          python - "$GITHUB_WORKSPACE/slither-vault.json" "$GITHUB_WORKSPACE/slither-patterns.json" "$GITHUB_WORKSPACE/slither-safe.json" <<'PY'
+          python -m json.tool "$GITHUB_WORKSPACE/slither-safe-withdrawal.json" > /dev/null
+          python - "$GITHUB_WORKSPACE/slither-vault.json" "$GITHUB_WORKSPACE/slither-patterns.json" "$GITHUB_WORKSPACE/slither-safe.json" "$GITHUB_WORKSPACE/slither-safe-withdrawal.json" <<'PY'
           import json, sys
           for path in sys.argv[1:]:
               data = json.load(open(path))
@@ -155,7 +172,7 @@ jobs:
               print(path.rsplit("/", 1)[-1], "detector_count=", len(detectors))
               for item in detectors:
                   print("  ", item.get("check"), "-", item.get("impact"), "-", item.get("confidence"))
-              if path.endswith("slither-safe.json"):
+              if path.endswith(("slither-safe.json", "slither-safe-withdrawal.json")):
                   serious = [d for d in detectors if d.get("impact") in ("High", "Medium")]
                   if serious:
                       raise SystemExit(f"Safe fixture has High/Medium Slither findings: {serious}")
@@ -171,9 +188,11 @@ jobs:
             wake-detect-help.txt
             wake-detect.log
             wake-safe.log
+            wake-safe-withdrawal.log
             slither-vault.json
             slither-patterns.json
             slither-safe.json
+            slither-safe-withdrawal.json
             .wake/
           if-no-files-found: warn
           retention-days: 7
