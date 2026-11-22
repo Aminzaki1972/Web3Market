@@ -14,10 +14,17 @@ export function synthesizeChunkSummaries(results: ChunkResult[], chunkCount: num
     const sentences = summary.match(/[^.!?]+[.!?]?/g) || [summary];
     for (const sentence of sentences) {
       const text = sentence.trim();
-      const key = text.normalize("NFKC")
+      const normalized = text.normalize("NFKC")
         .toLowerCase()
         .replace(/[^\p{L}\p{N}]+/gu, " ")
         .trim();
+      // Chunk-level LLM summaries often restate the same "no AI / AI Fit = 0"
+      // caveat with slightly different wording. Collapse those variants once.
+      const repeatsNoAiFit = /\bai[\s_-]*fit\b/i.test(text) &&
+        /(?:\b0(?:\.0+)?\b|\bzero\b|no evidence|absence|no ai|not present|without ai)/i.test(text);
+      const repeatsNoAiComponents = /\bno\s+(?:ai|artificial intelligence|machine learning|ai\/ml)\s+(?:components|integration|features)\b/i.test(text);
+      const key = repeatsNoAiFit ? "__no_ai_fit_evidence__"
+        : repeatsNoAiComponents ? "__no_ai_components__" : normalized;
       if (!key || seen.has(key)) continue;
       seen.add(key);
       uniqueSentences.push(text);
