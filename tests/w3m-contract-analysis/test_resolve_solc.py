@@ -14,7 +14,7 @@ class ResolveSolcTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "Example.sol"
             config = Path(folder) / "foundry.toml"
-            source.write_text(f"pragma solidity {pragma};\\ncontract Example {{}}\\n", encoding="utf-8")
+            source.write_text(f"pragma solidity {pragma};\ncontract Example {{}}\n", encoding="utf-8")
             config.write_text(foundry, encoding="utf-8")
             return RESOLVER.resolve(str(source), str(config))
 
@@ -32,11 +32,11 @@ class ResolveSolcTests(unittest.TestCase):
 
     def test_foundry_pin_must_satisfy_pragma(self):
         with self.assertRaisesRegex(ValueError, "does not satisfy pragma"):
-            self.resolve_source("^0.6.0", '[profile.default]\\nsolc_version = "0.8.20"\\n')
+            self.resolve_source("^0.6.0", '[profile.default]\nsolc_version = "0.8.20"\n')
 
     def test_foundry_pin_is_used_when_compatible(self):
         self.assertEqual(
-            self.resolve_source("^0.8.0", '[profile.default]\\nsolc_version = "0.8.20"\\n'),
+            self.resolve_source("^0.8.0", '[profile.default]\nsolc_version = "0.8.20"\n'),
             "0.8.20",
         )
 
