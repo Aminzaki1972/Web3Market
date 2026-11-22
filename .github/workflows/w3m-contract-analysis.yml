@@ -213,6 +213,24 @@ jobs:
           echo "Slither fixture process exit: $CODE"
           if [ ! -s "$GITHUB_WORKSPACE/smoke-slither.json" ]; then cat "$GITHUB_WORKSPACE/smoke-slither.stderr.log"; exit 1; fi
           python3 -m json.tool "$GITHUB_WORKSPACE/smoke-slither.json" > /dev/null
+          python3 - "$GITHUB_WORKSPACE/smoke-slither.json" "$CODE" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          if report.get("success") is not True or report.get("error") is not None:
+              raise SystemExit(f"Slither fixture report is not successful: {report.get('error')}")
+          detectors = {
+              item.get("check")
+              for item in report.get("results", {}).get("detectors", [])
+          }
+          expected = {"arbitrary-send-eth", "reentrancy-eth"}
+          missing = expected - detectors
+          if missing:
+              raise SystemExit(f"Slither did not detect expected fixture vulnerabilities: {sorted(missing)}")
+          print(f"Slither produced {len(detectors)} detector types and detected expected fixture vulnerabilities.")
+          if int(sys.argv[2]) != 0:
+              print(f"Slither returned process exit {sys.argv[2]} despite a successful JSON report; exit code is retained for review.")
+          PY
 
 
       - name: Upload isolated Slither smoke-test report
