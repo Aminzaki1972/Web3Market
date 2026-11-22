@@ -93,7 +93,7 @@ Deno.serve(async req=>{
     }
     const resendKey=Deno.env.get("RESEND_API_KEY"),fromEmail=Deno.env.get("RESEND_FROM_EMAIL");
     if(!resendKey||!fromEmail){await sb.from("guest_audit_access").update({email_claimed_at:null}).eq("id",guestAccess.id);return json(req,{ok:false,paid:true,error:"Payment is confirmed. Report email is not configured yet; the platform administrator must configure RESEND_API_KEY and RESEND_FROM_EMAIL before delivery."},503);}
-    const reportUrl="https://web3market.xyz/code-audit.html?guest_report="+encodeURIComponent(reportToken);
+    const reportUrl="https://web3market.xyz/code-audit.html#guest_report="+encodeURIComponent(reportToken);
     let mail:Response;
     try{
      mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+resendKey,"Content-Type":"application/json","Idempotency-Key":"w3m-guest-audit:"+order.id+":"+await sha256(reportToken)},body:JSON.stringify({from:fromEmail,to:[guestAccess.email],subject:"Your private Web3Market AI Code Audit report",html:"<div style='font-family:Arial,sans-serif;line-height:1.6;color:#172033'><h2>Your paid W3M AI Code Audit is underway</h2><p>Your payment has been verified on BNB Smart Chain. Use the private link below to view progress and access the report when complete.</p><p><a href='"+reportUrl+"'>Open your private audit report</a></p><p>This link can be exchanged once and expires in 7 days. The report session expires after 12 hours. Do not forward this email or share the link.</p><p>Repository: "+String(order.repo_url).replace(/[&<>"]/g,"")+"</p><p>Payment asset: Binance-Peg BSC-USD.</p></div>"})});
