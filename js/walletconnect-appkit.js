@@ -9,7 +9,6 @@ import { bsc } from "https://esm.sh/@reown/appkit@1.8.24/networks?bundle";
   "use strict";
   const PROJECT_ID = "36930e3bbd0c6deefc553eab8b9262ee";
   const NETWORK = bsc;
-  const callbacks = new Set();
   let pending = null;
   let processing = false;
 
