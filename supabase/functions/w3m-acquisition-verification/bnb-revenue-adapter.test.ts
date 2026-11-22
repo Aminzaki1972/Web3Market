@@ -198,3 +198,63 @@ Deno.test("allowlisted BNB RPC client rejects non-HTTPS and non-allowlisted host
     if (!rejected) throw new Error("Untrusted RPC endpoint must be rejected.");
   }
 });
+
+
+Deno.test("allowlisted BNB RPC client aborts requests that exceed the configured timeout", async () => {
+  const { createAllowlistedBnbRpcClient } = await import("./bnb-revenue-adapter.ts");
+  const rpc = createAllowlistedBnbRpcClient({
+    rpcUrl: "https://bsc-rpc.publicnode.com",
+    allowedHosts: ["bsc-rpc.publicnode.com"],
+    timeoutMs: 5,
+    fetchImpl: ((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) {
+        reject(new Error("Expected an abort signal."));
+        return;
+      }
+      signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+    })) as typeof fetch,
+  });
+  let timedOut = false;
+  try {
+    await rpc.request("eth_chainId", []);
+  } catch (error) {
+    timedOut = error instanceof BnbRevenueAdapterError && error.message === "RPC request timed out.";
+  }
+  if (!timedOut) throw new Error("A stalled RPC request must fail with a bounded timeout.");
+});
+
+Deno.test("allowlisted BNB RPC client rejects unsafe timeout configuration", async () => {
+  const { createAllowlistedBnbRpcClient } = await import("./bnb-revenue-adapter.ts");
+  for (const timeoutMs of [0, -1, 60001, 1.5, Number.NaN]) {
+    let rejected = false;
+    try {
+      createAllowlistedBnbRpcClient({
+        rpcUrl: "https://bsc-rpc.publicnode.com",
+        allowedHosts: ["bsc-rpc.publicnode.com"],
+        timeoutMs,
+      });
+    } catch (error) {
+      rejected = error instanceof BnbRevenueAdapterError;
+    }
+    if (!rejected) throw new Error("Invalid RPC timeout must be rejected.");
+  }
+});
+
+Deno.test("allowlisted BNB RPC client converts transport failures into fail-closed errors", async () => {
+  const { createAllowlistedBnbRpcClient } = await import("./bnb-revenue-adapter.ts");
+  const rpc = createAllowlistedBnbRpcClient({
+    rpcUrl: "https://bsc-rpc.publicnode.com",
+    allowedHosts: ["bsc-rpc.publicnode.com"],
+    fetchImpl: (async () => { throw new Error("private transport detail"); }) as typeof fetch,
+  });
+  let safelyFailed = false;
+  try {
+    await rpc.request("eth_chainId", []);
+  } catch (error) {
+    safelyFailed = error instanceof BnbRevenueAdapterError &&
+      error.message === "RPC network request failed." &&
+      !error.message.includes("private transport detail");
+  }
+  if (!safelyFailed) throw new Error("Transport failure must fail closed without leaking internal details.");
+});
