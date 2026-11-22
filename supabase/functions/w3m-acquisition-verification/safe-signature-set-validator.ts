@@ -110,10 +110,10 @@ export async function validateSafeSignatureSet(
     } catch (error) {
       // Preserve fail-closed verification while retaining a safe diagnostic
       // for operational review; never log signatures or the typed-data digest.
-      console.warn(
-        "W3M Safe signature recovery failed:",
-        error instanceof Error ? error.message : "Unknown verification error",
-      );
+      // Do not emit provider/library exception text: it may contain attacker-
+      // controlled data or cryptographic material. The stable issue code below
+      // is sufficient for diagnostics without exposing exception payloads.
+      console.warn("W3M Safe signature recovery failed.");
       valid = false;
     }
     if (!valid) {
