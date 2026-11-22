@@ -215,7 +215,7 @@ jobs:
           python3 -m json.tool "$GITHUB_WORKSPACE/smoke-slither.json" > /dev/null
 
 
-      - name: Upload isolated engine smoke-test reports
+      - name: Upload isolated Slither smoke-test report
         uses: actions/upload-artifact@v4
         with:
           name: w3m-static-analysis-smoke-tests-${{ github.run_id }}
@@ -401,7 +401,7 @@ jobs:
           print("Aderyn is accurately represented as retired and not executed.")
           PY
 
-      - name: Normalize independent engine outputs
+      - name: Normalize static-analysis report
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
         env:
