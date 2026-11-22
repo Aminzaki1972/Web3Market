@@ -1,11 +1,10 @@
 "use strict";
 (async function(){
  const app=document.querySelector('#app');
- const SUPABASE_URL='https://hzhqlexnhtukfljcvnyd.supabase.co';
- const SUPABASE_KEY='sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI';
+ const supabaseConfig=()=>window.Web3MarketSupabase?.getConfig?.()||{};
  const STORAGE_KEY='web3market-auth';
  let fallbackClient=null;
- const sb=()=>{const x=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;if(x?.from)return x;if(fallbackClient?.from)return fallbackClient;if(window.supabase?.createClient){try{fallbackClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:STORAGE_KEY}});return fallbackClient}catch(e){console.error(e)}}return null};
+ const sb=()=>{const x=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;if(x?.from)return x;if(fallbackClient?.from)return fallbackClient;if(window.supabase?.createClient){try{fallbackClient=window.supabase.createClient(supabaseConfig().url,supabaseConfig().publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:STORAGE_KEY}});return fallbackClient}catch(e){console.error(e)}}return null};
  const esc=v=>String(v??'').replace(/[&<>\"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#039;'}[m]));
  const id=new URLSearchParams(location.search).get('id');
  if(!id){app.innerHTML='<div class="dd-card">Project not specified.</div>';return;}
@@ -45,7 +44,7 @@
     console.warn('Supabase Functions invoke failed:',msg);
     const session=(await client.auth.getSession()).data?.session;
     if(session?.access_token){
-      const r=await fetch(`${SUPABASE_URL}/functions/v1/ai-due-diligence`,{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({project_id:id})});
+      const r=await fetch(`${supabaseConfig().url}/functions/v1/ai-due-diligence`,{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`,apikey:supabaseConfig().publishableKey,'Content-Type':'application/json'},body:JSON.stringify({project_id:id})});
       const raw=await r.text();let body=null;try{body=JSON.parse(raw)}catch(_){body={error:raw||`HTTP ${r.status}`}};
       if(!r.ok||body?.error)throw new Error(body?.error||`AI Due-Diligence service returned HTTP ${r.status}`);
       data=body;error=null;
