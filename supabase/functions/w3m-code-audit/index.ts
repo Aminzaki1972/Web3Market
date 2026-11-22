@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { tier, auditPriority, selectAuditCandidates, selectAuditBatch, calculateAuditCoverage, buildAuditChunks, isTransientAuditError } from "./audit-selection.ts";
+import { tier, auditPriority, selectAuditCandidates, selectAuditBatch, calculateAuditCoverage, buildAuditChunks, isTransientAuditError, isGitHubRateLimitError } from "./audit-selection.ts";
 import { readResponseBytesLimited } from "./audit-download.ts";
 import { collectPages } from "./audit-pagination.ts";
 import { queuedNextBatchProgress } from "./audit-progress.ts";
