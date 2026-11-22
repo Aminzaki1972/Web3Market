@@ -62,6 +62,14 @@
     document.head.appendChild(style);
   }
   function renderModal(){
+    const reown=window.Web3MarketReown;
+    if(reown){
+      reown.openConnect((provider,walletName)=>connect(provider,walletName),err=>{
+        const notice=document.getElementById("walletNotice");
+        if(notice)notice.textContent=err?.message||"Wallet connection failed.";
+      });
+      return;
+    }
     ensureWalletStyles();
     const wm=manager(),modal=document.getElementById("walletModal"),list=document.getElementById("walletList");
     if(!wm||!modal||!list)return;
@@ -199,6 +207,7 @@
     bind();
     const wm=await ensureManager();
     if(!wm){const n=document.getElementById("walletNotice");if(n)n.textContent="Wallet connection engine could not load. Please refresh the page."; const b=document.getElementById("connectSellerWallet"); if(b){b.disabled=false;b.removeAttribute("disabled");b.style.pointerEvents="auto";b.style.cursor="pointer";} return}
+    await wm.ensureReown?.();
     bind();
     await wm.refreshWalletProviders?.();
     // Load the account's saved wallet state before handling an explicit wallet return.
