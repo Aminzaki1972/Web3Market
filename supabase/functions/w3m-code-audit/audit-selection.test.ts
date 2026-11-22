@@ -129,3 +129,20 @@ Deno.test("raw GitHub rate-limit errors bubble out of per-file handling", () => 
   assertEquals(isGitHubRateLimitError("Raw GitHub HTTP 403"), false);
   assertEquals(isGitHubRateLimitError("Raw GitHub HTTP 404"), false);
 });
+
+
+Deno.test("lockfiles are excluded from AI evidence selection while dependency manifests remain", () => {
+  const result = selectAuditCandidates([
+    { type: "blob", path: "package.json", size: 100 },
+    { type: "blob", path: "package-lock.json", size: 500000 },
+    { type: "blob", path: "npm-shrinkwrap.json", size: 500000 },
+    { type: "blob", path: "pnpm-lock.yaml", size: 500000 },
+    { type: "blob", path: "yarn.lock", size: 500000 },
+    { type: "blob", path: "bun.lockb", size: 500000 },
+    { type: "blob", path: "src/index.ts", size: 100 },
+    { type: "blob", path: "Cargo.lock", size: 500000 },
+    { type: "blob", path: "go.sum", size: 500000 },
+  ], Number.MAX_SAFE_INTEGER);
+  assertEquals(result.candidateCount, 2);
+  assertEquals(result.allCandidates.map((f: any) => f.path), ["package.json", "src/index.ts"]);
+});

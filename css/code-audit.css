@@ -52,3 +52,7 @@
 .audit-stamp time{font-size:12px;font-weight:900;letter-spacing:.03em}
 .audit-stamp small{font-size:6px;font-weight:800;letter-spacing:.14em}
 @media print{.audit-stamp{color:rgba(20,112,59,.9);border-color:rgba(20,112,59,.82);opacity:1}}
+
+/* Print/PDF report hardening: keep the document technical and readable. */
+.audit-metric{min-width:0;break-inside:avoid}.audit-metric strong{overflow-wrap:anywhere;word-break:break-word}.audit-meta span{overflow-wrap:anywhere}
+@media print{@page{size:A4;margin:12mm}.topbar,.audit-actions,#runAudit,#auditHistory,.audit-history-wrap,.w3m-guide-wrap,.w3m-guide-card{display:none!important}.audit-wrap{max-width:none;width:100%;padding:0;margin:0}.audit-card{box-shadow:none;border:0;padding:0;overflow:visible}.audit-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.audit-metric{min-width:0;padding:9px}.audit-metric strong,.audit-id{overflow-wrap:anywhere;word-break:break-word}.audit-section{break-inside:auto}.audit-section h2{break-after:avoid}.finding,.audit-meta,.audit-head,.audit-certificate{break-inside:avoid}.audit-meta span{direction:ltr;unicode-bidi:isolate;display:block}.w3m-guide-wrap{display:none!important}}

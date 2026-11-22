@@ -2,7 +2,6 @@
 # Run with: python3 tests/audit-executive-scores-smoke.py
 # Uses only Python's standard library; no API calls, secrets, database, or paid services.
 import json
-import re
 import unittest
 from pathlib import Path
 
@@ -12,8 +11,8 @@ ENGINE_PATH = ROOT / "supabase" / "functions" / "w3m-code-audit" / "index.ts"
 MIGRATION_PATH = ROOT / "supabase" / "migrations" / "20261023000100_add_audit_executive_scores.sql"
 
 
-def validate_executive_scores(response):
-    """Validate a model-shaped response fixture without calling any AI provider."""
+def validate_executive_scores(response, ai_fit_applicable=True):
+    """Validate model output while allowing W3M to persist N/A for non-AI projects."""
     try:
         payload = json.loads(response) if isinstance(response, str) else response
     except (TypeError, json.JSONDecodeError):
@@ -21,19 +20,24 @@ def validate_executive_scores(response):
     scores = payload.get("category_scores") if isinstance(payload, dict) else None
     if not isinstance(scores, dict):
         return False
-    for key in ("scalability", "ai_fit"):
-        value = scores.get(key)
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+    scalability = scores.get("scalability")
+    if isinstance(scalability, bool) or not isinstance(scalability, (int, float)):
+        return False
+    if not 0 <= scalability <= 100:
+        return False
+    ai_fit = scores.get("ai_fit")
+    if ai_fit_applicable:
+        if isinstance(ai_fit, bool) or not isinstance(ai_fit, (int, float)):
             return False
-        if not 0 <= value <= 100:
+        if not 0 <= ai_fit <= 100:
             return False
     return True
 
 
-def display_score(value):
+def display_score(value, metric_name=""):
     """Mirror the UI metric's missing-value and score formatting contract."""
     if value is None:
-        return "—"
+        return "N/A" if str(metric_name).startswith("AI Fit") else "—"
     return f"{round(float(value))}/100"
 
 
@@ -48,9 +52,14 @@ class ExecutiveAuditScoreSmokeTests(unittest.TestCase):
         self.assertIn('metric("Scalability (static estimate)",a.scalability_score)', self.ui)
         self.assertIn('metric("AI Fit (evidence-based)",a.ai_fit_score)', self.ui)
 
-    def test_historical_missing_scores_render_as_dash(self):
-        self.assertEqual(display_score(None), "—")
-        self.assertIn('(v==null?"—":esc(Math.round(Number(v)))', self.ui)
+    def test_missing_ai_fit_is_not_applicable_not_zero_or_a_failure(self):
+        self.assertEqual(display_score(None, "AI Fit (evidence-based)"), "N/A")
+        self.assertIn('String(name).startsWith("AI Fit")?"N/A":"—"', self.ui)
+        self.assertIn("AI Fit is shown only when repository content contains explicit evidence of AI use", self.ui)
+
+    def test_other_historical_missing_scores_keep_neutral_dash(self):
+        self.assertEqual(display_score(None, "Security"), "—")
+        self.assertEqual(display_score(None, "Scalability"), "—")
 
     def test_sample_ai_response_contract_without_network(self):
         fixture = {
@@ -61,7 +70,12 @@ class ExecutiveAuditScoreSmokeTests(unittest.TestCase):
         self.assertTrue(validate_executive_scores(fixture))
         self.assertTrue(validate_executive_scores(json.dumps(fixture)))
 
-    def test_sample_ai_response_rejects_missing_or_invalid_scores(self):
+    def test_non_ai_repository_can_persist_ai_fit_as_null(self):
+        fixture = {"category_scores": {"scalability": 74, "ai_fit": 0}, "findings": []}
+        self.assertTrue(validate_executive_scores(fixture, ai_fit_applicable=False))
+        self.assertEqual(display_score(None, "AI Fit (evidence-based)"), "N/A")
+
+    def test_sample_ai_response_rejects_missing_or_invalid_required_scores(self):
         self.assertFalse(validate_executive_scores({"category_scores": {"scalability": 74}}))
         self.assertFalse(validate_executive_scores({"category_scores": {"scalability": 74, "ai_fit": None}}))
         self.assertFalse(validate_executive_scores({"category_scores": {"scalability": 101, "ai_fit": 80}}))
@@ -73,12 +87,19 @@ class ExecutiveAuditScoreSmokeTests(unittest.TestCase):
         self.assertEqual(display_score(72.6), "73/100")
         self.assertEqual(display_score(0), "0/100")
 
-    def test_engine_requires_and_maps_both_scores(self):
+    def test_engine_requires_model_score_but_applies_ai_fit_only_when_relevant(self):
         self.assertIn('"scalability","ai_fit"', self.engine)
         self.assertIn("scalability_score:sc.scalability", self.engine)
         self.assertIn("ai_fit_score:sc.ai_fit", self.engine)
+        self.assertIn("accumulateAiEvidence(Boolean(progressState.ai_evidence_detected),files,m.description||\"\")", self.engine)
+        self.assertIn("const aiFitApplicable=Boolean(progressState.ai_evidence_detected)", self.engine)
+        self.assertIn("ai_fit:aiFitApplicable?s.ai_fit:null", self.engine)
         self.assertIn("validExecutiveScore=(v:any)=>typeof v===\"number\"", self.engine)
-        self.assertIn("AI response is missing valid Scalability or AI-Fit scores", self.engine)
+
+    def test_persisted_overall_score_and_risk_use_severity_adjusted_score(self):
+        self.assertIn("overall_score:Number(penalty.adjustedScore.toFixed(2))", self.engine)
+        self.assertIn("risk_level:risk(penalty.adjustedScore)", self.engine)
+        self.assertIn("finding_penalty:{points:penalty.points", self.engine)
 
     def test_migration_is_additive_and_keeps_historical_nulls(self):
         self.assertIn("ADD COLUMN IF NOT EXISTS scalability_score integer", self.migration)
@@ -95,7 +116,7 @@ class ExecutiveAuditScoreSmokeTests(unittest.TestCase):
         self.assertIn("scalability_score BETWEEN 0 AND 100", self.migration)
         self.assertIn("ai_fit_score BETWEEN 0 AND 100", self.migration)
 
-    def test_limitations_are_disclosed(self):
+    def test_score_limitations_are_disclosed(self):
         self.assertIn("not a load or production performance test", self.ui)
         self.assertIn("does not prove that an AI feature works", self.ui)
 

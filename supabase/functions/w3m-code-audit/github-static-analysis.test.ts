@@ -39,8 +39,8 @@ const validReport = () => ({
   audit_id: "123e4567-e89b-42d3-a456-426614174000",
   analysis_scope: "solidity_static_analysis",
   engines: {
-    slither: { version: "0.11.6", status: "completed", process_exit_code: 1 },
-    aderyn: { version: "0.6.8", status: "completed", process_exit_code: 0 },
+    slither: { version: "0.11.6", status: "completed", process_exit_code: 255 },
+    aderyn: { version: "retired", status: "retired", process_exit_code: -1 },
   },
   findings: [{
     fingerprint: "abc123",
@@ -86,31 +86,39 @@ Deno.test("rejects a report with a missing engine result", () => {
   }));
 });
 
-Deno.test("accepts a Slither report when Aderyn explicitly cannot compile the target", () => {
+Deno.test("rejects a report when Slither did not complete successfully", () => {
+  const report: any = validReport();
+  report.engines.slither.status = "failed";
+  report.engines.slither.process_exit_code = 2;
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo",
+    commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("rejects a report from an unexpected Slither version", () => {
+  const report: any = validReport();
+  report.engines.slither.version = "0.11.5";
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo",
+    commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("rejects Aderyn metadata that claims it executed", () => {
   const report: any = validReport();
   report.engines.aderyn = {
     version: "0.6.8",
-    status: "unsupported_evm_target",
-    process_exit_code: 1,
+    status: "completed",
+    process_exit_code: 0,
   };
-  const result = validateStaticAnalysisReport(report, {
+  assertThrows(() => validateStaticAnalysisReport(report, {
     repository: "owner/repo",
     commitSha: "a".repeat(40),
     auditId: "123e4567-e89b-42d3-a456-426614174000",
-  });
-  assertEquals(result.engines.aderyn.status, "unsupported_evm_target");
-});
-
-Deno.test("accepts an explicit Aderyn execution failure without calling it completed", () => {
-  const report: any = validReport();
-  report.engines.aderyn.status = "failed";
-  report.engines.aderyn.process_exit_code = 2;
-  const result = validateStaticAnalysisReport(report, {
-    repository: "owner/repo",
-    commitSha: "a".repeat(40),
-    auditId: "123e4567-e89b-42d3-a456-426614174000",
-  });
-  assertEquals(result.engines.aderyn.status, "failed");
+  }));
 });
 
 Deno.test("accepts an explicitly retired Aderyn engine without claiming it ran", () => {
