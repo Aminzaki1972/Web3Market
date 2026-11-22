@@ -377,6 +377,30 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s w3m-tools/tests/w3m-contract-analysis -p 'test_*.py' -v
 
+      - name: Verify retired Aderyn report metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMP_DIR="$(mktemp -d)"
+          printf '{"success":true,"results":{"detectors":[]}}\n' > "$TMP_DIR/slither.json"
+          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py \
+            --slither "$TMP_DIR/slither.json" \
+            --repository "owner/repo" \
+            --commit "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+            --aderyn-status retired \
+            --output "$TMP_DIR/report.json"
+          python3 - "$TMP_DIR/report.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          aderyn = report["engines"]["aderyn"]
+          assert aderyn["status"] == "retired", aderyn
+          assert aderyn["version"] == "retired", aderyn
+          assert aderyn["process_exit_code"] == -1, aderyn
+          assert not any(row["engine"] == "aderyn" for row in report["findings"])
+          print("Aderyn is accurately represented as retired and not executed.")
+          PY
+
       - name: Normalize independent engine outputs
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
