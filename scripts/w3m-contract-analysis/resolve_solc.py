@@ -79,7 +79,7 @@ def resolve(source_path: str, foundry_path: str | None = None) -> str:
         return ".".join(map(str, pinned))
     if not constraints:
         return "0.8.20"
-    compatible = [candidate for candidate in CANDIDATES if satisfies(candidate, constraints)]
+    candidate_pool = set(CANDIDATES) | {version for operator, version in constraints if operator == "="}\n    compatible = [candidate for candidate in candidate_pool if satisfies(candidate, constraints)]
     if not compatible:
         raise ValueError(f"No pinned compiler candidate satisfies pragma {match.group(1).strip()}")
     return ".".join(map(str, max(compatible)))
