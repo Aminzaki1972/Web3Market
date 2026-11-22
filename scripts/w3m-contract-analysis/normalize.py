@@ -223,18 +223,20 @@ def normalize_aderyn(data: Any) -> list[dict[str, Any]]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--slither", required=True)
-    parser.add_argument("--aderyn", required=True)
+    parser.add_argument("--aderyn", default=None)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--audit-id", default=None)
     parser.add_argument("--slither-exit", type=int, default=0)
     parser.add_argument("--aderyn-exit", type=int, default=0)
-    parser.add_argument("--aderyn-status", choices=("completed", "unsupported_evm_target", "failed"), default="completed")
+    parser.add_argument("--aderyn-status", choices=("completed", "unsupported_evm_target", "failed", "retired"), default="completed")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
+    if args.aderyn is None and args.aderyn_status != "retired":
+        parser.error("--aderyn is required unless --aderyn-status is retired")
     slither_data = read_json(args.slither)
-    aderyn_data = read_json(args.aderyn)
+    aderyn_data = read_json(args.aderyn) if args.aderyn else {}
     findings = normalize_slither(slither_data) + normalize_aderyn(aderyn_data)
     # Put the most actionable candidates first so downstream AI prompts and
     # bounded database persistence do not get crowded out by informational noise.
@@ -261,7 +263,7 @@ def main() -> None:
         "analysis_scope": "solidity_static_analysis",
         "engines": {
             "slither": {"version": "0.11.6", "status": "completed", "process_exit_code": args.slither_exit},
-            "aderyn": {"version": "0.6.8", "status": args.aderyn_status, "process_exit_code": args.aderyn_exit},
+            "aderyn": {"version": "retired" if args.aderyn_status == "retired" else "0.6.8", "status": args.aderyn_status, "process_exit_code": args.aderyn_exit},
         },
         "summary": {
             "finding_candidates": len(findings),
