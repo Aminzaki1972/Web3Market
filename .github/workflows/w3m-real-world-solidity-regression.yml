@@ -1,0 +1,122 @@
+name: W3M Real-World Solidity Vulnerability Regression
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/w3m-real-world-solidity-regression.yml"
+      - "supabase/functions/w3m-code-audit/**"
+      - "w3m-tools/scripts/w3m-contract-analysis/**"
+      - "w3m-tools/tests/w3m-contract-analysis/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: w3m-real-world-solidity-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  damn-vulnerable-defi:
+    name: Scan pinned Damn Vulnerable DeFi source (no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      GIT_TERMINAL_PROMPT: "0"
+      TARGET_REPOSITORY: "theredguild/damn-vulnerable-defi"
+      TARGET_COMMIT: "64fddf9f96de2782f8868898d68673acb295119c"
+    steps:
+      - name: Checkout W3M test harness without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09
+        with:
+          version: stable
+          cache: false
+
+      - name: Install pinned Slither and Solidity compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user "slither-analyzer==0.11.6"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          solc-select install 0.8.25
+          solc-select use 0.8.25
+          slither --version
+          solc --version
+          forge --version
+
+      - name: Fetch immutable public training repository and pinned submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init target
+          git -C target remote add origin "https://github.com/${TARGET_REPOSITORY}.git"
+          git -C target fetch --depth=1 --no-tags origin "$TARGET_COMMIT"
+          git -C target checkout --detach FETCH_HEAD
+          test "$(git -C target rev-parse HEAD)" = "$TARGET_COMMIT"
+          git -C target submodule update --init --recursive --depth 1
+          echo "Pinned target: ${TARGET_REPOSITORY} @ ${TARGET_COMMIT}"
+          echo "Solidity source files: $(find target/src -type f -name '*.sol' | wc -l)"
+
+      - name: Build source only without executing challenge tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          forge build --root "$GITHUB_WORKSPACE/target" --skip test --build-info
+
+      - name: Run Slither against the real vulnerable source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/target"
+          slither . \
+            --compile-force-framework foundry \
+            --filter-paths "lib|test|script|broadcast|cache|out" \
+            --json "$GITHUB_WORKSPACE/dvd-slither.json" \
+            --fail-none
+
+      - name: Require source-backed vulnerability detections
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_WORKSPACE/dvd-slither.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          if report.get("success") is not True or report.get("error") is not None:
+              raise SystemExit(f"Slither did not produce a successful report: {report.get('error')}")
+          detectors = report.get("results", {}).get("detectors", [])
+          if not isinstance(detectors, list) or not detectors:
+              raise SystemExit("Slither returned zero findings for the pinned vulnerable training repository.")
+          checks = {str(item.get("check", "")) for item in detectors}
+          expected = "unchecked-transfer"
+          if expected not in checks:
+              raise SystemExit(
+                  "Expected the known unchecked ERC20 transfer pattern in PuppetV2Pool was not detected. "
+                  f"Observed detector types: {sorted(checks)}"
+              )
+          evidence = [
+              item for item in detectors
+              if item.get("check") == expected
+              and "PuppetV2Pool.sol" in json.dumps(item)
+          ]
+          if not evidence:
+              raise SystemExit("unchecked-transfer was detected, but no evidence referenced PuppetV2Pool.sol.")
+          print(f"Slither detected {len(detectors)} findings across {len(checks)} detector types.")
+          print(f"Confirmed {len(evidence)} unchecked-transfer finding(s) in PuppetV2Pool.sol.")
+          PY
+
+      - name: Upload immutable scan evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: w3m-damn-vulnerable-defi-slither-${{ github.run_id }}
+          path: dvd-slither.json
+          if-no-files-found: error
+          retention-days: 14
