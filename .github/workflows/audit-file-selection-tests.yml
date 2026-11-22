@@ -134,6 +134,10 @@ jobs:
             echo "Wake reported findings or failed on the safe reference fixture."
             exit "$CODE"
           fi
+          grep -q "No detections found" wake-safe.log || {
+            echo "Wake did not explicitly confirm a clean safe-reference scan."
+            exit 1
+          }
 
       - name: Check Wake against the safe withdrawal fixture
         shell: bash
@@ -149,6 +153,10 @@ jobs:
             echo "Wake reported findings or failed on the checks-effects-interactions fixture."
             exit "$CODE"
           fi
+          grep -q "No detections found" wake-safe-withdrawal.log || {
+            echo "Wake did not explicitly confirm a clean safe-withdrawal scan."
+            exit 1
+          }
 
       - name: Check Wake against the safe authorization fixture
         shell: bash
@@ -164,6 +172,10 @@ jobs:
             echo "Wake reported findings or failed on the safe authorization fixture."
             exit "$CODE"
           fi
+          grep -q "No detections found" wake-safe-patterns.log || {
+            echo "Wake did not explicitly confirm a clean safe-authorization scan."
+            exit 1
+          }
 
       - name: Run pinned Slither against the same fixture files
         shell: bash
