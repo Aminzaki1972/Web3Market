@@ -34,7 +34,7 @@ async function gh(path:string){
   const rateLimited=r.status===429||(r.status===403&&(remaining==="0"||/rate limit|secondary rate limit|abuse detection/i.test(detail)));
   if(rateLimited){
    const resetDelay=reset>0?Math.max(1,reset-Math.floor(Date.now()/1000)):0;
-   lastRetry=retryHeader>0?retryHeader:resetDelay||Math.min(30,2**(attempt+1));
+   lastRetry=retryHeader>0?retryHeader:resetDelay||(/secondary rate limit|abuse detection/i.test(detail)?60:Math.min(30,2**(attempt+1)));
    lastMessage="GitHub API rate limit exceeded ("+r.status+").";
    if(attempt<2&&lastRetry<=8){await new Promise(resolve=>setTimeout(resolve,lastRetry*1000));continue;}
    throw Error(lastMessage+" Retry in "+lastRetry+"s. Remaining requests: "+(remaining??"unknown")+".");
