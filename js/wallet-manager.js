@@ -26,12 +26,13 @@
           if (settled) return;
           settled = true;
           resolve(!!(ok && window.Web3MarketReown));
+          if (!window.Web3MarketReown && script && script.parentNode) script.parentNode.removeChild(script);
         }
         if (!script) {
           script = document.createElement("script");
           script.id = id;
           script.type = "module";
-          script.src = "/js/walletconnect-appkit.js?v=20261123-reown-1";
+          script.src = "/js/walletconnect-appkit.js?v=20261123-reown-2";
           script.addEventListener("load", function(){ finish(true); }, {once:true});
           script.addEventListener("error", function(){ finish(false); }, {once:true});
           document.head.appendChild(script);
