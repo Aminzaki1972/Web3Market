@@ -118,6 +118,21 @@ jobs:
           echo "Wake returned no findings, but the fixture is expected to trigger reentrancy."
           exit 1
 
+      - name: Check Wake against the safe reference fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures/src/SecureReferenceFixture.sol"
+          set +e
+          wake detect all "$FIXTURE" 2>&1 | tee wake-safe.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          echo "Wake safe-fixture process exit: $CODE"
+          if [ "$CODE" -ne 0 ]; then
+            echo "Wake reported findings or failed on the safe reference fixture."
+            exit "$CODE"
+          fi
+
       - name: Run pinned Slither against the same fixture files
         shell: bash
         run: |
@@ -128,9 +143,11 @@ jobs:
           cd "$GITHUB_WORKSPACE/tests/w3m-contract-analysis/fixtures"
           slither src/VulnerableVaultFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-vault.json"
           slither src/VulnerablePatternsFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-patterns.json"
+          slither src/SecureReferenceFixture.sol --fail-none --json "$GITHUB_WORKSPACE/slither-safe.json"
           python -m json.tool "$GITHUB_WORKSPACE/slither-vault.json" > /dev/null
           python -m json.tool "$GITHUB_WORKSPACE/slither-patterns.json" > /dev/null
-          python - "$GITHUB_WORKSPACE/slither-vault.json" "$GITHUB_WORKSPACE/slither-patterns.json" <<'PY'
+          python -m json.tool "$GITHUB_WORKSPACE/slither-safe.json" > /dev/null
+          python - "$GITHUB_WORKSPACE/slither-vault.json" "$GITHUB_WORKSPACE/slither-patterns.json" "$GITHUB_WORKSPACE/slither-safe.json" <<'PY'
           import json, sys
           for path in sys.argv[1:]:
               data = json.load(open(path))
@@ -138,6 +155,10 @@ jobs:
               print(path.rsplit("/", 1)[-1], "detector_count=", len(detectors))
               for item in detectors:
                   print("  ", item.get("check"), "-", item.get("impact"), "-", item.get("confidence"))
+              if path.endswith("slither-safe.json"):
+                  serious = [d for d in detectors if d.get("impact") in ("High", "Medium")]
+                  if serious:
+                      raise SystemExit(f"Safe fixture has High/Medium Slither findings: {serious}")
           PY
 
       - name: Upload Wake experiment logs
@@ -149,8 +170,10 @@ jobs:
             wake.toml
             wake-detect-help.txt
             wake-detect.log
+            wake-safe.log
             slither-vault.json
             slither-patterns.json
+            slither-safe.json
             .wake/
           if-no-files-found: warn
           retention-days: 7
