@@ -91,7 +91,8 @@ class ExecutiveAuditScoreSmokeTests(unittest.TestCase):
         self.assertIn('"scalability","ai_fit"', self.engine)
         self.assertIn("scalability_score:sc.scalability", self.engine)
         self.assertIn("ai_fit_score:sc.ai_fit", self.engine)
-        self.assertIn("const aiFitApplicable=hasAiEvidence(files,m.description||\"\")", self.engine)
+        self.assertIn("accumulateAiEvidence(Boolean(progressState.ai_evidence_detected),files,m.description||\"\")", self.engine)
+        self.assertIn("const aiFitApplicable=Boolean(progressState.ai_evidence_detected)", self.engine)
         self.assertIn("ai_fit:aiFitApplicable?s.ai_fit:null", self.engine)
         self.assertIn("validExecutiveScore=(v:any)=>typeof v===\"number\"", self.engine)
 
