@@ -108,6 +108,14 @@
     document.head.appendChild(style);
   }
   function open(){
+    const reown=window.Web3MarketReown;
+    if(reown){
+      const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
+      reown.openConnect((provider,walletName)=>connect({provider},walletName,m),err=>{
+        if(notice)notice.textContent=err?.message||"Wallet connection failed.";
+      });
+      return;
+    }
     ensureBuyerWalletStyles();
     const wm=manager();if(!wm)return;const m=ensureModal(),list=m.querySelector("#buyerWalletList");list.innerHTML="";
     wm.listWallets().forEach(row=>{
@@ -176,6 +184,6 @@
     });
     refresh();
   }
-  async function boot(){await loadManager();if(!manager())return;installCloseGuard();bind();await manager().refreshWalletProviders?.();autoConnect();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true})}
+  async function boot(){await loadManager();if(!manager())return;await manager().ensureReown?.();installCloseGuard();bind();await manager().refreshWalletProviders?.();autoConnect();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true})}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 })();
