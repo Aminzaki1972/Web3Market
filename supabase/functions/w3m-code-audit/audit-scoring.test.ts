@@ -1,0 +1,55 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { applyFindingPenalty, auditFindingKey, deduplicateAuditFindings } from "./audit-scoring.ts";
+
+Deno.test("approved severity weights are applied to confirmed findings", () => {
+  const result = applyFindingPenalty(100, [
+    { severity: "critical", status: "confirmed", file_path: "src/A.sol", line_start: 10, title: "Critical issue" },
+    { severity: "high", status: "confirmed", file_path: "src/B.sol", line_start: 20, title: "High issue" },
+    { severity: "medium", status: "confirmed", file_path: "src/C.sol", line_start: 30, title: "Medium issue" },
+    { severity: "low", status: "confirmed", file_path: "src/D.sol", line_start: 40, title: "Low issue" },
+    { severity: "info", status: "confirmed", file_path: "src/E.sol", line_start: 50, title: "Info issue" },
+  ]);
+  assertEquals(result.points, 51);
+  assertEquals(result.adjustedScore, 49);
+  assertEquals(result.confirmedCount, 5);
+});
+
+Deno.test("likely findings receive half weight and needs-verification findings receive zero", () => {
+  const result = applyFindingPenalty(80, [
+    { severity: "high", status: "likely", file_path: "src/A.sol", line_start: 10, title: "Possible issue" },
+    { severity: "medium", status: "needs_verification", file_path: "src/B.sol", line_start: 20, title: "Candidate issue" },
+  ]);
+  assertEquals(result.points, 7.5);
+  assertEquals(result.adjustedScore, 72.5);
+  assertEquals(result.likelyCount, 1);
+  assertEquals(result.unverifiedCount, 1);
+});
+
+Deno.test("duplicate file-line-vulnerability records are charged only once", () => {
+  const findings = [
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer!" },
+  ];
+  assertEquals(auditFindingKey(findings[0]), auditFindingKey(findings[1]));
+  assertEquals(deduplicateAuditFindings(findings).length, 1);
+  assertEquals(applyFindingPenalty(90, findings).points, 15);
+});
+
+Deno.test("deduplication preserves distinct lines and vulnerability types", () => {
+  const findings = [
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 43, title: "Unchecked transfer" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 42, title: "Reentrancy" },
+  ];
+  assertEquals(deduplicateAuditFindings(findings).length, 3);
+});
+
+Deno.test("score is clamped at zero and informational findings do not reduce it", () => {
+  const result = applyFindingPenalty(10, [
+    { severity: "critical", status: "confirmed", file_path: "a.sol", line_start: 1, title: "A" },
+    { severity: "critical", status: "confirmed", file_path: "b.sol", line_start: 2, title: "B" },
+    { severity: "info", status: "confirmed", file_path: "c.sol", line_start: 3, title: "C" },
+  ]);
+  assertEquals(result.adjustedScore, 0);
+  assertEquals(result.points, 50);
+});
