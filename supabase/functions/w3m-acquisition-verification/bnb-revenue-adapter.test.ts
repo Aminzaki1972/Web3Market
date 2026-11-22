@@ -258,3 +258,32 @@ Deno.test("allowlisted BNB RPC client converts transport failures into fail-clos
   }
   if (!safelyFailed) throw new Error("Transport failure must fail closed without leaking internal details.");
 });
+
+
+Deno.test("allowlisted BNB RPC client reports timeout while reading a stalled response body", async () => {
+  const { createAllowlistedBnbRpcClient } = await import("./bnb-revenue-adapter.ts");
+  const rpc = createAllowlistedBnbRpcClient({
+    rpcUrl: "https://bsc-rpc.publicnode.com",
+    allowedHosts: ["bsc-rpc.publicnode.com"],
+    timeoutMs: 5,
+    fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: () => new Promise<unknown>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (!signal) {
+          reject(new Error("Expected an abort signal."));
+          return;
+        }
+        signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+      }),
+    } as Response)) as typeof fetch,
+  });
+  let timedOut = false;
+  try {
+    await rpc.request("eth_chainId", []);
+  } catch (error) {
+    timedOut = error instanceof BnbRevenueAdapterError && error.message === "RPC request timed out.";
+  }
+  if (!timedOut) throw new Error("A stalled response body must retain the bounded timeout error.");
+});
