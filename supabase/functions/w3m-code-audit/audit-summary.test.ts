@@ -32,3 +32,7 @@ Deno.test("AI Fit applies when repository code explicitly integrates an AI provi
     { path: "src/assistant.ts", content: 'import OpenAI from "openai";' },
   ]), true);
 });
+
+Deno.test("AI Fit applies when repository description explicitly identifies an AI product", () => {
+  assertEquals(hasAiEvidence([], "AI-powered portfolio assistant"), true);
+});
