@@ -2,8 +2,6 @@ name: W3M Experimental Wake Solidity Scan
 
 on:
   pull_request:
-    branches:
-      - main
     paths:
       - ".github/workflows/w3m-wake-experiment.yml"
       - "tests/w3m-contract-analysis/fixtures/**"
