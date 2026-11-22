@@ -81,3 +81,35 @@ Deno.test("GitHub API 403 access denial remains permanent, not a rate limit", as
   assertEquals(calls, 1);
   assertEquals(isTransientAuditError(error.message), false);
 });
+
+
+Deno.test("GitHub API diagnostics report auth metadata without exposing the token", async () => {
+  const token = "test-secret-value";
+  let captured: Record<string, unknown> | null = null;
+  let authorization = "";
+  await githubApiGet("/repos/example/project", {
+    token,
+    fetcher: async (_input, init) => {
+      authorization = new Headers(init?.headers).get("Authorization") || "";
+      return new Response(JSON.stringify({ full_name: "example/project" }), {
+        status: 200,
+        headers: {
+          "X-RateLimit-Remaining": "4999",
+          "X-RateLimit-Limit": "5000",
+          "X-GitHub-Request-Id": "TEST-REQUEST-ID",
+        },
+      });
+    },
+    onResponse: (details) => { captured = details; },
+  });
+  assertEquals(authorization, "Bearer " + token);
+  assertEquals(captured, {
+    host: "api.github.com",
+    status: 200,
+    authHeaderSent: true,
+    rateLimitRemaining: "4999",
+    rateLimitLimit: "5000",
+    requestId: "TEST-REQUEST-ID",
+  });
+  assertEquals(JSON.stringify(captured).includes(token), false);
+});
