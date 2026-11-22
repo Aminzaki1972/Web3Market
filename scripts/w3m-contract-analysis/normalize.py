@@ -263,7 +263,7 @@ def main() -> None:
         "analysis_scope": "solidity_static_analysis",
         "engines": {
             "slither": {"version": "0.11.6", "status": "completed", "process_exit_code": args.slither_exit},
-            "aderyn": {"version": "retired" if args.aderyn_status == "retired" else "0.6.8", "status": args.aderyn_status, "process_exit_code": args.aderyn_exit},
+            "aderyn": {"version": "retired" if args.aderyn_status == "retired" else "0.6.8", "status": args.aderyn_status, "process_exit_code": -1 if args.aderyn_status == "retired" else args.aderyn_exit},
         },
         "summary": {
             "finding_candidates": len(findings),
