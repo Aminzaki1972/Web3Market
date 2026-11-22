@@ -60,6 +60,12 @@ export function buildAuditChunks(files: Array<{ path: string; content: string }>
 
 // Provider failures can be wrapped with different wording by the worker.
 // Recognize HTTP status codes in either provider-specific or generic error text.
+// Match normalized GitHub API and raw-content rate-limit errors before they are
+// downgraded to ordinary unreadable-file warnings by the per-file fetch handler.
+export function isGitHubRateLimitError(message: string): boolean {
+  return /GitHub API rate limit exceeded|Raw GitHub HTTP 429\\b/i.test(message);
+}
+
 export function isTransientAuditError(message: string): boolean {
   return /\b(?:HTTP\s*)?(408|429|500|502|503|504)\b/i.test(message) || /GitHub API rate limit exceeded|Gemini quota exhausted|timed out|request timeout/i.test(message);
 }
