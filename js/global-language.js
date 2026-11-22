@@ -478,14 +478,27 @@ function startObserver(){
   observerStarted=true;
   const root=document.body;
   if(!root)return;
-  const observer=new MutationObserver(mutations=>{
+  const pending=new Set();
+  let scheduled=false;
+  const flush=()=>{
+    scheduled=false;
     const lang=getSavedLanguage();
+    const nodes=[...pending];
+    pending.clear();
+    const roots=nodes.filter(node=>node.isConnected&&!nodes.some(other=>other!==node&&other.contains(node)));
+    roots.forEach(node=>{
+      translateNodeText(node,lang);
+      translateAttributes(node,lang);
+    });
+  };
+  const observer=new MutationObserver(mutations=>{
     mutations.forEach(m=>m.addedNodes.forEach(node=>{
-      if(node.nodeType===1){
-        translateNodeText(node,lang);
-        translateAttributes(node,lang);
-      }
+      if(node.nodeType===1)pending.add(node);
     }));
+    if(pending.size&&!scheduled){
+      scheduled=true;
+      Promise.resolve().then(flush);
+    }
   });
   observer.observe(root,{childList:true,subtree:true});
 }
