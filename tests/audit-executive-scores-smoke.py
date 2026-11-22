@@ -100,7 +100,7 @@ class ExecutiveAuditScoreSmokeTests(unittest.TestCase):
         self.assertIn("ADD COLUMN IF NOT EXISTS ai_fit_score integer", self.migration)
         self.assertIn("scalability_score IS NULL OR", self.migration)
         self.assertIn("ai_fit_score IS NULL OR", self.migration)
-        self.assertNotRegex(self.migration, r"\\bDROP\\s+(TABLE|COLUMN)\\b")
+        self.assertNotRegex(self.migration, r"\bDROP\s+(TABLE|COLUMN)\b")
 
     def test_scores_are_bounded(self):
         for score in (-1, 101):
