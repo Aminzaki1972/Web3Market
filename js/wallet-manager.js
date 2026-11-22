@@ -1,10 +1,12 @@
 "use strict";
 (function () {
-  var SUPABASE_URL = "https://hzhqlexnhtukfljcvnyd.supabase.co";
-  var SUPABASE_KEY = "sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI";
-  var VERIFY_FN = SUPABASE_URL + "/functions/v1/verify-wallet";
-  var AUTH_USER = SUPABASE_URL + "/auth/v1/user";
-  var AUTH_TOKEN = SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token";
+  var SUPABASE_CONFIG = window.Web3MarketSupabase && typeof window.Web3MarketSupabase.getConfig === "function"
+    ? window.Web3MarketSupabase.getConfig() : {};
+  var SUPABASE_URL = SUPABASE_CONFIG.url || "";
+  var SUPABASE_KEY = SUPABASE_CONFIG.publishableKey || "";
+  var VERIFY_FN = SUPABASE_URL ? SUPABASE_URL + "/functions/v1/verify-wallet" : "";
+  var AUTH_USER = SUPABASE_URL ? SUPABASE_URL + "/auth/v1/user" : "";
+  var AUTH_TOKEN = SUPABASE_URL ? SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token" : "";
   var STORAGE_KEY = "web3market-auth";
   var CHAIN_HEX = "0x38";
   var VERSION = "ROLE-ACCOUNT-WALLET-20261118-DEEPLINK-1";
