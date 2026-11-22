@@ -24,6 +24,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Validate browser audit report script syntax
+        run: node --check js/code-audit.js
       - name: Type-check W3M audit and payment Edge Functions
         # Includes the Auto-Fix PR endpoint and exact-source patch safety tests.
         run: |
