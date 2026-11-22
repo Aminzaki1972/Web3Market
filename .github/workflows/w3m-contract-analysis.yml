@@ -208,7 +208,7 @@ jobs:
           solc --version
           set +e
           cd w3m-tools/tests/w3m-contract-analysis/fixtures
-          slither src/VulnerableVaultFixture.sol --json "$GITHUB_WORKSPACE/smoke-slither.json" > "$GITHUB_WORKSPACE/smoke-slither.stdout.log" 2> "$GITHUB_WORKSPACE/smoke-slither.stderr.log"
+          slither src/VulnerableVaultFixture.sol --fail-none --json "$GITHUB_WORKSPACE/smoke-slither.json" > "$GITHUB_WORKSPACE/smoke-slither.stdout.log" 2> "$GITHUB_WORKSPACE/smoke-slither.stderr.log"
           CODE=$?
           echo "Slither fixture process exit: $CODE"
           if [ ! -s "$GITHUB_WORKSPACE/smoke-slither.json" ]; then cat "$GITHUB_WORKSPACE/smoke-slither.stderr.log"; exit 1; fi
