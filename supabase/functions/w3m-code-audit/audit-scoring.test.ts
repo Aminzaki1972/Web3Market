@@ -44,6 +44,29 @@ Deno.test("deduplication preserves distinct lines and vulnerability types", () =
   assertEquals(deduplicateAuditFindings(findings).length, 3);
 });
 
+Deno.test("a confirmed duplicate is not hidden by an earlier unverified candidate", () => {
+  const findings = [
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer" },
+    { severity: "critical", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer!" },
+  ];
+  const unique = deduplicateAuditFindings(findings);
+  assertEquals(unique.length, 1);
+  assertEquals(unique[0].severity, "critical");
+  assertEquals(unique[0].status, "confirmed");
+  assertEquals(applyFindingPenalty(90, findings).points, 25);
+});
+
+Deno.test("a confirmed duplicate takes precedence over a likely duplicate", () => {
+  const findings = [
+    { severity: "medium", status: "likely", file_path: "contracts/Vault.sol", line_start: 42, title: "Reentrancy" },
+    { severity: "medium", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 42, title: "Reentrancy" },
+  ];
+  const result = applyFindingPenalty(90, findings);
+  assertEquals(result.points, 8);
+  assertEquals(result.confirmedCount, 1);
+  assertEquals(result.likelyCount, 0);
+});
+
 Deno.test("score is clamped at zero and informational findings do not reduce it", () => {
   const result = applyFindingPenalty(10, [
     { severity: "critical", status: "confirmed", file_path: "a.sol", line_start: 1, title: "A" },
