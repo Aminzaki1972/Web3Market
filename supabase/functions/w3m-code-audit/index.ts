@@ -118,7 +118,7 @@ async function run(sb:any,a:any,r:any){
      const encodedPath=String(x.path).split("/").map((part:string)=>encodeURIComponent(part)).join("/");
      const rawHeaders:Record<string,string>={"User-Agent":"Web3Market-W3M-Code-Audit"};
      if(githubReadToken)rawHeaders.Authorization="Bearer "+githubReadToken;
-     const response=await fetch("https://raw.githubusercontent.com/"+r.owner+"/"+r.name+"/"+sha+"/"+encodedPath,{headers:rawHeaders});
+     const response=await fetch("https://raw.githubusercontent.com/"+r.owner+"/"+r.name+"/"+sha+"/"+encodedPath,{headers:rawHeaders,signal:AbortSignal.timeout(20000)});
      console.info("W3M GitHub raw-content auth diagnostic",{
       tokenConfigured:Boolean(githubReadToken),
       authHeaderSent:Boolean(rawHeaders.Authorization),
