@@ -29,3 +29,8 @@ create index if not exists wallet_connection_handoffs_expiry_idx
 alter table public.wallet_connection_handoffs enable row level security;
 revoke all on table public.wallet_connection_handoffs from public, anon, authenticated;
 grant all on table public.wallet_connection_handoffs to service_role;
+
+-- Bind the narrowly scoped capability to the exact challenge created by this handoff.
+alter table public.wallet_connection_handoffs
+  add column if not exists verification_nonce_hash text
+  check (verification_nonce_hash is null or verification_nonce_hash ~ '^[0-9a-f]{64}$');
