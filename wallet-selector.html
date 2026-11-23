@@ -22,6 +22,9 @@
     <p>Select your wallet in the secure connection window. Web3Market requests account access and a free ownership signature only. It does not request a token approval or transfer funds.</p>
     <div id="status" role="status" aria-live="polite">Preparing the wallet selector…</div>
     <button id="trust-direct" type="button" style="width:100%;margin-top:14px;padding:14px;border:0;border-radius:11px;background:#0f766e;color:#fff;font-weight:800">Continue securely with Trust Wallet</button>
+    <button id="trust-manual-copy" type="button" hidden style="width:100%;margin-top:12px;padding:13px;border:1px solid #0f766e;border-radius:11px;background:#fff;color:#0f766e;font-weight:800">Copy secure link for Trust Wallet Browser</button>
+    <p id="trust-manual-help" hidden>If Trust Wallet opens its home screen instead, open its Browser tab, paste the copied link, and continue there. The link is one-time and expires automatically.</p>
+    <textarea id="trust-manual-url" rows="3" readonly hidden aria-label="One-time secure wallet connection link" style="width:100%;margin-top:10px"></textarea>
     <button id="retry" type="button">Retry wallet selector</button>
     <div class="safe">Keep your Web3Market dashboard open. After verification, it will refresh automatically.</div>
   </main>
