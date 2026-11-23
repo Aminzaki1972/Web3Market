@@ -99,6 +99,33 @@ Deno.serve(async (req) => {
       return json({ ok: true, disconnected: true, user_id: user.id }, 200, origin);
     }
 
+    if (action === "set-primary") {
+      const walletId = String(body.wallet_id || "");
+      if (!/^[0-9a-fA-F-]{36}$/.test(walletId)) {
+        return json({ error: "A valid wallet record is required" }, 400, origin);
+      }
+      const { data: wallet, error: walletError } = await admin.from("wallets")
+        .select("id,address,chain_id,is_verified,verified_at")
+        .eq("id", walletId)
+        .eq("user_id", user.id)
+        .eq("is_verified", true)
+        .maybeSingle();
+      if (walletError || !wallet || Number(wallet.chain_id) !== 56) {
+        return json({ error: "Only your own verified BNB wallet can be selected as primary" }, 404, origin);
+      }
+      const verifiedAt = wallet.verified_at || new Date().toISOString();
+      const { error: profileError } = await admin.from("profiles")
+        .update({
+          wallet_address: String(wallet.address).toLowerCase(),
+          wallet_verified: true,
+          wallet_verified_at: verifiedAt,
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", user.id);
+      if (profileError) return json({ error: "Could not update the primary wallet" }, 400, origin);
+      return json({ ok: true, primary: true, wallet_id: wallet.id, address: String(wallet.address).toLowerCase() }, 200, origin);
+    }
+
     const address = String(body.address || "").trim();
     const normalized = address.toLowerCase();
     const chainId = Number(body.chain_id);
