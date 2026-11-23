@@ -48,6 +48,7 @@ jobs:
             js/deal-checkout.js \
             js/deal-room.js \
             js/seller-wallet.js \
+            js/wallet-manager.js \\
             js/ai-passport-history.js \
             js/auth.js \
             js/delete-account.js \
