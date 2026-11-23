@@ -182,17 +182,45 @@
   function routeKey(address) { return LINKED_ROUTE_PREFIX + String(address || "").toLowerCase(); }
   function getLinkedWalletForAddress(address) { try { return localStorage.getItem(routeKey(address)) || ""; } catch (_) { return ""; } }
   function saveWalletRoute(address, walletName) { try { if (/^0x[a-fA-F0-9]{40}$/.test(String(address || "")) && walletName) localStorage.setItem(routeKey(address), String(walletName)); } catch (_) {} }
-  function switchBSC(provider) {
-    return provider.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]}).catch(function (e) {
-      if (!e || e.code !== 4902) throw e;
-      return provider.request({method:"wallet_addEthereumChain",params:[{
-        chainId:CHAIN_HEX,
-        chainName:"BNB Smart Chain",
-        nativeCurrency:{name:"BNB",symbol:"BNB",decimals:18},
-        rpcUrls:["https://bsc-dataseed.binance.org"],
-        blockExplorerUrls:["https://bscscan.com"]
-      }]});
-    });
+  function isBSCChainId(value) {
+    var raw = String(value == null ? "" : value).trim().toLowerCase();
+    if (raw === "eip155:56") return true;
+    try { return BigInt(raw) === 56n; } catch (_) { return false; }
+  }
+  function isUnknownChainError(error) {
+    var message = String(error && error.message || "").toLowerCase();
+    return !!error && (Number(error.code) === 4902 ||
+      message.indexOf("unrecognized chain id") !== -1 ||
+      message.indexOf("unknown chain") !== -1 ||
+      message.indexOf("chain not added") !== -1 ||
+      message.indexOf("chain is not configured") !== -1);
+  }
+  function addBSC(provider) {
+    return provider.request({method:"wallet_addEthereumChain",params:[{
+      chainId:CHAIN_HEX,
+      chainName:"BNB Smart Chain",
+      nativeCurrency:{name:"BNB",symbol:"BNB",decimals:18},
+      rpcUrls:["https://bsc-dataseed.binance.org"],
+      blockExplorerUrls:["https://bscscan.com"]
+    }]});
+  }
+  async function switchBSC(provider) {
+    try {
+      await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]});
+    } catch (error) {
+      // Some mobile wallet providers return the standard 4902 code; others
+      // surface the same condition only as "Unrecognized chain ID".
+      if (!isUnknownChainError(error)) throw error;
+      await addBSC(provider);
+      // EIP-3085 adds the chain but does not guarantee that the wallet has
+      // switched to it. Request the switch explicitly after the add succeeds.
+      await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]});
+    }
+    var actualChainId = await provider.request({method:"eth_chainId"});
+    if (!isBSCChainId(actualChainId)) {
+      throw new Error("Trust Wallet did not switch to BNB Smart Chain (Chain ID 56). Select BNB Smart Chain in Trust Wallet, then tap Retry connection.");
+    }
+    return actualChainId;
   }
   function utf8Hex(text) {
     try {
