@@ -20,7 +20,7 @@ const corsFor = (origin: string | null) => ({
   ...(isAllowedOrigin(origin)
     ? { "Access-Control-Allow-Origin": origin as string }
     : { "Access-Control-Allow-Origin": "https://web3market.xyz" }),
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-w3m-wallet-handoff",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin"
 });
@@ -34,6 +34,11 @@ function randomNonce(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function buildChallenge(
@@ -71,20 +76,100 @@ Deno.serve(async (req) => {
 
   try {
     const auth = req.headers.get("Authorization") || "";
-    if (!auth.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401, origin);
-
+    const handoffCredential = req.headers.get("X-W3M-Wallet-Handoff") || "";
     const url = Deno.env.get("SUPABASE_URL");
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!url || !anon || !service) return json({ error: "Wallet verification service is not configured" }, 503, origin);
 
-    const userDb = createClient(url, anon, { global: { headers: { Authorization: auth } } });
-    const { data: { user }, error: authError } = await userDb.auth.getUser();
-    if (authError || !user) return json({ error: "Unauthorized" }, 401, origin);
-
-    const body = await req.json();
     const admin = createClient(url, service);
+    const body = await req.json();
     const action = String(body.action || "");
+
+    // Redeem the URL fragment ticket once. The ticket itself never grants
+    // database access and is exchanged for a narrowly scoped in-memory capability.
+    if (action === "handoff-redeem") {
+      const ticket = String(body.ticket || "");
+      if (!/^[0-9a-f]{64}$/.test(ticket)) return json({ error: "Invalid or expired wallet handoff" }, 400, origin);
+      const ticketHash = await sha256Hex(ticket);
+      const now = new Date().toISOString();
+      const { data: pending, error: pendingError } = await admin.from("wallet_connection_handoffs")
+        .select("id,role,purpose")
+        .eq("ticket_hash", ticketHash)
+        .is("redeemed_at", null)
+        .gt("expires_at", now)
+        .maybeSingle();
+      if (pendingError || !pending) return json({ error: "This wallet handoff has expired or was already used. Return to Web3Market and try again." }, 409, origin);
+
+      const capability = randomNonce();
+      const capabilityExpiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+      const { data: redeemed, error: redeemError } = await admin.from("wallet_connection_handoffs")
+        .update({
+          redeemed_at: now,
+          capability_hash: await sha256Hex(capability),
+          capability_expires_at: capabilityExpiresAt
+        })
+        .eq("id", pending.id)
+        .is("redeemed_at", null)
+        .gt("expires_at", now)
+        .select("id,role,purpose")
+        .maybeSingle();
+      if (redeemError || !redeemed) return json({ error: "This wallet handoff was already opened. Return to Web3Market and try again." }, 409, origin);
+      return json({ ok: true, capability, role: redeemed.role, purpose: redeemed.purpose, expires_at: capabilityExpiresAt }, 200, origin);
+    }
+
+    let userId = "";
+    let handoffContext: {
+      id: string;
+      user_id: string;
+      role: string;
+      purpose: string;
+      challenge_started_at: string | null;
+    } | null = null;
+
+    if (auth.startsWith("Bearer ")) {
+      const userDb = createClient(url, anon, { global: { headers: { Authorization: auth } } });
+      const { data: { user }, error: authError } = await userDb.auth.getUser();
+      if (authError || !user) return json({ error: "Unauthorized" }, 401, origin);
+      userId = userId;
+    } else if (handoffCredential && (action === "challenge" || action === "verify")) {
+      if (!/^[0-9a-f]{64}$/.test(handoffCredential)) return json({ error: "Invalid wallet handoff capability" }, 401, origin);
+      const capabilityHash = await sha256Hex(handoffCredential);
+      const { data: capability, error: capabilityError } = await admin.from("wallet_connection_handoffs")
+        .select("id,user_id,role,purpose,challenge_started_at")
+        .eq("capability_hash", capabilityHash)
+        .is("consumed_at", null)
+        .gt("capability_expires_at", new Date().toISOString())
+        .maybeSingle();
+      if (capabilityError || !capability) return json({ error: "Wallet handoff expired. Return to Web3Market and try again." }, 401, origin);
+      handoffContext = capability;
+      userId = capability.user_id;
+    } else {
+      return json({ error: "Unauthorized" }, 401, origin);
+    }
+
+    if (action === "handoff-create") {
+      const role = String(body.role || "");
+      const purpose = String(body.purpose || "");
+      if (role !== "buyer" || purpose !== "buyer_wallet_ownership") {
+        return json({ error: "Invalid wallet handoff purpose" }, 400, origin);
+      }
+      const token = randomNonce();
+      const expiresAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+      const { error: createError } = await admin.from("wallet_connection_handoffs").insert({
+        user_id: userId,
+        role,
+        purpose,
+        ticket_hash: await sha256Hex(token),
+        expires_at: expiresAt
+      });
+      if (createError) return json({ error: "Could not prepare the secure wallet handoff. Please retry." }, 400, origin);
+      return json({ ok: true, ticket: token, expires_at: expiresAt }, 200, origin);
+    }
+
+    if (handoffContext && action !== "challenge" && action !== "verify") {
+      return json({ error: "This handoff can only verify wallet ownership" }, 403, origin);
+    }
 
     if (action === "disconnect") {
       const { error } = await admin.from("profiles")
@@ -94,9 +179,9 @@ Deno.serve(async (req) => {
           wallet_verified_at: null,
           updated_at: new Date().toISOString()
         })
-        .eq("id", user.id);
+        .eq("id", userId);
       if (error) return json({ error: "Could not disconnect the profile wallet" }, 400, origin);
-      return json({ ok: true, disconnected: true, user_id: user.id }, 200, origin);
+      return json({ ok: true, disconnected: true, user_id: userId }, 200, origin);
     }
 
     if (action === "set-primary") {
@@ -107,7 +192,7 @@ Deno.serve(async (req) => {
       const { data: wallet, error: walletError } = await admin.from("wallets")
         .select("id,address,chain_id,is_verified,verified_at")
         .eq("id", walletId)
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .eq("is_verified", true)
         .maybeSingle();
       if (walletError || !wallet || Number(wallet.chain_id) !== 56) {
@@ -115,7 +200,7 @@ Deno.serve(async (req) => {
       }
       const normalizedWalletAddress = String(wallet.address).toLowerCase();
       const { data: existingProfile, error: existingProfileError } = await admin.from("profiles")
-        .select("id").ilike("wallet_address", normalizedWalletAddress).neq("id", user.id).maybeSingle();
+        .select("id").ilike("wallet_address", normalizedWalletAddress).neq("id", userId).maybeSingle();
       if (existingProfileError) return json({ error: "Could not check primary wallet conflicts" }, 400, origin);
       if (existingProfile?.id) return json({ error: "This wallet is already connected to another Web3Market account" }, 409, origin);
       const verifiedAt = wallet.verified_at || new Date().toISOString();
@@ -126,7 +211,7 @@ Deno.serve(async (req) => {
           wallet_verified_at: verifiedAt,
           updated_at: new Date().toISOString()
         })
-        .eq("id", user.id);
+        .eq("id", userId);
       if (profileError) return json({ error: "Could not update the primary wallet" }, 400, origin);
       return json({ ok: true, primary: true, wallet_id: wallet.id, address: normalizedWalletAddress }, 200, origin);
     }
@@ -149,9 +234,21 @@ Deno.serve(async (req) => {
         return json({ error: "Invalid wallet verification purpose" }, 400, origin);
       }
 
+      if (handoffContext) {
+        const { data: claimed, error: claimError } = await admin.from("wallet_connection_handoffs")
+          .update({ challenge_started_at: new Date().toISOString() })
+          .eq("id", handoffContext.id)
+          .is("challenge_started_at", null)
+          .is("consumed_at", null)
+          .gt("capability_expires_at", new Date().toISOString())
+          .select("id")
+          .maybeSingle();
+        if (claimError || !claimed) return json({ error: "This wallet handoff has already started or expired. Return to Web3Market and try again." }, 409, origin);
+      }
+
       // A profile-level wallet address must not silently move between accounts.
       const { data: profileOwner, error: profileLookupError } = await admin.from("profiles")
-        .select("id").ilike("wallet_address", normalized).neq("id", user.id).maybeSingle();
+        .select("id").ilike("wallet_address", normalized).neq("id", userId).maybeSingle();
       if (profileLookupError) return json({ error: "Could not check wallet ownership conflicts" }, 400, origin);
       if (profileOwner?.id) {
         return json({ error: "This wallet is already connected to another Web3Market account" }, 409, origin);
@@ -159,7 +256,7 @@ Deno.serve(async (req) => {
 
       let { data: wallet, error: walletLookupError } = await admin.from("wallets")
         .select("id,user_id,is_verified")
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .eq("chain_id", 56)
         .ilike("address", normalized)
         .maybeSingle();
@@ -169,12 +266,12 @@ Deno.serve(async (req) => {
         const { data: addressOwner, error: addressLookupError } = await admin.from("wallets")
           .select("id,user_id").eq("chain_id", 56).ilike("address", normalized).maybeSingle();
         if (addressLookupError) return json({ error: "Could not check wallet ownership conflicts" }, 400, origin);
-        if (addressOwner?.user_id && addressOwner.user_id !== user.id) {
+        if (addressOwner?.user_id && addressOwner.user_id !== userId) {
           return json({ error: "This wallet is already registered to another Web3Market account" }, 409, origin);
         }
         const { data: inserted, error: insertError } = await admin.from("wallets")
           .insert({
-            user_id: user.id,
+            user_id: userId,
             address: normalized,
             chain_id: 56,
             network: "bnb",
@@ -196,10 +293,10 @@ Deno.serve(async (req) => {
 
       const nonce = randomNonce();
       const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-      const message = buildChallenge(user.id, normalized, role as "buyer" | "seller", purpose, nonce, expiresAt);
+      const message = buildChallenge(userId, normalized, role as "buyer" | "seller", purpose, nonce, expiresAt);
       const { error: challengeError } = await admin.from("wallet_verifications").insert({
         wallet_id: wallet.id,
-        user_id: user.id,
+        user_id: userId,
         wallet_address: normalized,
         chain_id: 56,
         nonce,
@@ -214,6 +311,10 @@ Deno.serve(async (req) => {
 
     if (action !== "verify") return json({ error: "Unsupported wallet verification action" }, 400, origin);
 
+    if (handoffContext && !handoffContext.challenge_started_at) {
+      return json({ error: "Wallet handoff challenge was not started" }, 409, origin);
+    }
+
     const nonce = String(body.nonce || "");
     const message = String(body.message || "");
     const signature = String(body.signature || "").trim();
@@ -224,7 +325,7 @@ Deno.serve(async (req) => {
     const { data: challenge, error: challengeLookupError } = await admin.from("wallet_verifications")
       .select("id,wallet_id,user_id,wallet_address,chain_id,nonce,message,status,expires_at")
       .eq("nonce", nonce)
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("wallet_address", normalized)
       .eq("chain_id", 56)
       .maybeSingle();
@@ -240,7 +341,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: profileOwner, error: profileLookupError } = await admin.from("profiles")
-      .select("id").ilike("wallet_address", normalized).neq("id", user.id).maybeSingle();
+      .select("id").ilike("wallet_address", normalized).neq("id", userId).maybeSingle();
     if (profileLookupError) return json({ error: "Could not check wallet ownership conflicts" }, 400, origin);
     if (profileOwner?.id) {
       return json({ error: "This wallet is already connected to another Web3Market account" }, 409, origin);
@@ -250,7 +351,7 @@ Deno.serve(async (req) => {
     // verified. Replays and concurrent duplicate submissions fail at this step.
     const { data: consumed, error: consumeError } = await admin.rpc("w3m_consume_wallet_verification", {
       p_nonce: nonce,
-      p_user_id: user.id,
+      p_user_id: userId,
       p_wallet_address: normalized,
       p_chain_id: 56,
       p_signature: signature
@@ -267,16 +368,28 @@ Deno.serve(async (req) => {
         wallet_verified_at: verifiedAt,
         updated_at: verifiedAt
       })
-      .eq("id", user.id);
+      .eq("id", userId);
     if (profileUpdateError) {
       return json({ error: "Wallet proof was verified, but profile synchronization failed. Please retry or contact support." }, 500, origin);
+    }
+
+    if (handoffContext) {
+      const { data: consumedHandoff, error: handoffConsumeError } = await admin.from("wallet_connection_handoffs")
+        .update({ consumed_at: verifiedAt })
+        .eq("id", handoffContext.id)
+        .is("consumed_at", null)
+        .select("id")
+        .maybeSingle();
+      if (handoffConsumeError || !consumedHandoff) {
+        return json({ error: "Wallet proof was verified, but the handoff could not be closed. Please contact support if the dashboard does not refresh." }, 409, origin);
+      }
     }
 
     return json({
       ok: true,
       verified: true,
       address: normalized,
-      user_id: user.id,
+      user_id: userId,
       wallet_id: consumed.wallet_id,
       wallet_verified_at: verifiedAt
     }, 200, origin);
