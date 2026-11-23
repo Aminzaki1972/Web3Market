@@ -2,7 +2,7 @@
  * Wallet connection and message signing only; transaction methods are not requested.
  */
 import { createAppKit } from "https://esm.sh/@reown/appkit@1.8.24?bundle";
-import { EthersAdapter } from "https://esm.sh/@reown/appkit-adapter-ethers@1.8.24?bundle";
+import { EthersAdapter } from "https://esm.sh/@reown/appkit-adapter-ethers@1.8.24?bundle&deps=ethers@6.13.2";
 import { bsc } from "https://esm.sh/@reown/appkit@1.8.24/networks?bundle";
 
 (function () {
