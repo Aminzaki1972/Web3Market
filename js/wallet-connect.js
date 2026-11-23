@@ -16,10 +16,17 @@
   async function post(body, capabilityToken){
     const headers={"apikey":apiKey,"Content-Type":"application/json"};
     if(capabilityToken)headers["X-W3M-Wallet-Handoff"]=capabilityToken;
-    const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify(body),cache:"no-store",credentials:"omit"});
-    const data=await response.json().catch(()=>null);
-    if(!response.ok||!data||!data.ok)throw new Error(data?.error||("Wallet connection failed ("+response.status+")."));
-    return data;
+    const controller=typeof AbortController!=="undefined"?new AbortController():null;
+    const timer=controller?setTimeout(()=>controller.abort(),15000):null;
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify(body),cache:"no-store",credentials:"omit",signal:controller?controller.signal:undefined});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data||!data.ok)throw new Error(data?.error||("Wallet connection failed ("+response.status+")."));
+      return data;
+    }catch(error){
+      if(error?.name==="AbortError")throw new Error("The secure wallet service did not respond within 15 seconds. Check your connection and tap Retry.");
+      throw error;
+    }finally{if(timer)clearTimeout(timer)}
   }
   async function redeem(){
     if(!/^[0-9a-f]{64}$/.test(ticket))throw new Error("The secure wallet link is missing or invalid. Return to Web3Market and start again.");
@@ -30,18 +37,34 @@
     }
     capability=result.capability;
   }
+  function trustBrowserProvider(){
+    if(!/trustwallet|trust wallet/i.test(String(navigator.userAgent||"")+" "+String(navigator.vendor||"")))return null;
+    try{
+      const eth=window.ethereum;
+      if(!eth)return null;
+      if(eth.isTrust||eth.isTrustWallet)return eth;
+      if(Array.isArray(eth.providers)){
+        const match=eth.providers.find(p=>p&&(p.isTrust||p.isTrustWallet));
+        if(match)return match;
+      }
+      // This page is reached only through the explicit Trust Wallet handoff.
+      // In its own browser, the injected ethereum provider is the wallet bridge.
+      return eth;
+    }catch(error){console.warn("Trust Wallet injected provider lookup failed",error);return null}
+  }
   async function waitForProvider(){
     const wm=window.Web3MarketWalletManager;
     if(!wm)throw new Error("Wallet connection tools did not load. Refresh this page.");
     say("Opening the wallet connection inside Trust Wallet…");
     for(let i=0;i<80;i++){
       if(i%4===0){try{await wm.refreshWalletProviders()}catch(_){}}
-      const provider=wm.getDetected(walletName);
+      let provider=null;
+      try{provider=wm.getDetected(walletName)}catch(_){}
+      if(!provider&&String(walletName).toLowerCase()==="trust wallet")provider=trustBrowserProvider();
       if(provider)return provider;
       await new Promise(resolve=>setTimeout(resolve,250));
     }
-    retry.style.display="block";
-    throw new Error("Trust Wallet opened Web3Market, but its wallet provider is not available yet. Keep this page open and retry detection.");
+    throw new Error("Trust Wallet opened Web3Market, but its wallet provider is not visible yet. Keep this page open and retry detection.");
   }
   async function connect(){
     if(busy)return;
@@ -62,8 +85,8 @@
     }catch(error){
       console.error("Web3Market wallet handoff:",error);
       say(error?.message||"Wallet verification failed. Return to Web3Market and try again.");
-      if(/provider is not available/i.test(String(error?.message||"")))retry.style.display="block";
-      else if(capability)retry.style.display="none";
+      retry.textContent="Retry connection";
+      retry.style.display="block";
     }finally{
       busy=false;retry.disabled=false;
     }
