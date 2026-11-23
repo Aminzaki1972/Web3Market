@@ -62,6 +62,22 @@ BEGIN
   IF affected <> 1 THEN RAISE EXCEPTION 'first challenge claim should succeed'; END IF;
 
   UPDATE public.wallet_connection_handoffs
+     SET verification_nonce_hash=repeat('d',64)
+   WHERE id='11111111-1111-4111-8111-111111111111'
+     AND verification_nonce_hash IS NULL;
+  GET DIAGNOSTICS affected = ROW_COUNT;
+  IF affected <> 1 THEN RAISE EXCEPTION 'handoff must bind exactly one verification nonce hash'; END IF;
+
+  BEGIN
+    UPDATE public.wallet_connection_handoffs
+       SET verification_nonce_hash='not-a-sha256-hash'
+     WHERE id='11111111-1111-4111-8111-111111111111';
+    RAISE EXCEPTION 'malformed verification nonce hash should be rejected';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  UPDATE public.wallet_connection_handoffs
      SET challenge_started_at=now()
    WHERE id='11111111-1111-4111-8111-111111111111'
      AND challenge_started_at IS NULL AND consumed_at IS NULL;
