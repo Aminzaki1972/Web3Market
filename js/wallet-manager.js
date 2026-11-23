@@ -339,19 +339,20 @@
     return {ticket:data.ticket,expires_at:data.expires_at};
   }
 
-  function openWalletRoute(url, fallbackUrl, notice) {
+  function openWalletRoute(url, fallbackUrl, notice, targetWindow) {
     if (!url) return false;
 
     // Navigate synchronously from the wallet button's trusted click event.
     // A hidden anchor's programmatic click is blocked by some Android browsers
     // and wallet in-app browsers, making every wallet option appear unresponsive.
     var opened = false;
+    var destinationWindow = targetWindow && !targetWindow.closed ? targetWindow : window;
     try {
-      window.location.assign(url);
+      destinationWindow.location.assign(url);
       opened = true;
     } catch (e) {
       try {
-        window.location.href = url;
+        destinationWindow.location.href = url;
         opened = true;
       } catch (_) {}
     }
@@ -361,7 +362,7 @@
     if (fallbackUrl && fallbackUrl !== url) {
       setTimeout(function () {
         try {
-          if (document.visibilityState === "visible") window.location.assign(fallbackUrl);
+          if (destinationWindow === window && document.visibilityState === "visible") destinationWindow.location.assign(fallbackUrl);
         } catch (_) {
           try { window.location.href = fallbackUrl; } catch (__) {}
         }
@@ -374,7 +375,7 @@
     return opened;
   }
 
-  function launch(name, notice, handoffTicket) {
+  function launch(name, notice, handoffTicket, targetWindow) {
     var requested = String(name || "").trim();
     var n = requested.toLowerCase();
     var mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -436,7 +437,7 @@
     }
 
     if (notice) notice("Opening " + requested + " Web3 wallet…");
-    return openWalletRoute(route.app, route.fallback, notice);
+    return openWalletRoute(route.app, route.fallback, notice, targetWindow);
   }
 
   window.Web3MarketWalletManager = {
