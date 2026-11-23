@@ -127,9 +127,19 @@
   }
   function findByName(name) {
     var requested = String(name || "").toLowerCase().trim();
-    if (requested === "trust wallet" && isTrustWalletBrowser()) { var trustDetected = detect().trust; if (trustDetected) return trustDetected; }
-    var n = requested.split(" ")[0];
     var p = providers();
+    if (requested === "trust wallet") {
+      var trustDetected = detect().trust;
+      if (trustDetected) return trustDetected;
+      // The Trust Wallet in-app browser does not expose a consistent UA or
+      // provider label on every Android release. The deeplink return marker
+      // is explicit; when exactly one EIP-1193 provider is exposed, use it.
+      try {
+        var returnTarget = new URLSearchParams(location.search).get("wm_wallet");
+        if (String(returnTarget || "").toLowerCase() === "trust wallet" && p.length === 1) return p[0];
+      } catch (_) {}
+    }
+    var n = requested.split(" ")[0];
     for (var i = 0; i < p.length; i++) {
       var label = String((p[i].info && p[i].info.name) || p[i].name || "").toLowerCase();
       if (label.indexOf(n) !== -1) return p[i];
