@@ -138,7 +138,7 @@
       showModal(m);
     });
   }
-  function open(){
+  async function open(){
     const wm=manager();
     if(!wm)return;
     const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
@@ -158,7 +158,20 @@
       status.textContent=message||"";
       status.hidden=!message;
     };
-    const hasInjectedProvider=wm.listWallets().some(row=>!!row.provider);
+    // Yield one paint before touching wallet-provider objects. Some mobile
+    // wallet browsers expose injected providers through synchronous getters.
+    setInlineStatus("Preparing wallet connection…");
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    let walletRows=[];
+    try{
+      walletRows=wm.listWallets();
+      console.info("[W3M wallet diagnostic] provider discovery completed",walletRows.length);
+    }catch(error){
+      console.error("[W3M wallet diagnostic] provider discovery failed",error);
+      setInlineStatus("Wallet detection failed. The dashboard remains available; please reload and retry.");
+      return;
+    }
+    const hasInjectedProvider=walletRows.some(row=>!!row.provider);
     // Keep the dashboard interactive while the universal wallet module loads.
     // A full-screen overlay is shown only after the connector is ready.
     if(!window.Web3MarketReown&&!hasInjectedProvider){
@@ -180,8 +193,13 @@
     // Use Reown AppKit / WalletConnect for wallets that are not injected into
     // this browser, on both mobile and desktop.
     if(reown&&!hasInjectedProvider){
-      setInlineStatus("");
-      openUniversalConnect(m);
+      setInlineStatus("Opening secure wallet selector…");
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      try{openUniversalConnect(m)}
+      catch(error){
+        console.error("[W3M wallet diagnostic] AppKit open failed",error);
+        setInlineStatus("The wallet selector could not open. The dashboard remains available.");
+      }
       return;
     }
     if(!reown&&!hasInjectedProvider){
