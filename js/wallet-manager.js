@@ -32,7 +32,7 @@
           script = document.createElement("script");
           script.id = id;
           script.type = "module";
-          script.src = "/js/walletconnect-appkit.js?v=20261123-reown-4";
+          script.src = "/js/walletconnect-appkit.js?v=20261123-reown-5";
           script.addEventListener("load", function(){ finish(true); }, {once:true});
           script.addEventListener("error", function(){ finish(false); }, {once:true});
           document.head.appendChild(script);
