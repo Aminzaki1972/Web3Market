@@ -154,6 +154,9 @@
   function renderWalletRecords(card,rows,primaryAddress){
     let section=card.querySelector("#w3m-wallet-records");
     if(!section){section=document.createElement("div");section.id="w3m-wallet-records";section.style.cssText="margin-top:14px;padding-top:12px;border-top:1px solid #e5e7eb";card.appendChild(section)}
+    const signature=JSON.stringify({primary:String(primaryAddress||"").toLowerCase(),rows:rows.map(row=>[row.id,row.address,row.chain_id,row.is_verified,row.verified_at])});
+    if(section.dataset.renderSignature===signature)return;
+    section.dataset.renderSignature=signature;
     section.replaceChildren();
     const heading=document.createElement("div");heading.textContent="Your verified wallets";heading.style.cssText="font-size:12px;font-weight:800;color:#334155;margin-bottom:8px";section.appendChild(heading);
     if(!rows.length){const empty=document.createElement("div");empty.textContent="No wallet records yet.";empty.style.cssText="font-size:11px;color:#64748b";section.appendChild(empty);return}
