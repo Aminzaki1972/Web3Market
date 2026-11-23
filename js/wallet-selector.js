@@ -2,6 +2,9 @@
 (function(){
   const status=document.getElementById("status");
   const retry=document.getElementById("retry");
+  const manualCopy=document.getElementById("trust-manual-copy");
+  const manualHelp=document.getElementById("trust-manual-help");
+  const manualUrl=document.getElementById("trust-manual-url");
   const selected=new URLSearchParams(location.search).get("wallet")||"";
   let busy=false;
   const say=value=>{if(status)status.textContent=value};
@@ -95,7 +98,13 @@
       say("Preparing a secure one-time Trust Wallet handoff…");
       const handoff=await wm.createWalletHandoff("buyer","buyer_wallet_ownership");
       if(!handoff?.ticket)throw new Error("The secure Trust Wallet link could not be created. Please retry.");
-      say("Opening Trust Wallet. Approve only the free ownership signature; no funds will be moved.");
+      const manualTarget=new URL("/wallet-connect.html",location.origin);
+      manualTarget.searchParams.set("wm_wallet","Trust Wallet");
+      manualTarget.hash="handoff="+encodeURIComponent(handoff.ticket)+"&wallet="+encodeURIComponent("Trust Wallet");
+      if(manualUrl)manualUrl.value=manualTarget.toString();
+      if(manualCopy)manualCopy.hidden=false;
+      if(manualHelp)manualHelp.hidden=false;
+      say("Opening Trust Wallet. If it opens the home screen, use the secure-link copy option below and paste it into Trust Wallet Browser. Approve only the free ownership signature; no funds will be moved.");
       const opened=wm.launch("Trust Wallet",say,handoff.ticket,handoffWindow);
       if(!opened)throw new Error("Trust Wallet could not be opened. Keep this page open and retry.");
     }catch(error){
@@ -110,7 +119,22 @@
       retry.disabled=false;
     }
   }
-  document.getElementById("trust-direct")?.addEventListener("click",startTrustWallet);
+  manualCopy?.addEventListener("click",async()=>{
+    const value=manualUrl?.value||"";
+    if(!value)return;
+    try{
+      await navigator.clipboard.writeText(value);
+      say("Secure one-time link copied. Open Trust Wallet > Browser, paste it in the address bar, and continue. Never share this link.");
+    }catch(_){
+      if(manualUrl){
+        manualUrl.hidden=false;
+        manualUrl.focus();
+        manualUrl.select();
+      }
+      say("Select and copy the secure link shown below, then paste it into Trust Wallet > Browser. Never share this link.");
+    }
+  });
+    document.getElementById("trust-direct")?.addEventListener("click",startTrustWallet);
   retry?.addEventListener("click",start);
   start();
 })();
