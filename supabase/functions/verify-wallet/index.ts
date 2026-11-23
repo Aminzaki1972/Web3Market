@@ -109,11 +109,11 @@ Deno.serve(async (req) => {
     if (action === "challenge") {
       const role = String(body.role || "");
       const purpose = String(body.purpose || "");
-      if (
-        (role !== "buyer" && role !== "seller") ||
-        (role === "buyer" && purpose !== "buyer_wallet_ownership") ||
-        (role === "seller" && purpose !== "seller_wallet_ownership")
-      ) {
+      const validPurpose =
+        (role === "buyer" && purpose === "buyer_wallet_ownership") ||
+        (role === "seller" && purpose === "seller_wallet_ownership") ||
+        ((role === "buyer" || role === "seller") && purpose === "deal_room_wallet_ownership");
+      if (!validPurpose) {
         return json({ error: "Invalid wallet verification purpose" }, 400, origin);
       }
 
