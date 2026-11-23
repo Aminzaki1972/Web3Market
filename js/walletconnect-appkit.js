@@ -15,6 +15,7 @@ import {
   const NETWORK = networks.bsc;
   let pending = null;
   let processing = false;
+  let openWaiter = null;
 
   const metadata = {
     name: "Web3Market",
@@ -62,6 +63,18 @@ import {
   // AppKit 1.8.x exposes subscribeProviders (plural), with an EIP-155
   // provider map. The singular subscribeProvider API does not exist and
   // throws during initialization before the connect modal can be exposed.
+  // Wait for AppKit's public state stream before handing the screen over
+  // from Web3Market's chooser. This prevents a failed modal.open() from
+  // leaving the dashboard with no visible controls.
+  modal.subscribeState((state) => {
+    if (openWaiter && state && state.open === true) {
+      const waiter = openWaiter;
+      openWaiter = null;
+      clearTimeout(waiter.timer);
+      waiter.resolve(true);
+    }
+  });
+
   modal.subscribeProviders((providers) => {
     const provider = providers && providers.eip155;
     if (!pending || processing || !provider) return;
@@ -85,10 +98,30 @@ import {
           const task = pending;
           pending = null;
           deliver(provider, info && info.name, task);
-          return;
+          return Promise.resolve(true);
         }
       }
-      modal.open({ view: "Connect", namespace: "eip155" });
+      return new Promise((resolve, reject) => {
+        if (openWaiter) {
+          clearTimeout(openWaiter.timer);
+          openWaiter.reject(new Error("A wallet selector opening request was replaced."));
+          openWaiter = null;
+        }
+        const timer = setTimeout(() => {
+          if (openWaiter && openWaiter.resolve === resolve) {
+            openWaiter = null;
+            reject(new Error("The universal wallet selector did not become visible. Please choose a wallet again."));
+          }
+        }, 4000);
+        openWaiter = { resolve, reject, timer };
+        try {
+          modal.open({ view: "Connect", namespace: "eip155" });
+        } catch (error) {
+          clearTimeout(timer);
+          openWaiter = null;
+          reject(error);
+        }
+      });
     },
     isProvider(provider) {
       try { return !!provider && providerSet.has(provider); } catch (_) { return false; }
