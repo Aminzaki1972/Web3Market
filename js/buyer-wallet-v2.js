@@ -182,7 +182,13 @@
       const walletRows=walletQuery.error?[]:(walletQuery.data||[]);
       const addr=p?.wallet_address||"",verified=p?.wallet_verified===true,a=card.querySelector(".wallet-address"),t=card.querySelector(".wallet-text"),b=card.querySelector(".btn.full");
       renderWalletRecords(card,walletRows,addr);
-      if(a)a.textContent=addr?manager().short(addr):"Not connected";if(t)t.textContent=verified?"Connected and ownership verified.":addr?"Wallet connected, but ownership is not verified. Verify the wallet to continue.":"Connect and verify a Web3 wallet for buyer activity.";if(b){b.textContent=verified?"Disconnect":addr?"Verify Wallet":"Connect Wallet";b.disabled=false;b.removeAttribute("disabled");b.style.pointerEvents="auto";b.style.cursor="pointer";}
+      const stateSignature=addr.toLowerCase()+"|"+String(verified);
+      if(card.dataset.walletStateSignature!==stateSignature){
+        card.dataset.walletStateSignature=stateSignature;
+        if(a)a.textContent=addr?manager().short(addr):"Not connected";
+        if(t)t.textContent=verified?"Connected and ownership verified.":addr?"Wallet connected, but ownership is not verified. Verify the wallet to continue.":"Connect and verify a Web3 wallet for buyer activity.";
+        if(b){b.textContent=verified?"Disconnect":addr?"Verify Wallet":"Connect Wallet";b.disabled=false;b.removeAttribute("disabled");b.style.pointerEvents="auto";b.style.cursor="pointer";}
+      }
     }catch(e){console.warn("Web3Market wallet state:",e)}
   }
   async function disconnect(){
