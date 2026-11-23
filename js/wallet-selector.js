@@ -1,0 +1,71 @@
+"use strict";
+(function(){
+  const status=document.getElementById("status");
+  const retry=document.getElementById("retry");
+  const selected=new URLSearchParams(location.search).get("wallet")||"";
+  let busy=false;
+  const say=value=>{if(status)status.textContent=value};
+  async function waitForAuth(){
+    const wm=window.Web3MarketWalletManager;
+    for(let i=0;i<24;i++){
+      try{
+        const c=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
+        if(c?.auth){
+          const s=await c.auth.getSession();
+          if(s?.data?.session?.access_token){
+            const u=await c.auth.getUser();
+            if(u?.data?.user?.id)return true;
+          }
+        }
+        await window.Web3MarketSupabaseRestoreSession?.();
+      }catch(_){}
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    return false;
+  }
+  async function start(){
+    if(busy)return;
+    busy=true;retry.disabled=true;retry.style.display="none";
+    try{
+      const wm=window.Web3MarketWalletManager;
+      if(!wm)throw new Error("Wallet connection tools did not load. Refresh this page.");
+      if(!(await waitForAuth()))throw new Error("Your Web3Market login session could not be confirmed. Return to the dashboard and sign in again.");
+      say("Loading the supported wallet directory…");
+      if(!(await wm.ensureReown()))throw new Error("The secure wallet selector could not be initialized.");
+      const reown=window.Web3MarketReown;
+      if(!reown||typeof reown.openConnect!=="function")throw new Error("The wallet selector did not initialize correctly.");
+      say(selected?"Choose "+selected+" in the wallet selector.":"Choose a compatible wallet in the wallet selector.");
+      await reown.openConnect(async(provider,walletName)=>{
+        try{
+          say("Wallet selected. Requesting account access…");
+          const result=await wm.connectAndVerify(provider,walletName||selected||"WalletConnect",{
+            role:"buyer",purpose:"buyer_wallet_ownership",setNotice:say
+          });
+          if(!result?.verified)throw new Error("Wallet ownership could not be verified.");
+          const detail={address:result.address,walletName:walletName||selected||"WalletConnect"};
+          try{window.opener?.postMessage({type:"web3market:buyer-wallet-verified",detail},location.origin)}catch(_){}
+          say("Wallet ownership verified successfully. Your dashboard has been notified. No funds were moved.");
+          retry.style.display="none";
+        }catch(error){
+          console.error("[W3M isolated wallet selector] verification failed",error);
+          say(error?.message||"Wallet verification failed. Choose Retry to try again.");
+          retry.textContent="Retry wallet connection";
+          retry.style.display="block";
+        }
+      },error=>{
+        console.error("[W3M isolated wallet selector] provider error",error);
+        say(error?.message||"Wallet connection failed. You can retry.");
+        retry.textContent="Retry wallet selector";
+        retry.style.display="block";
+      });
+      say("Wallet selector is open. Choose your wallet to continue.");
+    }catch(error){
+      console.error("[W3M isolated wallet selector] initialization failed",error);
+      say(error?.message||"Could not initialize the wallet selector.");
+      retry.textContent="Retry wallet selector";
+      retry.style.display="block";
+    }finally{busy=false;retry.disabled=false}
+  }
+  retry?.addEventListener("click",start);
+  start();
+})();
