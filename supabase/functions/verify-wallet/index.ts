@@ -113,17 +113,22 @@ Deno.serve(async (req) => {
       if (walletError || !wallet || Number(wallet.chain_id) !== 56) {
         return json({ error: "Only your own verified BNB wallet can be selected as primary" }, 404, origin);
       }
+      const normalizedWalletAddress = String(wallet.address).toLowerCase();
+      const { data: existingProfile, error: existingProfileError } = await admin.from("profiles")
+        .select("id").ilike("wallet_address", normalizedWalletAddress).neq("id", user.id).maybeSingle();
+      if (existingProfileError) return json({ error: "Could not check primary wallet conflicts" }, 400, origin);
+      if (existingProfile?.id) return json({ error: "This wallet is already connected to another Web3Market account" }, 409, origin);
       const verifiedAt = wallet.verified_at || new Date().toISOString();
       const { error: profileError } = await admin.from("profiles")
         .update({
-          wallet_address: String(wallet.address).toLowerCase(),
+          wallet_address: normalizedWalletAddress,
           wallet_verified: true,
           wallet_verified_at: verifiedAt,
           updated_at: new Date().toISOString()
         })
         .eq("id", user.id);
       if (profileError) return json({ error: "Could not update the primary wallet" }, 400, origin);
-      return json({ ok: true, primary: true, wallet_id: wallet.id, address: String(wallet.address).toLowerCase() }, 200, origin);
+      return json({ ok: true, primary: true, wallet_id: wallet.id, address: normalizedWalletAddress }, 200, origin);
     }
 
     const address = String(body.address || "").trim();
@@ -146,7 +151,7 @@ Deno.serve(async (req) => {
 
       // A profile-level wallet address must not silently move between accounts.
       const { data: profileOwner, error: profileLookupError } = await admin.from("profiles")
-        .select("id").eq("wallet_address", normalized).neq("id", user.id).maybeSingle();
+        .select("id").ilike("wallet_address", normalized).neq("id", user.id).maybeSingle();
       if (profileLookupError) return json({ error: "Could not check wallet ownership conflicts" }, 400, origin);
       if (profileOwner?.id) {
         return json({ error: "This wallet is already connected to another Web3Market account" }, 409, origin);
