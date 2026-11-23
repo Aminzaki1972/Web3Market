@@ -37,6 +37,13 @@
       say(selected?"Choose "+selected+" in the wallet selector.":"Choose a compatible wallet in the wallet selector.");
       await reown.openConnect(async(provider,walletName)=>{
         try{
+          if(String(walletName||selected||"").toLowerCase().includes("trust wallet")){
+            // Reown's Trust Wallet entry opens its own mobile/browser chooser.
+            // Route it through the dedicated handoff instead, reserving a tab
+            // synchronously while this wallet-selection click is still active.
+            startTrustWallet();
+            return;
+          }
           say("Wallet selected. Requesting account access…");
           const result=await wm.connectAndVerify(provider,walletName||selected||"WalletConnect",{
             role:"buyer",purpose:"buyer_wallet_ownership",setNotice:say
@@ -68,6 +75,15 @@
   }
   async function startTrustWallet(){
     if(busy)return;
+    // Reserve the app-handoff tab immediately, before auth/network awaits.
+    // Android browsers often block a delayed window.open after an async fetch.
+    const handoffWindow=window.open("about:blank","_blank");
+    if(!handoffWindow){
+      say("Your browser blocked the secure Trust Wallet window. Allow pop-ups for this preview and tap Trust Wallet again.");
+      retry.textContent="Retry wallet selector";
+      retry.style.display="block";
+      return;
+    }
     busy=true;
     const trustButton=document.getElementById("trust-direct");
     if(trustButton)trustButton.disabled=true;
@@ -80,9 +96,10 @@
       const handoff=await wm.createWalletHandoff("buyer","buyer_wallet_ownership");
       if(!handoff?.ticket)throw new Error("The secure Trust Wallet link could not be created. Please retry.");
       say("Opening Trust Wallet. Approve only the free ownership signature; no funds will be moved.");
-      const opened=wm.launch("Trust Wallet",say,handoff.ticket,window);
+      const opened=wm.launch("Trust Wallet",say,handoff.ticket,handoffWindow);
       if(!opened)throw new Error("Trust Wallet could not be opened. Keep this page open and retry.");
     }catch(error){
+      try{if(!handoffWindow.closed)handoffWindow.close()}catch(_){}
       console.error("[W3M isolated Trust Wallet handoff]",error);
       say(error?.message||"Could not open the secure Trust Wallet handoff.");
       retry.textContent="Retry wallet selector";
