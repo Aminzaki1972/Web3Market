@@ -76,11 +76,13 @@
     if(String(name||"").toLowerCase()!=="trust wallet"){
       closeModal(m);wm.launch(name,notice);return;
     }
+    let handoffWindow=null;
+    try{handoffWindow=window.open("about:blank","_blank");if(handoffWindow){handoffWindow.document.title="Web3Market wallet connection";handoffWindow.document.body.textContent="Preparing your secure Trust Wallet connection…";}}catch(_){}
     try{
       if(notice)notice.textContent="Preparing a secure one-time handoff to Trust Wallet…";
       const handoff=await wm.createWalletHandoff("buyer","buyer_wallet_ownership");
-      if(notice)notice.textContent="Opening Trust Wallet. Your ownership signature will appear there; no code needs to be copied.";
-      wm.launch(name,notice,handoff.ticket);
+      if(notice)notice.textContent="Trust Wallet is opening. Your ownership signature will appear there; no code needs to be copied.";
+      wm.launch(name,notice,handoff.ticket,handoffWindow);
     }catch(error){
       if(notice)notice.textContent=error?.message||"Could not prepare the secure wallet handoff. Please retry.";
       showModal(m);
