@@ -158,7 +158,7 @@
     if(section.dataset.renderSignature===signature)return;
     section.dataset.renderSignature=signature;
     section.replaceChildren();
-    const heading=document.createElement("div");heading.textContent="Your verified wallets";heading.style.cssText="font-size:12px;font-weight:800;color:#334155;margin-bottom:8px";section.appendChild(heading);
+    const heading=document.createElement("div");heading.textContent="Your connected wallets";heading.style.cssText="font-size:12px;font-weight:800;color:#334155;margin-bottom:8px";section.appendChild(heading);
     if(!rows.length){const empty=document.createElement("div");empty.textContent="No wallet records yet.";empty.style.cssText="font-size:11px;color:#64748b";section.appendChild(empty);return}
     rows.forEach(row=>{
       const line=document.createElement("div");line.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #f1f5f9";
