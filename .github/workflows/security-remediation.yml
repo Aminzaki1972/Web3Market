@@ -7,6 +7,7 @@ on:
       - 'js/deal-checkout.js'
       - 'js/deal-room.js'
       - 'js/seller-wallet.js'
+      - 'js/wallet-manager.js'
       - 'js/ai-passport-history.js'
       - 'js/auth.js'
       - 'js/delete-account.js'
@@ -24,6 +25,7 @@ on:
       - 'project.html'
       - 'seller-dashboard.html'
       - 'supabase/functions/w3m-code-audit/**'
+      - 'supabase/functions/verify-wallet/**'
       - 'supabase/migrations/**'
       - 'tests/security/**'
       - '.github/workflows/security-remediation.yml'
@@ -104,3 +106,37 @@ jobs:
           curl -fsSL 'https://cdn.jsdelivr.net/npm/ethers@6.15.0/dist/ethers.umd.min.js' -o "$work/ethers-cdn.js"
           cmp "$work/ethers/package/dist/ethers.umd.min.js" "$work/ethers-cdn.js"
           echo "ETHERS_SRI=sha384-$(openssl dgst -sha384 -binary "$work/ethers-cdn.js" | openssl base64 -A)"
+
+  wallet-verification-migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test wallet nonce migration on disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/security/wallet-verification-nonce.sql
+
+  verify-wallet-deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check verify-wallet Edge Function
+        run: deno check supabase/functions/verify-wallet/index.ts
