@@ -138,6 +138,23 @@
       showModal(m);
     });
   }
+  async function chooseWallet(name,m){
+    const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
+    if(notice)notice.textContent="Checking whether "+name+" is available in this wallet browser…";
+    try{
+      await wm.refreshWalletProviders();
+      const provider=wm.getDetected(name);
+      if(provider){
+        if(notice)notice.textContent=name+" detected. Requesting wallet approval…";
+        await connect({provider},name,m);
+        return;
+      }
+    }catch(error){
+      console.warn("[W3M wallet] injected provider lookup failed; using WalletConnect",error);
+    }
+    if(notice)notice.textContent=name+" is not injected in this browser. Opening the universal WalletConnect selector…";
+    openUniversalConnect(m);
+  }
   function open(){
     const wm=manager();
     if(!wm){
@@ -162,10 +179,7 @@
       const b=document.createElement("button");
       b.type="button";b.className="w3m-wallet-option";
       b.innerHTML='<span class="w3m-wallet-icon">◈</span><span style="flex:1"><strong>'+wm.esc(choice.name)+'</strong><small>'+wm.esc(choice.hint)+'</small></span><span class="w3m-wallet-arrow">›</span>';
-      activate(b,()=>{
-        if(notice)notice.textContent="Opening the secure wallet connection…";
-        openUniversalConnect(m);
-      });
+      activate(b,()=>{chooseWallet(choice.name,m)});
       list.appendChild(b);
     });
     const all=document.createElement("button");
