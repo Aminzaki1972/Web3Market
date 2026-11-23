@@ -18,30 +18,28 @@
   function ensureReown() {
     if (window.Web3MarketReown) return Promise.resolve(true);
     if (!reownLoadPromise) {
-      reownLoadPromise = new Promise(function(resolve) {
-        var id = "web3market-reown-appkit-module";
-        var script = document.getElementById(id);
-        var settled = false;
-        function finish(ok) {
-          if (settled) return;
-          settled = true;
-          resolve(!!(ok && window.Web3MarketReown));
-          if (!window.Web3MarketReown && script && script.parentNode) script.parentNode.removeChild(script);
-        }
-        if (!script) {
-          script = document.createElement("script");
-          script.id = id;
-          script.type = "module";
-          script.src = "/js/walletconnect-appkit.js?v=20261123-reown-6";
-          script.addEventListener("load", function(){ finish(true); }, {once:true});
-          script.addEventListener("error", function(){ finish(false); }, {once:true});
-          document.head.appendChild(script);
-        } else {
-          script.addEventListener("load", function(){ finish(true); }, {once:true});
-          script.addEventListener("error", function(){ finish(false); }, {once:true});
-        }
-        setTimeout(function(){ finish(!!window.Web3MarketReown); }, 20000);
-      }).finally(function(){ if (!window.Web3MarketReown) reownLoadPromise = null; });
+      // Dynamic import gives us the actual module evaluation result (including
+      // CDN/import errors), rather than relying on a module script element's
+      // load event which can leave the UI waiting without a useful diagnosis.
+      var moduleUrl = "/js/walletconnect-appkit.js?v=20261123-reown-7";
+      var timeout = new Promise(function (_, reject) {
+        setTimeout(function () {
+          reject(new Error("Wallet selector initialization timed out while loading Reown. The external wallet service may be blocked or too slow in this browser."));
+        }, 15000);
+      });
+      reownLoadPromise = Promise.race([
+        import(moduleUrl).then(function () {
+          if (!window.Web3MarketReown) {
+            throw new Error("Reown module loaded but did not expose the wallet connection service. Check the module configuration.");
+          }
+          return true;
+        }),
+        timeout
+      ]).catch(function (error) {
+        reownLoadPromise = null;
+        console.error("[W3M wallet] Reown module initialization failed", error);
+        throw error;
+      });
     }
     return reownLoadPromise;
   }
