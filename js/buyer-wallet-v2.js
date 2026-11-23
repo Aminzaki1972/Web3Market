@@ -94,7 +94,7 @@
     if(!wm){notice.textContent="Wallet connection is unavailable. Please refresh the page.";return}
     try{
       const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
-      if(isMobile && !entry.provider){await startWalletHandoff(name,m);return}
+      if(!entry.provider)throw new Error("Wallet provider was not supplied by the selected connection method. Please choose a wallet again.")
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
       if(button){button.disabled=true;button.textContent="Connecting…"}
       const result=await wm.connectAndVerify(entry.provider,name,{role:"buyer",purpose:"buyer_wallet_ownership",setNotice:v=>{notice.textContent=v}});
@@ -126,21 +126,33 @@
     `;
     document.head.appendChild(style);
   }
+  function openUniversalConnect(m){
+    const reown=window.Web3MarketReown,notice=m.querySelector("#buyerWalletNotice");
+    if(!reown){
+      if(notice)notice.textContent="Universal wallet connection is temporarily unavailable. Refresh the page and try again.";
+      showModal(m);return;
+    }
+    closeModal(m);
+    reown.openConnect((provider,walletName)=>connect({provider},walletName||"WalletConnect",m),err=>{
+      if(notice)notice.textContent=err?.message||"Wallet connection failed. Choose another wallet and retry.";
+      showModal(m);
+    });
+  }
   function open(){
     const reown=window.Web3MarketReown;
     const wm=manager();
-    // Prefer an injected provider inside a wallet's own browser. Reown's
-    // external-wallet handoff can reload the page and lose its in-memory
-    // callback; the injected provider path avoids that redirect entirely.
-    const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
+    // Use Reown AppKit / WalletConnect for wallets that are not injected into
+    // this browser, on both mobile and desktop. This avoids app-specific
+    // redirects that lose the signed-in browser session.
     const hasInjectedProvider=!!(wm&&wm.listWallets().some(row=>!!row.provider));
-    if(reown&&!hasInjectedProvider&&!isMobile){
-      const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
-      reown.openConnect((provider,walletName)=>connect({provider},walletName,m),err=>{
-        if(notice)notice.textContent=err?.message||"Wallet connection failed.";
-        showModal(m);
-      });
+    if(reown&&!hasInjectedProvider){
+      openUniversalConnect(ensureModal());
       return;
+    }
+    if(!reown&&!hasInjectedProvider){
+      const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
+      if(notice)notice.textContent="Universal wallet connection could not load. Refresh the page and retry.";
+      showModal(m);return;
     }
     ensureBuyerWalletStyles();
     if(!wm)return;const m=ensureModal(),list=m.querySelector("#buyerWalletList");list.innerHTML="";
@@ -150,8 +162,7 @@
       activate(b,()=>{
         const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
         if(row.provider) connect({provider:row.provider},row.name,m);
-        else if(mobile){startWalletHandoff(row.name,m)}
-        else{const notice=m.querySelector("#buyerWalletNotice");if(notice)notice.textContent="Open "+row.name+" in its browser or install the wallet app, then return here.";wm.launch(row.name,notice)}
+        else{openUniversalConnect(m)}
       });
       list.appendChild(b);
     });
@@ -166,8 +177,9 @@
       const {data:{session}}=await sb.auth.getSession();
       if(!session?.access_token)throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
       const config=window.Web3MarketSupabase?.getConfig?.()||{};
-      const endpoint=(config.url||"https://hzhqlexnhtukfljcvnyd.supabase.co")+"/functions/v1/verify-wallet";
-      const headers={apikey:config.publishableKey||"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"};
+      if(!config.url||!config.publishableKey)throw new Error("Wallet service configuration is unavailable.");
+      const endpoint=config.url+"/functions/v1/verify-wallet";
+      const headers={apikey:config.publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"};
       const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({action:"set-primary",wallet_id:walletId}),cache:"no-store"});
       const data=await response.json().catch(()=>null);
       if(!response.ok||!data?.ok||!data?.primary)throw new Error(data?.error||"Could not select the primary wallet.");
@@ -222,7 +234,9 @@
       const c=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
       const {data:{session}}=await c.auth.getSession();
       if(!session?.access_token)throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
-      const r=await fetch("https://hzhqlexnhtukfljcvnyd.supabase.co/functions/v1/verify-wallet",{method:"POST",headers:{apikey:"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"disconnect"})});
+      const config=window.Web3MarketSupabase?.getConfig?.()||{};
+      if(!config.url||!config.publishableKey)throw new Error("Wallet service configuration is unavailable.");
+      const r=await fetch(config.url+"/functions/v1/verify-wallet",{method:"POST",headers:{apikey:config.publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"disconnect"})});
       const data=await r.json().catch(()=>null);
       if(!r.ok||!data?.disconnected)throw new Error(data?.error||"Wallet disconnect failed.");
       await refresh();if(notice)notice.textContent="Wallet disconnected from your Buyer profile.";
