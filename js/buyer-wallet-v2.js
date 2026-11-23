@@ -110,7 +110,12 @@
   }
   function open(){
     const reown=window.Web3MarketReown;
-    if(reown){
+    const wm=manager();
+    // Prefer an injected provider inside a wallet's own browser. Reown's
+    // external-wallet handoff can reload the page and lose its in-memory
+    // callback; the injected provider path avoids that redirect entirely.
+    const hasInjectedProvider=!!(wm&&wm.listWallets().some(row=>!!row.provider));
+    if(reown&&!hasInjectedProvider){
       const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
       reown.openConnect((provider,walletName)=>connect({provider},walletName,m),err=>{
         if(notice)notice.textContent=err?.message||"Wallet connection failed.";
@@ -119,7 +124,7 @@
       return;
     }
     ensureBuyerWalletStyles();
-    const wm=manager();if(!wm)return;const m=ensureModal(),list=m.querySelector("#buyerWalletList");list.innerHTML="";
+    if(!wm)return;const m=ensureModal(),list=m.querySelector("#buyerWalletList");list.innerHTML="";
     wm.listWallets().forEach(row=>{
       const b=document.createElement("button");b.type="button";b.className="w3m-wallet-option";b.style.cssText="touch-action:manipulation;pointer-events:auto;position:relative;z-index:2";
       b.innerHTML='<span class="w3m-wallet-icon" style="pointer-events:none">'+(row.icon?'<img src="'+wm.esc(row.icon)+'" alt="">':'◈')+'</span><span style="flex:1;pointer-events:none"><strong>'+wm.esc(row.name)+'</strong><small>'+(row.detected?"Detected on this device":"Open wallet app / browser")+'</small></span><span class="w3m-wallet-arrow" style="pointer-events:none">›</span>';
