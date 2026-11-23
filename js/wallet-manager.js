@@ -222,8 +222,11 @@
     var role = opts.role || "seller";
     var purpose = opts.purpose || "wallet_ownership";
     if ((role !== "buyer" && role !== "seller") ||
-        (role === "buyer" && purpose !== "buyer_wallet_ownership") ||
-        (role === "seller" && purpose !== "seller_wallet_ownership")) {
+        !(
+          (role === "buyer" && purpose === "buyer_wallet_ownership") ||
+          (role === "seller" && purpose === "seller_wallet_ownership") ||
+          purpose === "deal_room_wallet_ownership"
+        )) {
       throw new Error("Invalid wallet verification purpose.");
     }
 
