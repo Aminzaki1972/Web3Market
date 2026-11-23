@@ -66,22 +66,26 @@ import { bsc } from "https://esm.sh/@reown/appkit@1.8.24/networks?bundle";
       .finally(() => { processing = false; });
   }
 
-  modal.subscribeProvider((state) => {
-    if (!pending || processing || !state || !state.isConnected || !state.provider) return;
+  // AppKit 1.8.x exposes subscribeProviders (plural), with an EIP-155
+  // provider map. The singular subscribeProvider API does not exist and
+  // throws during initialization before the connect modal can be exposed.
+  modal.subscribeProviders((providers) => {
+    const provider = providers && providers.eip155;
+    if (!pending || processing || !provider) return;
     const task = pending;
     pending = null;
-    const info = modal.getWalletInfo ? modal.getWalletInfo() : null;
+    const info = modal.getWalletInfo ? modal.getWalletInfo("eip155") : null;
     const walletName = info && info.name
       ? info.name
       : (modal.getWalletProviderType && modal.getWalletProviderType()) || "WalletConnect";
-    deliver(state.provider, walletName, task);
+    deliver(provider, walletName, task);
   });
 
   window.Web3MarketReown = Object.freeze({
     openConnect(onConnect, onError) {
       if (typeof onConnect !== "function") throw new TypeError("A wallet connection callback is required.");
       pending = { onConnect, onError };
-      if (modal.getIsConnected && modal.getIsConnected()) {
+      if (modal.getIsConnectedState && modal.getIsConnectedState()) {
         const provider = modal.getWalletProvider && modal.getWalletProvider();
         const info = modal.getWalletInfo ? modal.getWalletInfo() : null;
         if (provider) {
