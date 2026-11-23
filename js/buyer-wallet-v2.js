@@ -130,7 +130,7 @@
     `;
     document.head.appendChild(style);
   }
-  async function openUniversalConnect(m){
+  async function openUniversalConnect(m,fallbackWalletName){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
     if(notice)notice.textContent="Loading the secure universal wallet connection…";
     try{
@@ -147,7 +147,16 @@
       closeModal(m);
     }catch(error){
       console.error("[W3M wallet] universal connection initialization failed",error);
-      if(notice)notice.textContent=error?.message||"Universal wallet connection is temporarily unavailable.";
+      // If AppKit/CDN rendering is unavailable on mobile, do not leave a
+      // selected wallet apparently inert. Route that exact wallet through its
+      // official app link; the user can return and retry WalletConnect later.
+      const mobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
+      if(fallbackWalletName && mobile && wm && typeof wm.launch==="function"){
+        if(notice)notice("Universal selector unavailable. Opening "+fallbackWalletName+" directly…");
+        const opened=wm.launch(fallbackWalletName,notice);
+        if(opened){closeModal(m);return}
+      }
+      if(notice)notice(error?.message||"Universal wallet connection is temporarily unavailable.");
       showModal(m);
     }
   }
@@ -174,7 +183,7 @@
       return;
     }
     if(notice)notice.textContent=name+" is not injected in this browser. Opening the universal WalletConnect selector…";
-    await openUniversalConnect(m);
+    await openUniversalConnect(m,name);
   }
   function open(){
     const wm=manager();
