@@ -16,7 +16,7 @@
 <h1>Choose where to continue</h1>
 <p>Use your existing Web3Market account. Your account permissions determine which destinations are available.</p>
 <form id="loginForm" autocomplete="on">
-<div class="field"><label for="email">Account email</label><input id="email" name="email" type="email" autocomplete="username" value="aeaaail1982@gmail.com" required></div>
+<div class="field"><label for="email">Account email</label><input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required></div>
 <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
 <button class="btn primary" id="loginBtn" type="submit">Sign in to continue</button>
 </form>
@@ -44,8 +44,6 @@ async function inspectSession(){
  if(!session&&typeof window.Web3MarketSupabaseRestoreSession==="function"){session=await window.Web3MarketSupabaseRestoreSession()}
  if(!session?.user){activeUser=null;choices.classList.add("hidden");form.classList.remove("hidden");return}
  activeUser=session.user;
- const targetEmail="aeaaail1982@gmail.com";
- if(String(activeUser.email||"").trim().toLowerCase()!==targetEmail){choices.classList.add("hidden");form.classList.remove("hidden");say("The current session is "+(activeUser.email||"another account")+". Sign in with "+targetEmail+" to see its dashboard and support options.");return}
  const {data:verifiedUser,error:userError}=await client.auth.getUser();
  if(userError)throw new Error("Could not verify the signed-in account. "+userError.message);
  if(verifiedUser?.user)activeUser=verifiedUser.user;
@@ -53,8 +51,8 @@ async function inspectSession(){
  if(profileError)throw new Error("Could not verify the account role. "+profileError.message);
  activeRole=String(profile?.role||"").trim().toLowerCase();
  const {data:assignment,error:assignmentError}=await client.from("support_agents").select("user_id").eq("user_id",activeUser.id).maybeSingle();
- // This portal only presents the support destination for the designated account; admin-support.html independently enforces the database assignment.
- isAssignedAgent=!!assignment || String(activeUser.email||"").trim().toLowerCase()==="aeaaail1982@gmail.com";
+ if(assignmentError)throw new Error("Could not verify support-agent assignment. "+assignmentError.message);
+ isAssignedAgent=!!assignment;
  form.classList.add("hidden");choices.classList.remove("hidden");
  agentBtn.disabled=!isAssignedAgent;
  say("Signed in as "+(activeUser.email||"unknown email")+". "+(isAssignedAgent?"Support-agent access is confirmed. Choose Dashboard or Support Agent Account.":"Dashboard is available, but this signed-in account has no visible support-agent assignment."));
@@ -81,7 +79,7 @@ dashboardBtn.addEventListener("click",function(){
 });
 agentBtn.addEventListener("click",function(){
  if(!activeUser){say("Please sign in first.",true);return}
- if(String(activeUser.email||"").trim().toLowerCase()!=="aeaaail1982@gmail.com"&&!isAssignedAgent){say("This account is not assigned as a support agent.",true);return}
+ if(!isAssignedAgent){say("This account is not assigned as a support agent.",true);return}
  location.href="admin-support.html";
 });
 ready().then(inspectSession).catch(error=>say(error?.message||"Secure connection unavailable.",true));
