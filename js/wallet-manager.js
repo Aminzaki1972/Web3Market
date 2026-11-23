@@ -127,6 +127,23 @@
   }
   function findByName(name) {
     var requested = String(name || "").toLowerCase().trim();
+    var n = requested.split(" ")[0];
+    // Prefer EIP-6963 providers already announced by the wallet browser.
+    // This avoids touching potentially blocking legacy window.ethereum getters
+    // when a wallet has supplied a standards-based provider.
+    var announcedMatch = announcedProviders.find(function (provider) {
+      var info = provider && provider._web3marketEip6963Info;
+      var label = String((info && info.name) || (provider && provider.name) || "").toLowerCase();
+      var rdns = String((info && info.rdns) || "").toLowerCase();
+      if (requested === "trust wallet") return /trust/.test(label) || /trust/.test(rdns);
+      if (requested === "metamask") return /metamask/.test(label) || /metamask/.test(rdns);
+      if (requested === "binance wallet") return /binance/.test(label) || /binance/.test(rdns);
+      if (requested === "okx wallet") return /okx/.test(label) || /okx/.test(rdns);
+      if (requested === "safepal") return /safepal/.test(label) || /safepal/.test(rdns);
+      if (requested === "coinbase wallet") return /coinbase/.test(label) || /coinbase/.test(rdns);
+      return label.indexOf(n) !== -1 || rdns.indexOf(n) !== -1;
+    });
+    if (announcedMatch) return announcedMatch;
     var p = providers();
     if (requested === "trust wallet") {
       var trustDetected = detect().trust;
