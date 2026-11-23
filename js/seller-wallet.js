@@ -122,6 +122,41 @@
     if(notice)notice.textContent=target+" opened, but its provider was not detected. Open this page inside the wallet browser, then tap Connect Wallet.";
     renderModal();
   }
+  async function makePrimaryWallet(walletId){
+    const notice=document.getElementById("walletNotice");
+    try{
+      const sb=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session?.access_token)throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
+      const config=window.Web3MarketSupabase?.getConfig?.()||{};
+      const endpoint=(config.url||"https://hzhqlexnhtukfljcvnyd.supabase.co")+"/functions/v1/verify-wallet";
+      const headers={apikey:config.publishableKey||"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"};
+      const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({action:"set-primary",wallet_id:walletId}),cache:"no-store"});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data?.ok||!data?.primary)throw new Error(data?.error||"Could not select the primary wallet.");
+      if(notice)notice.textContent="Primary wallet updated.";
+      await loadWalletState();
+    }catch(error){if(notice)notice.textContent=error?.message||"Could not select the primary wallet."}
+  }
+  function renderWalletRecords(container,rows,primaryAddress){
+    let section=container.querySelector("#w3m-seller-wallet-records");
+    if(!section){section=document.createElement("div");section.id="w3m-seller-wallet-records";section.style.cssText="width:100%;margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb";container.appendChild(section)}
+    section.replaceChildren();
+    const heading=document.createElement("div");heading.textContent="Your verified wallets";heading.style.cssText="font-size:12px;font-weight:800;color:#334155;margin-bottom:8px";section.appendChild(heading);
+    if(!rows.length){const empty=document.createElement("div");empty.textContent="No wallet records yet.";empty.style.cssText="font-size:11px;color:#64748b";section.appendChild(empty);return}
+    rows.forEach(row=>{
+      const line=document.createElement("div");line.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #f1f5f9";
+      const details=document.createElement("div");details.style.cssText="min-width:0;display:flex;flex-direction:column;gap:3px";
+      const address=document.createElement("strong");address.textContent=wmShort(row.address);address.style.cssText="font-size:12px;color:#1e293b";
+      const meta=document.createElement("small");meta.textContent=(Number(row.chain_id)===56?"BNB Smart Chain":"Chain "+row.chain_id)+" · "+(row.is_verified?"Verified":"Pending");meta.style.cssText="font-size:10px;color:#64748b";
+      details.append(address,meta);line.appendChild(details);
+      const isPrimary=String(row.address).toLowerCase()===String(primaryAddress||"").toLowerCase();
+      const action=document.createElement("button");action.type="button";action.textContent=isPrimary?"Primary":"Make primary";action.disabled=isPrimary||row.is_verified!==true;
+      action.style.cssText="flex:0 0 auto;border:1px solid #cbd5e1;border-radius:8px;padding:6px 9px;background:#fff;color:#334155;font-size:10px;font-weight:700";
+      if(!action.disabled)action.addEventListener("click",()=>makePrimaryWallet(row.id));
+      line.appendChild(action);section.appendChild(line);
+    });
+  }
   async function loadWalletState(){
     try{
       const sb=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
@@ -131,6 +166,8 @@
       const {data:profile}=await sb.from("profiles").select("wallet_address,wallet_verified,role").eq("id",user.id).maybeSingle();
       const actions=document.querySelector(".wallet-actions"), button=document.getElementById("connectSellerWallet"), addressEl=document.getElementById("sellerWalletAddress"), statusEl=document.getElementById("sellerWalletStatus");
       if(!actions||!button||!profile)return;
+      const walletQuery=await sb.from("wallets").select("id,address,chain_id,is_verified,verified_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false});
+      renderWalletRecords(actions,walletQuery.error?[]:(walletQuery.data||[]),profile.wallet_address||"");
       // Wallet action must always remain user-clickable; only the connection flow may temporarily disable it.
       button.disabled=false;
       button.removeAttribute("disabled");
