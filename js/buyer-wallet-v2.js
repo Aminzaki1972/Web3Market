@@ -142,18 +142,37 @@
     const wm=manager();
     if(!wm)return;
     const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
+    const card=document.querySelector(".wallet-card");
+    const setInlineStatus=message=>{
+      if(!card)return;
+      let status=card.querySelector("#buyerWalletLoadingStatus");
+      if(!status){
+        status=document.createElement("div");
+        status.id="buyerWalletLoadingStatus";
+        status.setAttribute("role","status");
+        status.setAttribute("aria-live","polite");
+        status.style.cssText="margin-top:10px;padding:9px 11px;border-radius:9px;background:#eef2ff;color:#3730a3;font-size:12px;line-height:1.5";
+        const button=card.querySelector(".btn.full");
+        if(button)button.insertAdjacentElement("afterend",status);else card.appendChild(status);
+      }
+      status.textContent=message||"";
+      status.hidden=!message;
+    };
     const hasInjectedProvider=wm.listWallets().some(row=>!!row.provider);
-    // Load Reown on demand as well as during boot. The button stays bound even
-    // when a CDN/module import is slow, and the user receives visible feedback.
+    // Keep the dashboard interactive while the universal wallet module loads.
+    // A full-screen overlay is shown only after the connector is ready.
     if(!window.Web3MarketReown&&!hasInjectedProvider){
-      if(notice)notice.textContent="Loading universal wallet connection…";
-      showModal(m);
+      setInlineStatus("Loading universal wallet connection…");
       wm.ensureReown().then(loaded=>{
-        if(loaded&&window.Web3MarketReown)openUniversalConnect(m);
-        else if(notice)notice.textContent="Universal wallet connection could not load. Check your connection and retry.";
+        if(loaded&&window.Web3MarketReown){
+          setInlineStatus("");
+          openUniversalConnect(m);
+        }else{
+          setInlineStatus("Universal wallet connection could not load. The dashboard is still available; please retry.");
+        }
       }).catch(error=>{
         console.error("Reown AppKit load failed:",error);
-        if(notice)notice.textContent="Universal wallet connection failed to initialize. Please retry.";
+        setInlineStatus("Universal wallet connection failed to initialize. The dashboard is still available; please retry.");
       });
       return;
     }
@@ -161,20 +180,21 @@
     // Use Reown AppKit / WalletConnect for wallets that are not injected into
     // this browser, on both mobile and desktop.
     if(reown&&!hasInjectedProvider){
+      setInlineStatus("");
       openUniversalConnect(m);
       return;
     }
     if(!reown&&!hasInjectedProvider){
-      if(notice)notice.textContent="Universal wallet connection is unavailable. Please retry.";
-      showModal(m);return;
+      setInlineStatus("Universal wallet connection is unavailable. The dashboard is still available.");
+      return;
     }
+    setInlineStatus("");
     ensureBuyerWalletStyles();
     if(!wm)return;const list=m.querySelector("#buyerWalletList");list.innerHTML="";
     wm.listWallets().forEach(row=>{
       const b=document.createElement("button");b.type="button";b.className="w3m-wallet-option";b.style.cssText="touch-action:manipulation;pointer-events:auto;position:relative;z-index:2";
       b.innerHTML='<span class="w3m-wallet-icon" style="pointer-events:none">'+(row.icon?'<img src="'+wm.esc(row.icon)+'" alt="">':'◈')+'</span><span style="flex:1;pointer-events:none"><strong>'+wm.esc(row.name)+'</strong><small>'+(row.detected?"Detected on this device":"Open wallet app / browser")+'</small></span><span class="w3m-wallet-arrow" style="pointer-events:none">›</span>';
       activate(b,()=>{
-        const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
         if(row.provider) connect({provider:row.provider},row.name,m);
         else{openUniversalConnect(m)}
       });
