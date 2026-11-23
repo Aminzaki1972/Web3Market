@@ -327,12 +327,25 @@
   async function createWalletHandoff(role, purpose) {
     var auth = await getAuth();
     if (!auth) throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
-    var response = await fetch(VERIFY_FN, {
-      method:"POST",
-      headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+auth.session.access_token,"Content-Type":"application/json"},
-      body:JSON.stringify({action:"handoff-create",role:role,purpose:purpose}),
-      cache:"no-store"
-    });
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = controller ? setTimeout(function(){controller.abort();}, 12000) : null;
+    var response;
+    try {
+      response = await fetch(VERIFY_FN, {
+        method:"POST",
+        headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+auth.session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({action:"handoff-create",role:role,purpose:purpose}),
+        cache:"no-store",
+        signal:controller ? controller.signal : undefined
+      });
+    } catch (error) {
+      if (error && error.name === "AbortError") {
+        throw new Error("The secure Trust Wallet handoff service did not respond within 12 seconds. Please retry.");
+      }
+      throw new Error("Could not reach the secure Trust Wallet handoff service. Check your connection and retry.");
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     var data = await response.json().catch(function(){return null;});
     if (!response.ok || !data || !data.ok || !/^[0-9a-f]{64}$/.test(String(data.ticket || ""))) {
       throw new Error((data && data.error) || "Could not prepare the secure wallet handoff.");
