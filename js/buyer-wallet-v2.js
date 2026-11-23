@@ -71,12 +71,27 @@
     }
     return false;
   }
+  async function startWalletHandoff(name,m){
+    const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
+    if(String(name||"").toLowerCase()!=="trust wallet"){
+      closeModal(m);wm.launch(name,notice);return;
+    }
+    try{
+      if(notice)notice.textContent="Preparing a secure one-time handoff to Trust Wallet…";
+      const handoff=await wm.createWalletHandoff("buyer","buyer_wallet_ownership");
+      if(notice)notice.textContent="Opening Trust Wallet. Your ownership signature will appear there; no code needs to be copied.";
+      wm.launch(name,notice,handoff.ticket);
+    }catch(error){
+      if(notice)notice.textContent=error?.message||"Could not prepare the secure wallet handoff. Please retry.";
+      showModal(m);
+    }
+  }
   async function connect(entry,name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice"),card=document.querySelector(".wallet-card"),button=card?.querySelector(".btn.full");
     if(!wm){notice.textContent="Wallet connection is unavailable. Please refresh the page.";return}
     try{
       const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
-      if(isMobile && !entry.provider){closeModal(m);wm.launch(name,m.querySelector("#buyerWalletNotice"));return}
+      if(isMobile && !entry.provider){await startWalletHandoff(name,m);return}
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
       if(button){button.disabled=true;button.textContent="Connecting…"}
       const result=await wm.connectAndVerify(entry.provider,name,{role:"buyer",purpose:"buyer_wallet_ownership",setNotice:v=>{notice.textContent=v}});
@@ -114,8 +129,9 @@
     // Prefer an injected provider inside a wallet's own browser. Reown's
     // external-wallet handoff can reload the page and lose its in-memory
     // callback; the injected provider path avoids that redirect entirely.
+    const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
     const hasInjectedProvider=!!(wm&&wm.listWallets().some(row=>!!row.provider));
-    if(reown&&!hasInjectedProvider){
+    if(reown&&!hasInjectedProvider&&!isMobile){
       const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
       reown.openConnect((provider,walletName)=>connect({provider},walletName,m),err=>{
         if(notice)notice.textContent=err?.message||"Wallet connection failed.";
@@ -131,7 +147,7 @@
       activate(b,()=>{
         const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
         if(row.provider) connect({provider:row.provider},row.name,m);
-        else if(mobile){closeModal(m);wm.launch(row.name,null)}
+        else if(mobile){startWalletHandoff(row.name,m)}
         else{const notice=m.querySelector("#buyerWalletNotice");if(notice)notice.textContent="Open "+row.name+" in its browser or install the wallet app, then return here.";wm.launch(row.name,notice)}
       });
       list.appendChild(b);
@@ -253,6 +269,8 @@
     });
     refresh();
   }
+  window.addEventListener("focus",()=>refresh());
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refresh()});
   async function boot(){await loadManager();if(!manager())return;await manager().ensureReown?.();installCloseGuard();bind();await manager().refreshWalletProviders?.();autoConnect();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true})}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 })();
