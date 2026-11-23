@@ -158,67 +158,20 @@
       status.textContent=message||"";
       status.hidden=!message;
     };
-    // Yield one paint before touching wallet-provider objects. Some mobile
-    // wallet browsers expose injected providers through synchronous getters.
-    setInlineStatus("Preparing wallet connection…");
-    await new Promise(resolve=>requestAnimationFrame(resolve));
-    let walletRows=[];
+    // Do not synchronously inspect window.ethereum here. Some mobile wallet
+    // browsers expose it through blocking getters. AppKit handles injected
+    // and WalletConnect providers through the same supported connector flow.
+    setInlineStatus("Loading secure wallet selector…");
     try{
-      walletRows=wm.listWallets();
-      console.info("[W3M wallet diagnostic] provider discovery completed",walletRows.length);
+      const loaded=await wm.ensureReown();
+      if(!loaded||!window.Web3MarketReown)throw new Error("Universal wallet connection could not load. The dashboard remains available; please retry.");
+      setInlineStatus("");
+      openUniversalConnect(m);
     }catch(error){
-      console.error("[W3M wallet diagnostic] provider discovery failed",error);
-      setInlineStatus("Wallet detection failed. The dashboard remains available; please reload and retry.");
-      return;
+      console.error("[W3M wallet diagnostic] universal connector unavailable",error);
+      setInlineStatus(error?.message||"Wallet selector could not open. The dashboard remains available.");
+      if(notice)notice.textContent=error?.message||"Wallet selector could not open.";
     }
-    const hasInjectedProvider=walletRows.some(row=>!!row.provider);
-    // Keep the dashboard interactive while the universal wallet module loads.
-    // A full-screen overlay is shown only after the connector is ready.
-    if(!window.Web3MarketReown&&!hasInjectedProvider){
-      setInlineStatus("Loading universal wallet connection…");
-      wm.ensureReown().then(loaded=>{
-        if(loaded&&window.Web3MarketReown){
-          setInlineStatus("");
-          openUniversalConnect(m);
-        }else{
-          setInlineStatus("Universal wallet connection could not load. The dashboard is still available; please retry.");
-        }
-      }).catch(error=>{
-        console.error("Reown AppKit load failed:",error);
-        setInlineStatus("Universal wallet connection failed to initialize. The dashboard is still available; please retry.");
-      });
-      return;
-    }
-    const reown=window.Web3MarketReown;
-    // Use Reown AppKit / WalletConnect for wallets that are not injected into
-    // this browser, on both mobile and desktop.
-    if(reown&&!hasInjectedProvider){
-      setInlineStatus("Opening secure wallet selector…");
-      await new Promise(resolve=>requestAnimationFrame(resolve));
-      try{openUniversalConnect(m)}
-      catch(error){
-        console.error("[W3M wallet diagnostic] AppKit open failed",error);
-        setInlineStatus("The wallet selector could not open. The dashboard remains available.");
-      }
-      return;
-    }
-    if(!reown&&!hasInjectedProvider){
-      setInlineStatus("Universal wallet connection is unavailable. The dashboard is still available.");
-      return;
-    }
-    setInlineStatus("");
-    ensureBuyerWalletStyles();
-    if(!wm)return;const list=m.querySelector("#buyerWalletList");list.innerHTML="";
-    wm.listWallets().forEach(row=>{
-      const b=document.createElement("button");b.type="button";b.className="w3m-wallet-option";b.style.cssText="touch-action:manipulation;pointer-events:auto;position:relative;z-index:2";
-      b.innerHTML='<span class="w3m-wallet-icon" style="pointer-events:none">'+(row.icon?'<img src="'+wm.esc(row.icon)+'" alt="">':'◈')+'</span><span style="flex:1;pointer-events:none"><strong>'+wm.esc(row.name)+'</strong><small>'+(row.detected?"Detected on this device":"Open wallet app / browser")+'</small></span><span class="w3m-wallet-arrow" style="pointer-events:none">›</span>';
-      activate(b,()=>{
-        if(row.provider) connect({provider:row.provider},row.name,m);
-        else{openUniversalConnect(m)}
-      });
-      list.appendChild(b);
-    });
-    showModal(m);
   }
   window.Web3MarketBuyerWalletOpen=open;
   window.Web3MarketBuyerWalletDisconnect=disconnect;
