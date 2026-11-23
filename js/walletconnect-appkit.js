@@ -34,7 +34,9 @@ import {
     allWallets: "SHOW",
     enableWalletGuide: false,
     enableNetworkSwitch: false,
-    enableMobileFullScreen: true,
+    // Keep the dashboard context visible on mobile if the wallet modal fails to paint.
+    // The modal remains an overlay, but it no longer takes over the entire viewport.
+    enableMobileFullScreen: false,
     features: {
       analytics: false,
       email: false,
