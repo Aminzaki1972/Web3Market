@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
 
     if (action === "set-primary") {
       const walletId = String(body.wallet_id || "");
-      if (!/^[0-9a-fA-F-]{36}$/.test(walletId)) {
+      if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(walletId)) {
         return json({ error: "A valid wallet record is required" }, 400, origin);
       }
       const { data: wallet, error: walletError } = await admin.from("wallets")
@@ -161,13 +161,13 @@ Deno.serve(async (req) => {
         .select("id,user_id,is_verified")
         .eq("user_id", user.id)
         .eq("chain_id", 56)
-        .eq("address", normalized)
+        .ilike("address", normalized)
         .maybeSingle();
       if (walletLookupError) return json({ error: "Could not load the wallet record" }, 400, origin);
 
       if (!wallet) {
         const { data: addressOwner, error: addressLookupError } = await admin.from("wallets")
-          .select("id,user_id").eq("chain_id", 56).eq("address", normalized).maybeSingle();
+          .select("id,user_id").eq("chain_id", 56).ilike("address", normalized).maybeSingle();
         if (addressLookupError) return json({ error: "Could not check wallet ownership conflicts" }, 400, origin);
         if (addressOwner?.user_id && addressOwner.user_id !== user.id) {
           return json({ error: "This wallet is already registered to another Web3Market account" }, 409, origin);
@@ -240,7 +240,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: profileOwner, error: profileLookupError } = await admin.from("profiles")
-      .select("id").eq("wallet_address", normalized).neq("id", user.id).maybeSingle();
+      .select("id").ilike("wallet_address", normalized).neq("id", user.id).maybeSingle();
     if (profileLookupError) return json({ error: "Could not check wallet ownership conflicts" }, 400, origin);
     if (profileOwner?.id) {
       return json({ error: "This wallet is already connected to another Web3Market account" }, 409, origin);
