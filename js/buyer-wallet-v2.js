@@ -27,7 +27,10 @@
     m=document.createElement("div");m.id="buyerWalletModal";m.hidden=true;m.style.cssText="position:fixed;inset:0;z-index:2147483647;pointer-events:auto;background:rgba(3,5,15,.78);backdrop-filter:blur(7px);display:grid;place-items:center;padding:18px";
     m.innerHTML='<div style="width:min(430px,100%);max-height:85vh;overflow:auto;background:#15132a;border:1px solid #443270;border-radius:18px;padding:18px;color:#fff"><div style="display:flex;justify-content:space-between;align-items:center"><div><strong style="font-size:17px">Connect Web3 Wallet</strong><div style="font-size:10px;color:#aaa3c3;margin-top:4px">Choose your wallet to connect and verify ownership</div></div><button id="buyerWalletClose" type="button" aria-label="Close wallet list" title="Close" style="width:44px;height:44px;display:grid;place-items:center;border:1px solid #4a3b68;border-radius:12px;background:#211b35;color:#fff;font-size:28px;line-height:1;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;flex:0 0 auto">×</button></div><div id="buyerWalletList"></div><div id="buyerWalletNotice" style="font-size:10px;color:#a9a2bd;margin-top:10px;line-height:1.5"></div></div>';
     document.body.appendChild(m);
-    m.addEventListener("click",e=>{if(e.target===m)closeModal(m)});m.addEventListener("touchstart",e=>{if(e.target===m)closeModal(m)},{passive:true});
+    // Keep the wallet chooser open until the user explicitly closes it or
+    // a wallet-selection flow takes over. Taps on the backdrop must not dismiss it.
+    m.addEventListener("click",e=>{if(e.target===m){e.preventDefault();e.stopPropagation()}});
+    m.addEventListener("touchstart",e=>{if(e.target===m){e.preventDefault();e.stopPropagation()}},{passive:false});
     const closeBtn=m.querySelector("#buyerWalletClose");
     if(closeBtn)activate(closeBtn,()=>closeModal(m));
     return m;
@@ -133,10 +136,19 @@
       if(!wm||!(await wm.ensureReown()))throw new Error("The universal wallet connection could not load. Please check the connection and retry.");
       const reown=window.Web3MarketReown;
       if(!reown||typeof reown.openConnect!=="function")throw new Error("The universal wallet connection did not initialize correctly.");
-      reown.openConnect((provider,walletName)=>connect({provider},walletName||"WalletConnect",m),err=>{
-        if(notice)notice.textContent=err?.message||"Wallet connection failed. Choose another wallet and retry.";
+      // AppKit renders its own overlay. The custom chooser uses a higher
+      // stacking layer, so it must be hidden before AppKit opens or it will
+      // cover and intercept the universal wallet selector.
+      closeModal(m);
+      try {
+        reown.openConnect((provider,walletName)=>connect({provider},walletName||"WalletConnect",m),err=>{
+          if(notice)notice.textContent=err?.message||"Wallet connection failed. Choose another wallet and retry.";
+          showModal(m);
+        });
+      } catch (openError) {
         showModal(m);
-      });
+        throw openError;
+      }
     }catch(error){
       console.error("[W3M wallet] universal connection initialization failed",error);
       if(notice)notice.textContent=error?.message||"Universal wallet connection is temporarily unavailable.";
