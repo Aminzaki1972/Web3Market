@@ -3,7 +3,7 @@
 (function(){
 const IS_WALLET_TEST_PREVIEW=location.hostname==="fix-walletconnect-unified-fl.web3market.pages.dev";
 const SUPABASE_URL=IS_WALLET_TEST_PREVIEW?"https://mknxcsbpgnwkquirkauv.supabase.co":"https://hzhqlexnhtukfljcvnyd.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY=IS_WALLET_TEST_PREVIEW?"sb_publishable_TgJgKd4Kx3zA6mcsebHoA_0nFLv4Gn":"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI";
+const SUPABASE_PUBLISHABLE_KEY=IS_WALLET_TEST_PREVIEW?"sb_publishable_TgJgKd4Kx3ZgA6mcsebHoA_0nFLv4Gn":"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI";
 const STORAGE_KEY="web3market-auth";
 let client=null;
 let initStarted=false;
