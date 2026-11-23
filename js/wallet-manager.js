@@ -325,7 +325,10 @@
     return {address:address,user:auth.user,walletName:walletName,verified:true,data:data};
   }
   async function createWalletHandoff(role, purpose) {
-    var auth = await getAuth();
+    // Auth SDK calls can hang indefinitely in some mobile in-app browsers.
+    // Bound the whole session lookup so the reserved handoff tab is never left
+    // on its blank preparation screen forever.
+    var auth = await withTimeout(getAuth(), 8000, "Web3Market could not confirm your signed-in session in time. Return to the dashboard and sign in again.");
     if (!auth) throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     var timer = controller ? setTimeout(function(){controller.abort();}, 12000) : null;
