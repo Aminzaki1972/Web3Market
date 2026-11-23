@@ -21,7 +21,7 @@
       // Dynamic import gives us the actual module evaluation result (including
       // CDN/import errors), rather than relying on a module script element's
       // load event which can leave the UI waiting without a useful diagnosis.
-      var moduleUrl = "/js/walletconnect-appkit.js?v=20261123-reown-7";
+      var moduleUrl = "/js/walletconnect-appkit.js?v=20261123-reown-8";
       var timeout = new Promise(function (_, reject) {
         setTimeout(function () {
           reject(new Error("Wallet selector initialization timed out while loading Reown. The external wallet service may be blocked or too slow in this browser."));
