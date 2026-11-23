@@ -78,17 +78,9 @@
   }
   async function startTrustWallet(){
     if(busy)return;
-    // Reserve the app-handoff tab immediately, before auth/network awaits.
-    // Android browsers often block a delayed window.open after an async fetch.
-    const handoffWindow=window.open("about:blank","_blank");
-    if(!handoffWindow){
-      say("Your browser blocked the secure Trust Wallet window. Allow pop-ups for this preview and tap Trust Wallet again.");
-      retry.textContent="Retry wallet selector";
-      retry.style.display="block";
-      return;
-    }
     busy=true;
     const trustButton=document.getElementById("trust-direct");
+    const openBrowser=document.getElementById("trust-open-browser");
     if(trustButton)trustButton.disabled=true;
     retry.disabled=true;
     try{
@@ -104,13 +96,16 @@
       if(manualUrl)manualUrl.value=manualTarget.toString();
       if(manualCopy)manualCopy.hidden=false;
       if(manualHelp)manualHelp.hidden=false;
-      say("Opening Trust Wallet. If it opens the home screen, use the secure-link copy option below and paste it into Trust Wallet Browser. Approve only the free ownership signature; no funds will be moved.");
-      const opened=wm.launch("Trust Wallet",say,handoff.ticket,handoffWindow);
-      if(!opened)throw new Error("Trust Wallet could not be opened. Keep this page open and retry.");
+      if(openBrowser){
+        openBrowser.href="trust://open_url?coin_id=714&url="+encodeURIComponent(manualTarget.toString());
+        openBrowser.hidden=false;
+      }
+      say("Your secure one-time link is ready. Tap Open in Trust Wallet Browser. If Trust Wallet opens its home screen or does not respond, return here and use Copy secure link, then paste it into Trust Wallet > Browser. Approve only the free ownership signature; no funds will be moved.");
+      retry.textContent="Prepare a new secure link";
+      retry.style.display="block";
     }catch(error){
-      try{if(!handoffWindow.closed)handoffWindow.close()}catch(_){}
       console.error("[W3M isolated Trust Wallet handoff]",error);
-      say(error?.message||"Could not open the secure Trust Wallet handoff.");
+      say(error?.message||"Could not prepare the secure Trust Wallet handoff.");
       retry.textContent="Retry wallet selector";
       retry.style.display="block";
     }finally{
