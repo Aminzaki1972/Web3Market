@@ -429,7 +429,10 @@
         fallback: ""
       },
       "trust wallet": {
-        app: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(current),
+        // Trust Wallet documents trust:// as the direct in-app route.
+        // Prefer it over the universal HTTPS link, which can land on the
+        // wallet home screen on some Android builds instead of its DApp browser.
+        app: "trust://open_url?coin_id=714&url=" + encodeURIComponent(current),
         fallback: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(current)
       },
       "okx wallet": {
