@@ -9,6 +9,7 @@ on:
       - 'js/seller-wallet.js'
       - 'js/wallet-manager.js'
       - 'js/buyer-wallet.js'
+      - 'js/buyer-wallet-v2.js'
       - 'js/ai-passport-history.js'
       - 'js/auth.js'
       - 'js/delete-account.js'
@@ -49,6 +50,7 @@ jobs:
             js/deal-room.js \
             js/seller-wallet.js \
             js/buyer-wallet.js \
+            js/buyer-wallet-v2.js \
             js/ai-passport-history.js \
             js/auth.js \
             js/delete-account.js \
