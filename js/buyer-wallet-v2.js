@@ -136,19 +136,14 @@
       if(!wm||!(await wm.ensureReown()))throw new Error("The universal wallet connection could not load. Please check the connection and retry.");
       const reown=window.Web3MarketReown;
       if(!reown||typeof reown.openConnect!=="function")throw new Error("The universal wallet connection did not initialize correctly.");
-      // AppKit renders its own overlay. The custom chooser uses a higher
-      // stacking layer, so it must be hidden before AppKit opens or it will
-      // cover and intercept the universal wallet selector.
-      closeModal(m);
-      try {
-        reown.openConnect((provider,walletName)=>connect({provider},walletName||"WalletConnect",m),err=>{
-          if(notice)notice.textContent=err?.message||"Wallet connection failed. Choose another wallet and retry.";
-          showModal(m);
-        });
-      } catch (openError) {
+      // Keep the chooser visible until AppKit confirms that its own modal
+      // is open. If AppKit cannot render, the user retains a usable dashboard
+      // and the original wallet choices instead of landing on a blank layer.
+      await reown.openConnect((provider,walletName)=>connect({provider},walletName||"WalletConnect",m),err=>{
+        if(notice)notice.textContent=err?.message||"Wallet connection failed. Choose another wallet and retry.";
         showModal(m);
-        throw openError;
-      }
+      });
+      closeModal(m);
     }catch(error){
       console.error("[W3M wallet] universal connection initialization failed",error);
       if(notice)notice.textContent=error?.message||"Universal wallet connection is temporarily unavailable.";
@@ -169,8 +164,15 @@
     }catch(error){
       console.warn("[W3M wallet] injected provider lookup failed; using WalletConnect",error);
     }
+    // Trust Wallet has a dedicated one-time buyer handoff page. Use it
+    // on mobile instead of opening AppKit inside the same wallet browser.
+    if(/android|iphone|ipad|ipod/i.test(navigator.userAgent||"") &&
+       String(name||"").toLowerCase()==="trust wallet"){
+      await startWalletHandoff(name,m);
+      return;
+    }
     if(notice)notice.textContent=name+" is not injected in this browser. Opening the universal WalletConnect selector…";
-    openUniversalConnect(m);
+    await openUniversalConnect(m);
   }
   function open(){
     const wm=manager();
