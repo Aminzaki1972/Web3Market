@@ -125,6 +125,7 @@ Deno.serve(async (req) => {
       role: string;
       purpose: string;
       challenge_started_at: string | null;
+      verification_nonce_hash: string | null;
     } | null = null;
 
     if (auth.startsWith("Bearer ")) {
@@ -136,7 +137,7 @@ Deno.serve(async (req) => {
       if (!/^[0-9a-f]{64}$/.test(handoffCredential)) return json({ error: "Invalid wallet handoff capability" }, 401, origin);
       const capabilityHash = await sha256Hex(handoffCredential);
       const { data: capability, error: capabilityError } = await admin.from("wallet_connection_handoffs")
-        .select("id,user_id,role,purpose,challenge_started_at")
+        .select("id,user_id,role,purpose,challenge_started_at,verification_nonce_hash")
         .eq("capability_hash", capabilityHash)
         .is("consumed_at", null)
         .gt("capability_expires_at", new Date().toISOString())
@@ -306,6 +307,20 @@ Deno.serve(async (req) => {
       });
       if (challengeError) return json({ error: "Could not create a wallet verification challenge" }, 400, origin);
 
+      if (handoffContext) {
+        const { data: linked, error: linkError } = await admin.from("wallet_connection_handoffs")
+          .update({ verification_nonce_hash: await sha256Hex(nonce) })
+          .eq("id", handoffContext.id)
+          .is("verification_nonce_hash", null)
+          .is("consumed_at", null)
+          .select("id")
+          .maybeSingle();
+        if (linkError || !linked) {
+          await admin.from("wallet_verifications").update({ status: "expired" }).eq("nonce", nonce);
+          return json({ error: "Could not securely bind this wallet challenge to the handoff. Please start again." }, 409, origin);
+        }
+      }
+
       return json({ ok: true, nonce, message, expires_at: expiresAt }, 200, origin);
     }
 
@@ -320,6 +335,10 @@ Deno.serve(async (req) => {
     const signature = String(body.signature || "").trim();
     if (!/^[0-9a-f]{64}$/.test(nonce) || !/^0x[0-9a-fA-F]{130}$/.test(signature) || !message) {
       return json({ error: "Invalid wallet verification payload" }, 400, origin);
+    }
+    if (handoffContext && (!handoffContext.verification_nonce_hash ||
+        await sha256Hex(nonce) !== handoffContext.verification_nonce_hash)) {
+      return json({ error: "This signature challenge does not belong to the current wallet handoff" }, 403, origin);
     }
 
     const { data: challenge, error: challengeLookupError } = await admin.from("wallet_verifications")
