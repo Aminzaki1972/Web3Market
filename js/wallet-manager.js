@@ -348,6 +348,9 @@
     var opened = false;
     var destinationWindow = targetWindow && !targetWindow.closed ? targetWindow : window;
     try {
+      if (destinationWindow !== window) destinationWindow.opener = null;
+    } catch (_) {}
+    try {
       destinationWindow.location.assign(url);
       opened = true;
     } catch (e) {
