@@ -66,6 +66,34 @@
       retry.style.display="block";
     }finally{busy=false;retry.disabled=false}
   }
+  async function startTrustWallet(){
+    if(busy)return;
+    busy=true;
+    const trustButton=document.getElementById("trust-direct");
+    if(trustButton)trustButton.disabled=true;
+    retry.disabled=true;
+    try{
+      const wm=window.Web3MarketWalletManager;
+      if(!wm)throw new Error("Wallet connection tools did not load. Refresh this page.");
+      if(!(await waitForAuth()))throw new Error("Your Web3Market login session could not be confirmed. Return to the dashboard and sign in again.");
+      say("Preparing a secure one-time Trust Wallet handoff…");
+      const handoff=await wm.createWalletHandoff("buyer","buyer_wallet_ownership");
+      if(!handoff?.ticket)throw new Error("The secure Trust Wallet link could not be created. Please retry.");
+      say("Opening Trust Wallet. Approve only the free ownership signature; no funds will be moved.");
+      const opened=wm.launch("Trust Wallet",say,handoff.ticket,window);
+      if(!opened)throw new Error("Trust Wallet could not be opened. Keep this page open and retry.");
+    }catch(error){
+      console.error("[W3M isolated Trust Wallet handoff]",error);
+      say(error?.message||"Could not open the secure Trust Wallet handoff.");
+      retry.textContent="Retry wallet selector";
+      retry.style.display="block";
+    }finally{
+      busy=false;
+      if(trustButton)trustButton.disabled=false;
+      retry.disabled=false;
+    }
+  }
+  document.getElementById("trust-direct")?.addEventListener("click",startTrustWallet);
   retry?.addEventListener("click",start);
   start();
 })();
