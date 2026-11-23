@@ -155,6 +155,13 @@ Deno.serve(async (req) => {
       if (role !== "buyer" || purpose !== "buyer_wallet_ownership") {
         return json({ error: "Invalid wallet handoff purpose" }, 400, origin);
       }
+      const { data: buyerProfile, error: buyerProfileError } = await admin.from("profiles")
+        .select("id,role")
+        .eq("id", userId)
+        .maybeSingle();
+      if (buyerProfileError || !buyerProfile || String(buyerProfile.role || "").toLowerCase() !== "buyer") {
+        return json({ error: "Only an active buyer account can start this wallet handoff" }, 403, origin);
+      }
       const token = randomNonce();
       const expiresAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
       const { error: createError } = await admin.from("wallet_connection_handoffs").insert({
