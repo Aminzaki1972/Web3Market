@@ -126,17 +126,22 @@
     `;
     document.head.appendChild(style);
   }
-  function openUniversalConnect(m){
-    const reown=window.Web3MarketReown,notice=m.querySelector("#buyerWalletNotice");
-    if(!reown){
-      if(notice)notice.textContent="Universal wallet connection is temporarily unavailable. Refresh the page and try again.";
-      showModal(m);return;
-    }
-    closeModal(m);
-    reown.openConnect((provider,walletName)=>connect({provider},walletName||"WalletConnect",m),err=>{
-      if(notice)notice.textContent=err?.message||"Wallet connection failed. Choose another wallet and retry.";
+  async function openUniversalConnect(m){
+    const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
+    if(notice)notice.textContent="Loading the secure universal wallet connection…";
+    try{
+      if(!wm||!(await wm.ensureReown()))throw new Error("The universal wallet connection could not load. Please check the connection and retry.");
+      const reown=window.Web3MarketReown;
+      if(!reown||typeof reown.openConnect!=="function")throw new Error("The universal wallet connection did not initialize correctly.");
+      reown.openConnect((provider,walletName)=>connect({provider},walletName||"WalletConnect",m),err=>{
+        if(notice)notice.textContent=err?.message||"Wallet connection failed. Choose another wallet and retry.";
+        showModal(m);
+      });
+    }catch(error){
+      console.error("[W3M wallet] universal connection initialization failed",error);
+      if(notice)notice.textContent=error?.message||"Universal wallet connection is temporarily unavailable.";
       showModal(m);
-    });
+    }
   }
   async function chooseWallet(name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
