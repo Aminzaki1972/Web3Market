@@ -143,25 +143,11 @@
       if (requested === "coinbase wallet") return /coinbase/.test(label) || /coinbase/.test(rdns);
       return label.indexOf(n) !== -1 || rdns.indexOf(n) !== -1;
     });
-    if (announcedMatch) return announcedMatch;
-    var p = providers();
-    if (requested === "trust wallet") {
-      var trustDetected = detect().trust;
-      if (trustDetected) return trustDetected;
-      // The Trust Wallet in-app browser does not expose a consistent UA or
-      // provider label on every Android release. The deeplink return marker
-      // is explicit; when exactly one EIP-1193 provider is exposed, use it.
-      try {
-        var returnTarget = new URLSearchParams(location.search).get("wm_wallet");
-        if (String(returnTarget || "").toLowerCase() === "trust wallet" && p.length === 1) return p[0];
-      } catch (_) {}
-    }
-    var n = requested.split(" ")[0];
-    for (var i = 0; i < p.length; i++) {
-      var label = String((p[i].info && p[i].info.name) || p[i].name || "").toLowerCase();
-      if (label.indexOf(n) !== -1) return p[i];
-    }
-    return null;
+    // Never read window.ethereum or wallet-specific globals from the
+    // dashboard selection path. Some mobile wallet browsers expose
+    // synchronous getters that can stall the main thread. Providers not
+    // announced through EIP-6963 use the universal AppKit fallback.
+    return announcedMatch || null;
   }
   function listWallets() {
     var d = detect();
