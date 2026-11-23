@@ -40,6 +40,10 @@
   function trustBrowserProvider(){
     if(!/trustwallet|trust wallet/i.test(String(navigator.userAgent||"")+" "+String(navigator.vendor||"")))return null;
     try{
+      // Trust Wallet documents the in-app DApp browser provider at
+      // window.trustwallet.ethereum; prefer it over generic injected providers.
+      const trust=window.trustwallet;
+      if(trust&&trust.ethereum)return trust.ethereum;
       const eth=window.ethereum;
       if(!eth)return null;
       if(eth.isTrust||eth.isTrustWallet)return eth;
@@ -48,7 +52,7 @@
         if(match)return match;
       }
       // This page is reached only through the explicit Trust Wallet handoff.
-      // In its own browser, the injected ethereum provider is the wallet bridge.
+      // Use the injected EIP-1193 provider only when no named Trust provider exists.
       return eth;
     }catch(error){console.warn("Trust Wallet injected provider lookup failed",error);return null}
   }
