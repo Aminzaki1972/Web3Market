@@ -1,14 +1,18 @@
 /* Web3Market Reown AppKit bridge.
  * Wallet connection and message signing only; transaction methods are not requested.
  */
-import { createAppKit } from "https://esm.sh/@reown/appkit@1.8.24?bundle";
-import { EthersAdapter } from "https://esm.sh/@reown/appkit-adapter-ethers@1.8.24?bundle&deps=ethers@6.13.2";
-import { bsc } from "https://esm.sh/@reown/appkit@1.8.24/networks?bundle";
+// Use Reown's official browser CDN bundle (same integration used by
+// Reown's HTML/Wagmi CDN example) to avoid multi-package ESM resolution failures.
+import {
+  createAppKit,
+  WagmiAdapter,
+  networks
+} from "https://cdn.jsdelivr.net/npm/@reown/appkit-cdn@1.8.24/dist/appkit.js";
 
 (function () {
   "use strict";
   const PROJECT_ID = "36930e3bbd0c6deefc553eab8b9262ee";
-  const NETWORK = bsc;
+  const NETWORK = networks.bsc;
   let pending = null;
   let processing = false;
 
@@ -19,8 +23,10 @@ import { bsc } from "https://esm.sh/@reown/appkit@1.8.24/networks?bundle";
     icons: [new URL("/favicon.ico", window.location.origin).href]
   };
 
+  const wagmiAdapter = new WagmiAdapter({ networks: [NETWORK], projectId: PROJECT_ID });
+
   const modal = createAppKit({
-    adapters: [new EthersAdapter()],
+    adapters: [wagmiAdapter],
     networks: [NETWORK],
     defaultNetwork: NETWORK,
     projectId: PROJECT_ID,
@@ -29,21 +35,6 @@ import { bsc } from "https://esm.sh/@reown/appkit@1.8.24/networks?bundle";
     enableWalletGuide: false,
     enableNetworkSwitch: false,
     enableMobileFullScreen: true,
-    universalProviderConfigOverride: {
-      methods: {
-        eip155: [
-          "eth_chainId",
-          "eth_accounts",
-          "eth_requestAccounts",
-          "wallet_switchEthereumChain",
-          "wallet_addEthereumChain",
-          "personal_sign"
-        ]
-      },
-      chains: { eip155: ["56"] },
-      events: { eip155: ["chainChanged", "accountsChanged"] },
-      defaultChain: "eip155:56"
-    },
     features: {
       analytics: false,
       email: false,
