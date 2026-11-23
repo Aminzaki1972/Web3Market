@@ -139,19 +139,33 @@
     });
   }
   function open(){
-    const reown=window.Web3MarketReown;
     const wm=manager();
+    if(!wm)return;
+    const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
+    const hasInjectedProvider=wm.listWallets().some(row=>!!row.provider);
+    // Load Reown on demand as well as during boot. The button stays bound even
+    // when a CDN/module import is slow, and the user receives visible feedback.
+    if(!window.Web3MarketReown&&!hasInjectedProvider){
+      if(notice)notice.textContent="Loading universal wallet connection…";
+      showModal(m);
+      wm.ensureReown().then(loaded=>{
+        if(loaded&&window.Web3MarketReown)openUniversalConnect(m);
+        else if(notice)notice.textContent="Universal wallet connection could not load. Check your connection and retry.";
+      }).catch(error=>{
+        console.error("Reown AppKit load failed:",error);
+        if(notice)notice.textContent="Universal wallet connection failed to initialize. Please retry.";
+      });
+      return;
+    }
+    const reown=window.Web3MarketReown;
     // Use Reown AppKit / WalletConnect for wallets that are not injected into
-    // this browser, on both mobile and desktop. This avoids app-specific
-    // redirects that lose the signed-in browser session.
-    const hasInjectedProvider=!!(wm&&wm.listWallets().some(row=>!!row.provider));
+    // this browser, on both mobile and desktop.
     if(reown&&!hasInjectedProvider){
-      openUniversalConnect(ensureModal());
+      openUniversalConnect(m);
       return;
     }
     if(!reown&&!hasInjectedProvider){
-      const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
-      if(notice)notice.textContent="Universal wallet connection could not load. Refresh the page and retry.";
+      if(notice)notice.textContent="Universal wallet connection is unavailable. Please retry.";
       showModal(m);return;
     }
     ensureBuyerWalletStyles();
@@ -288,6 +302,6 @@
   }
   window.addEventListener("focus",()=>refresh());
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refresh()});
-  async function boot(){await loadManager();if(!manager())return;await manager().ensureReown?.();installCloseGuard();bind();await manager().refreshWalletProviders?.();autoConnect();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true})}
+  async function boot(){await loadManager();if(!manager())return;installCloseGuard();bind();manager().refreshWalletProviders?.();autoConnect();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true});manager().ensureReown?.().catch(error=>console.warn("Reown preload failed; it will retry on click",error))}
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 })();
