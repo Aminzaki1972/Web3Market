@@ -131,7 +131,7 @@ Deno.serve(async (req) => {
       const userDb = createClient(url, anon, { global: { headers: { Authorization: auth } } });
       const { data: { user }, error: authError } = await userDb.auth.getUser();
       if (authError || !user) return json({ error: "Unauthorized" }, 401, origin);
-      userId = userId;
+      userId = user.id;
     } else if (handoffCredential && (action === "challenge" || action === "verify")) {
       if (!/^[0-9a-f]{64}$/.test(handoffCredential)) return json({ error: "Invalid wallet handoff capability" }, 401, origin);
       const capabilityHash = await sha256Hex(handoffCredential);
@@ -224,8 +224,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === "challenge") {
-      const role = String(body.role || "");
-      const purpose = String(body.purpose || "");
+      const role = handoffContext ? handoffContext.role : String(body.role || "");
+      const purpose = handoffContext ? handoffContext.purpose : String(body.purpose || "");
       const validPurpose =
         (role === "buyer" && purpose === "buyer_wallet_ownership") ||
         (role === "seller" && purpose === "seller_wallet_ownership") ||
