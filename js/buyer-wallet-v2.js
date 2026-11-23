@@ -138,40 +138,42 @@
       showModal(m);
     });
   }
-  async function open(){
+  function open(){
     const wm=manager();
-    if(!wm)return;
-    const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
-    const card=document.querySelector(".wallet-card");
-    const setInlineStatus=message=>{
-      if(!card)return;
-      let status=card.querySelector("#buyerWalletLoadingStatus");
-      if(!status){
-        status=document.createElement("div");
-        status.id="buyerWalletLoadingStatus";
-        status.setAttribute("role","status");
-        status.setAttribute("aria-live","polite");
-        status.style.cssText="margin-top:10px;padding:9px 11px;border-radius:9px;background:#eef2ff;color:#3730a3;font-size:12px;line-height:1.5";
-        const button=card.querySelector(".btn.full");
-        if(button)button.insertAdjacentElement("afterend",status);else card.appendChild(status);
-      }
-      status.textContent=message||"";
-      status.hidden=!message;
-    };
-    // Do not synchronously inspect window.ethereum here. Some mobile wallet
-    // browsers expose it through blocking getters. AppKit handles injected
-    // and WalletConnect providers through the same supported connector flow.
-    setInlineStatus("Loading secure wallet selector…");
-    try{
-      const loaded=await wm.ensureReown();
-      if(!loaded||!window.Web3MarketReown)throw new Error("Universal wallet connection could not load. The dashboard remains available; please retry.");
-      setInlineStatus("");
-      openUniversalConnect(m);
-    }catch(error){
-      console.error("[W3M wallet diagnostic] universal connector unavailable",error);
-      setInlineStatus(error?.message||"Wallet selector could not open. The dashboard remains available.");
-      if(notice)notice.textContent=error?.message||"Wallet selector could not open.";
+    if(!wm){
+      const card=document.querySelector(".wallet-card");
+      const status=card?.querySelector("#buyerWalletLoadingStatus");
+      if(status){status.textContent="Wallet service is still loading. Please try again.";status.hidden=false}
+      return;
     }
+    ensureBuyerWalletStyles();
+    const m=ensureModal(),list=m.querySelector("#buyerWalletList"),notice=m.querySelector("#buyerWalletNotice");
+    list.replaceChildren();
+    if(notice)notice.textContent="Choose a wallet. You can browse the full supported-wallet directory in the next step.";
+    const choices=[
+      {name:"Trust Wallet",hint:"Connect with Trust Wallet"},
+      {name:"MetaMask",hint:"Connect with MetaMask"},
+      {name:"Binance Wallet",hint:"Connect with Binance Wallet"},
+      {name:"OKX Wallet",hint:"Connect with OKX Wallet"},
+      {name:"SafePal",hint:"Connect with SafePal"},
+      {name:"Coinbase Wallet",hint:"Connect with Coinbase Wallet"}
+    ];
+    choices.forEach(choice=>{
+      const b=document.createElement("button");
+      b.type="button";b.className="w3m-wallet-option";
+      b.innerHTML='<span class="w3m-wallet-icon">◈</span><span style="flex:1"><strong>'+wm.esc(choice.name)+'</strong><small>'+wm.esc(choice.hint)+'</small></span><span class="w3m-wallet-arrow">›</span>';
+      activate(b,()=>{
+        if(notice)notice.textContent="Opening the secure wallet connection…";
+        openUniversalConnect(m);
+      });
+      list.appendChild(b);
+    });
+    const all=document.createElement("button");
+    all.type="button";all.className="w3m-wallet-option";
+    all.innerHTML='<span class="w3m-wallet-icon">＋</span><span style="flex:1"><strong>More wallets</strong><small>Browse all compatible WalletConnect wallets</small></span><span class="w3m-wallet-arrow">›</span>';
+    activate(all,()=>openUniversalConnect(m));
+    list.appendChild(all);
+    showModal(m);
   }
   window.Web3MarketBuyerWalletOpen=open;
   window.Web3MarketBuyerWalletDisconnect=disconnect;
