@@ -160,7 +160,8 @@
       await wm.refreshWalletProviders();
       const provider=wm.getDetected(name);
       if(provider){
-        if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}\n        if(selectorWindow&&!selectorWindow.closed){try{selectorWindow.close()}catch(_){}}
+        if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
+        if(selectorWindow&&!selectorWindow.closed){try{selectorWindow.close()}catch(_){}}
         if(notice)notice.textContent=name+" detected. Requesting wallet approval…";
         await connect({provider},name,m);
         return;
