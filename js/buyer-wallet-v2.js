@@ -130,44 +130,33 @@
     `;
     document.head.appendChild(style);
   }
-  async function openUniversalConnect(m,fallbackWalletName){
-    const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
-    if(notice)notice.textContent="Loading the secure universal wallet connection…";
+  function openUniversalConnect(m,fallbackWalletName,selectorWindow){
+    const notice=m.querySelector("#buyerWalletNotice");
+    if(!selectorWindow||selectorWindow.closed){
+      if(notice)notice.textContent="Your browser blocked the separate wallet window. Allow pop-ups for Web3Market, then choose the wallet again. The dashboard has been kept open.";
+      showModal(m);
+      return;
+    }
     try{
-      if(!wm||!(await wm.ensureReown()))throw new Error("The universal wallet connection could not load. Please check the connection and retry.");
-      const reown=window.Web3MarketReown;
-      if(!reown||typeof reown.openConnect!=="function")throw new Error("The universal wallet connection did not initialize correctly.");
-      // Keep the chooser visible until AppKit confirms that its own modal
-      // is open. If AppKit cannot render, the user retains a usable dashboard
-      // and the original wallet choices instead of landing on a blank layer.
-      await reown.openConnect((provider,walletName)=>connect({provider},walletName||"WalletConnect",m),err=>{
-        if(notice)notice.textContent=err?.message||"Wallet connection failed. Choose another wallet and retry.";
-        showModal(m);
-      });
+      const target=new URL("/wallet-selector.html",location.origin);
+      if(fallbackWalletName)target.searchParams.set("wallet",fallbackWalletName);
+      selectorWindow.location.replace(target.toString());
+      if(notice)notice.textContent="Wallet selector opened in a separate page. Keep this dashboard open.";
       closeModal(m);
     }catch(error){
-      console.error("[W3M wallet] universal connection initialization failed",error);
-      // If AppKit/CDN rendering is unavailable on mobile, do not leave a
-      // selected wallet apparently inert. Route that exact wallet through its
-      // official app link; the user can return and retry WalletConnect later.
-      const mobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
-      if(fallbackWalletName && mobile && wm && typeof wm.launch==="function"){
-        if(notice)notice("Universal selector unavailable. Opening "+fallbackWalletName+" directly…");
-        const opened=wm.launch(fallbackWalletName,notice);
-        if(opened){closeModal(m);return}
-      }
-      if(notice)notice(error?.message||"Universal wallet connection is temporarily unavailable.");
+      try{selectorWindow.close()}catch(_){}
+      if(notice)notice.textContent="Could not open the separate wallet selector. Please retry.";
       showModal(m);
     }
   }
-  async function chooseWallet(name,m,handoffWindow){
+  async function chooseWallet(name,m,handoffWindow,selectorWindow){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
     if(notice)notice.textContent="Checking whether "+name+" is available in this wallet browser…";
     try{
       await wm.refreshWalletProviders();
       const provider=wm.getDetected(name);
       if(provider){
-        if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
+        if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}\n        if(selectorWindow&&!selectorWindow.closed){try{selectorWindow.close()}catch(_){}}
         if(notice)notice.textContent=name+" detected. Requesting wallet approval…";
         await connect({provider},name,m);
         return;
@@ -183,7 +172,7 @@
       return;
     }
     if(notice)notice.textContent=name+" is not injected in this browser. Opening the universal WalletConnect selector…";
-    await openUniversalConnect(m,name);
+    openUniversalConnect(m,name,selectorWindow);
   }
   function open(){
     const wm=manager();
@@ -215,7 +204,7 @@
         // is commonly blocked by Android and in-app browsers.
         const mobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
         const trust=String(choice.name).toLowerCase()==="trust wallet";
-        let handoffWindow=null;
+        let handoffWindow=null,selectorWindow=null;
         if(mobile&&trust){
           try{
             handoffWindow=window.open("about:blank","_blank");
@@ -224,18 +213,53 @@
               handoffWindow.document.body.textContent="Preparing your secure Trust Wallet connection…";
             }
           }catch(_){}
+        }else{
+          // Reserve the WalletConnect page synchronously inside the trusted
+          // tap. AppKit is initialized only in that separate page, never in
+          // the dashboard's main thread.
+          try{
+            selectorWindow=window.open("about:blank","_blank");
+            if(selectorWindow){
+              selectorWindow.document.title="Web3Market wallet selector";
+              selectorWindow.document.body.textContent="Preparing the secure wallet selector…";
+            }
+          }catch(_){}
         }
-        chooseWallet(choice.name,m,handoffWindow);
+        chooseWallet(choice.name,m,handoffWindow,selectorWindow);
       });
       list.appendChild(b);
     });
     const all=document.createElement("button");
     all.type="button";all.className="w3m-wallet-option";
     all.innerHTML='<span class="w3m-wallet-icon">＋</span><span style="flex:1"><strong>More wallets</strong><small>Browse all compatible WalletConnect wallets</small></span><span class="w3m-wallet-arrow">›</span>';
-    activate(all,()=>openUniversalConnect(m));
+    activate(all,()=>{
+      let selectorWindow=null;
+      try{
+        selectorWindow=window.open("about:blank","_blank");
+        if(selectorWindow){
+          selectorWindow.document.title="Web3Market wallet selector";
+          selectorWindow.document.body.textContent="Preparing the secure wallet selector…";
+        }
+      }catch(_){}
+      openUniversalConnect(m,null,selectorWindow);
+    });
     list.appendChild(all);
     showModal(m);
   }
+  window.addEventListener("message",async event=>{
+    if(event.origin!==location.origin||event.source===window||!event.data||event.data.type!=="web3market:buyer-wallet-verified")return;
+    const detail=event.data.detail||{};
+    if(!/^0x[a-fA-F0-9]{40}$/.test(String(detail.address||"")))return;
+    const card=document.querySelector(".wallet-card");
+    if(card){
+      const a=card.querySelector(".wallet-address"),t=card.querySelector(".wallet-text"),b=card.querySelector(".btn.full");
+      if(a)a.textContent=manager()?.short(detail.address)||detail.address;
+      if(t)t.textContent="Connected and ownership verified.";
+      if(b){b.textContent="Disconnect";b.disabled=false}
+    }
+    window.dispatchEvent(new CustomEvent("web3market:buyer-wallet-connected",{detail}));
+    await refresh();
+  });
   window.Web3MarketBuyerWalletOpen=open;
   window.Web3MarketBuyerWalletDisconnect=disconnect;
   async function makePrimaryWallet(walletId){
