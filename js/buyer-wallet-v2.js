@@ -217,8 +217,11 @@
     showModal(m);
     const notice=m.querySelector("#buyerWalletNotice");
     if(notice)notice.textContent="Returning to "+target+"… detecting the wallet and preparing your free ownership signature.";
-    try{await wm.refreshWalletProviders?.()}catch(e){}
-    for(let i=0;i<40;i++){
+    // Wallet browsers can inject their provider after the first page scripts.
+    // Refresh EIP-6963 announcements while waiting instead of switching to
+    // another modal that can hide the return status and interrupt the flow.
+    for(let i=0;i<80;i++){
+      if(i%4===0){try{await wm.refreshWalletProviders?.()}catch(e){}}
       const provider=wm.getDetected(target);
       if(provider){
         if(notice)notice.textContent=target+" detected. Requesting wallet connection now; approve the connection and free ownership signature in your wallet.";
@@ -227,8 +230,20 @@
       }
       await sleep(250);
     }
-    if(notice)notice.textContent=target+" opened, but its provider was not detected. Open this page inside the wallet browser, then choose the detected wallet below.";
-    open();
+    const detected=wm.listWallets().filter(row=>!!row.provider).map(row=>row.name);
+    if(notice)notice.textContent=target+" opened Web3Market, but its wallet provider is not visible yet."+
+      (detected.length?" Detected: "+detected.join(", ")+".":" No injected wallet provider was detected.")+
+      " Keep this page open and retry from inside the wallet browser.";
+    let retry=m.querySelector("#buyerWalletRetry");
+    if(!retry){
+      retry=document.createElement("button");retry.id="buyerWalletRetry";retry.type="button";
+      retry.textContent="Retry wallet detection";
+      retry.style.cssText="width:100%;min-height:44px;margin-top:12px;border:1px solid #c7d2fe;border-radius:11px;background:#eef2ff;color:#3730a3;font-size:13px;font-weight:800;cursor:pointer;touch-action:manipulation;pointer-events:auto";
+      retry.addEventListener("click",()=>{retry.disabled=true;retry.textContent="Checking…";autoConnect().finally(()=>{retry.disabled=false;retry.textContent="Retry wallet detection"})});
+      m.querySelector("#buyerWalletNotice")?.after(retry);
+    }
+    retry.hidden=false;
+    showModal(m);
   }
   function bind(){
     document.querySelectorAll("#walletBtn,.wallet-card .btn.full").forEach(b=>{
