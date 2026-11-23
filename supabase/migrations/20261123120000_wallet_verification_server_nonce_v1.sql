@@ -10,12 +10,12 @@ drop index if exists public.wallets_one_verified_per_user_chain;
 
 -- Clients may read their own wallet records, but cannot create, verify, edit,
 -- or delete them. Mutations are performed by the authenticated Edge Function.
-revoke insert, update, delete on table public.wallets from anon, authenticated;
+revoke all on table public.wallets from anon, authenticated;
 grant select on table public.wallets to authenticated;
 grant all on table public.wallets to service_role;
 
 -- Challenge rows are server-managed. Preserve the existing own-row SELECT policy.
-revoke insert, update, delete on table public.wallet_verifications from anon, authenticated;
+revoke all on table public.wallet_verifications from anon, authenticated;
 grant select on table public.wallet_verifications to authenticated;
 grant all on table public.wallet_verifications to service_role;
 
