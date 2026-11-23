@@ -312,16 +312,38 @@
     retry.hidden=false;
     showModal(m);
   }
-  function bind(){
+  function bind(refreshState=true){
     document.querySelectorAll("#walletBtn,.wallet-card .btn.full").forEach(b=>{
       if(b.dataset.walletModalBound)return;
       b.dataset.walletModalBound="1";b.removeAttribute("href");b.setAttribute("type","button");b.disabled=false;b.style.pointerEvents="auto";b.style.cursor="pointer";
       b.onclick=function(e){if(e){e.preventDefault();e.stopPropagation()}if(String(b.textContent||"").trim()==="Disconnect")disconnect();else open();return false};
     });
-    refresh();
+    // Only the initial dashboard bind should refresh wallet data. DOM observer
+    // callbacks must never start another refresh cycle.
+    if(refreshState)refresh();
   }
   window.addEventListener("focus",()=>refresh());
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refresh()});
-  async function boot(){await loadManager();if(!manager())return;installCloseGuard();bind();manager().refreshWalletProviders?.();autoConnect();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true});manager().ensureReown?.().catch(error=>console.warn("Reown preload failed; it will retry on click",error))}
+  function containsWalletButton(node){
+    if(!node||node.nodeType!==1)return false;
+    if(node.matches&&node.matches("#walletBtn,.wallet-card .btn.full"))return true;
+    return !!(node.querySelector&&node.querySelector("#walletBtn,.wallet-card .btn.full"));
+  }
+  async function boot(){
+    await loadManager();if(!manager())return;
+    installCloseGuard();bind();
+    manager().refreshWalletProviders?.();autoConnect();
+    // The dashboard renders asynchronously. Watch only for insertion of the
+    // wallet button; ignore wallet status text, modal, and other DOM updates.
+    const observer=new MutationObserver(records=>{
+      for(const record of records){
+        for(const node of record.addedNodes){
+          if(containsWalletButton(node)){bind(false);return}
+        }
+      }
+    });
+    observer.observe(document.documentElement,{childList:true,subtree:true});
+    manager().ensureReown?.().catch(error=>console.warn("Reown preload failed; it will retry on click",error));
+  }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 })();
