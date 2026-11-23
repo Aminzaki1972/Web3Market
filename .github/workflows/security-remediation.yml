@@ -144,5 +144,6 @@ jobs:
         with:
           deno-version: v2.x
       # Validate the server-issued nonce flow and its service-role boundary.
+      # Buyer and seller wallet clients are syntax-checked in the JavaScript job.
       - name: Type-check verify-wallet Edge Function
         run: deno check supabase/functions/verify-wallet/index.ts
