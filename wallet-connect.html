@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Connect Wallet | Web3Market</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:#f4f6fb;color:#172033;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+    main{width:min(100%,480px);padding:28px;border:1px solid #e2e8f0;border-radius:20px;background:#fff;box-shadow:0 18px 55px rgba(15,23,42,.09)}
+    .brand{font-size:13px;font-weight:900;letter-spacing:.12em;color:#4f46e5}.mark{width:52px;height:52px;display:grid;place-items:center;margin:20px 0 14px;border-radius:16px;background:#eef2ff;color:#4338ca;font-size:26px}
+    h1{margin:0 0 10px;font-size:24px;letter-spacing:-.04em}p{margin:0;color:#64748b;font-size:14px;line-height:1.65}
+    #status{margin-top:20px;padding:14px;border-radius:12px;background:#f8fafc;color:#334155;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+    #retry{display:none;width:100%;margin-top:14px;padding:13px;border:0;border-radius:11px;background:#4338ca;color:white;font-weight:800;font-size:14px}
+    .fine{margin-top:18px;font-size:11px;color:#94a3b8}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">WEB3MARKET</div>
+    <div class="mark" aria-hidden="true">◈</div>
+    <h1>Verify wallet ownership</h1>
+    <p>Connect your Trust Wallet and approve a free signature. This signature proves wallet ownership only; it does not move funds or approve a transaction.</p>
+    <div id="status" role="status" aria-live="polite">Preparing your secure wallet connection…</div>
+    <button id="retry" type="button">Retry wallet detection</button>
+    <div class="fine">This one-time connection link expires automatically.</div>
+  </main>
+  <script src="js/supabase.js?v=20260917-walletfix2"></script>
+  <script src="js/wallet-manager.js?v=20261123-handoff1"></script>
+  <script src="js/wallet-connect.js?v=20261123-handoff1"></script>
+</body>
+</html>
