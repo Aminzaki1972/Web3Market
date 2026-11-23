@@ -81,6 +81,10 @@
       closeModal(m);wm.launch(name,notice);return;
     }
     try{
+      // Never fall back to navigating the dashboard itself. If the browser
+      // blocked the click-reserved tab, keep the dashboard alive and explain
+      // how to retry rather than silently returning to it from Trust Wallet.
+      if(!handoffWindow||handoffWindow.closed)throw new Error("Your browser blocked the secure Trust Wallet window. Allow pop-ups for Web3Market, then choose Trust Wallet again.");
       if(notice)notice.textContent="Preparing a secure one-time handoff to Trust Wallet…";
       const handoff=await wm.createWalletHandoff("buyer","buyer_wallet_ownership");
       if(notice)notice.textContent="Trust Wallet is opening. Your ownership signature will appear there; no code needs to be copied.";
