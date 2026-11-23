@@ -84,6 +84,7 @@
       if(notice)notice.textContent="Trust Wallet is opening. Your ownership signature will appear there; no code needs to be copied.";
       wm.launch(name,notice,handoff.ticket,handoffWindow);
     }catch(error){
+      try{if(handoffWindow&&!handoffWindow.closed)handoffWindow.close()}catch(_){}
       if(notice)notice.textContent=error?.message||"Could not prepare the secure wallet handoff. Please retry.";
       showModal(m);
     }
