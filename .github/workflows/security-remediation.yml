@@ -7,6 +7,8 @@ on:
       - 'js/deal-checkout.js'
       - 'js/deal-room.js'
       - 'js/seller-wallet.js'
+      - 'js/wallet-manager.js'
+      - 'js/buyer-wallet.js'
             js/wallet-manager.js \
       - 'js/wallet-manager.js'
       - 'js/ai-passport-history.js'
@@ -48,6 +50,8 @@ jobs:
             js/deal-checkout.js \
             js/deal-room.js \
             js/seller-wallet.js \
+            js/wallet-manager.js \
+            js/buyer-wallet.js \
             js/wallet-manager.js \\
             js/ai-passport-history.js \
             js/auth.js \
