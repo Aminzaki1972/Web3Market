@@ -395,6 +395,7 @@
     var current;
     if (n === "trust wallet" && handoffTicket) {
       target = new URL("/wallet-connect.html", location.origin);
+      target.searchParams.set("wm_wallet", requested);
       target.hash = "handoff=" + encodeURIComponent(handoffTicket) + "&wallet=" + encodeURIComponent(requested);
       current = target.toString();
     } else {
