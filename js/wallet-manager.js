@@ -183,22 +183,6 @@
       }]});
     });
   }
-  function buildMessage(address, user, role, purpose) {
-    return [
-      "Web3Market Wallet Ownership Verification", "",
-      "I am connecting this wallet to my authenticated Web3Market account.", "",
-      "Domain: " + location.host,
-      "Account: " + user.id,
-      "Role: " + role,
-      "Purpose: " + purpose,
-      "Wallet: " + address,
-      "Chain ID: 56 (BNB Smart Chain)",
-      "Timestamp: " + new Date().toISOString(), "",
-      "This signature does not authorize any transaction or transfer of funds.",
-      "This signature is proof of wallet ownership only.",
-      "It does not authorize a transaction, token approval, or transfer of funds."
-    ].join("\n");
-  }
   function utf8Hex(text) {
     try {
       var bytes = new TextEncoder().encode(text), out = "";
@@ -223,64 +207,99 @@
       return await withTimeout(provider.request({method:"personal_sign",params:[utf8Hex(message),address]}), 45000, firstError && firstError.message ? firstError.message : "Wallet signature was not received.");
     }
   }
-  function connectAndVerify(provider, walletName, opts) {
+  async function connectAndVerify(provider, walletName, opts) {
     opts = opts || {};
-    if (!provider) return Promise.reject(new Error(walletName + " wallet provider was not detected. Open its wallet browser and try again."));
+    if (!provider) throw new Error(walletName + " wallet provider was not detected. Open its wallet browser and try again.");
     var notice = opts.setNotice || function () {};
     notice("Connecting to " + walletName + "…");
-    return provider.request({method:"eth_requestAccounts"}).then(function (accounts) {
-      var address = accounts && accounts[0];
-      if (!/^0x[a-fA-F0-9]{40}$/.test(address || "")) throw new Error("Wallet address could not be read.");
-      notice("Wallet connected. Preparing free ownership signature…");
-      var chainReady = switchBSC(provider);
-      return chainReady.then(function () { return getAuth(); }).then(function (auth) {
-        if (!auth) throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
-        var role = opts.role || "seller";
-        var purpose = opts.purpose || "wallet_ownership";
-        var msg = buildMessage(address, auth.user, role, purpose);
-        notice("Approve the ownership signature in your wallet. No funds will move.");
-        return requestOwnershipSignature(provider,address,msg,notice).then(function (signature) {
-          if (!signature) throw new Error("Wallet signature was not received.");
-          notice("Signature received. Verifying wallet ownership and saving it…");
-          var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-          var verifyTimer = controller ? setTimeout(function(){controller.abort();}, 20000) : null;
-          return fetch(VERIFY_FN, {
-            method:"POST",
-            headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+auth.session.access_token,"Content-Type":"application/json"},
-            body:JSON.stringify({address:address,message:msg,signature:signature,chain_id:56,purpose:purpose,role:role}),
-            signal: controller ? controller.signal : undefined,
-            cache:"no-store"
-          }).then(async function (r) {
-            if (verifyTimer) clearTimeout(verifyTimer);
-            return r.json().catch(function () { return null; }).then(async function (data) {
-              if (!r.ok || !data || !data.ok || !data.verified) throw new Error((data && (data.error || data.message)) || ("Wallet verification failed (" + r.status + ")."));
-              notice("Wallet ownership verified and saved ✓");
-              try { localStorage.setItem(LINKED_PROVIDER_KEY, String(walletName || "")); } catch (_) {}
-              saveWalletRoute(address, walletName);
-              // Persist the provider/launch route against the authenticated
-              // profile as well as localStorage. The address remains the
-              // authoritative identity; provider is only a transport route.
-              try {
-                var client = window.Web3MarketSupabase && (
-                  (typeof window.Web3MarketSupabase.getClient === "function" && window.Web3MarketSupabase.getClient()) ||
-                  window.Web3MarketSupabase.client || window.Web3MarketSupabase.supabase
-                );
-                if (client && client.from) {
-                  await client.from("profiles").update({
-                    wallet_provider:String(walletName || ""),
-                    wallet_route:String(walletName || ""),
-                    updated_at:new Date().toISOString()
-                  }).eq("id",auth.user.id).eq("wallet_address",address);
-                }
-              } catch (persistError) {
-                console.warn("Wallet provider route persistence skipped", persistError);
-              }
-              return {address:address,user:auth.user,walletName:walletName,verified:true,data:data};
-            });
-          });
-        });
+    var accounts = await provider.request({method:"eth_requestAccounts"});
+    var address = accounts && accounts[0];
+    if (!/^0x[a-fA-F0-9]{40}$/.test(address || "")) throw new Error("Wallet address could not be read.");
+    await switchBSC(provider);
+    var auth = await getAuth();
+    if (!auth) throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
+
+    var role = opts.role || "seller";
+    var purpose = opts.purpose || "wallet_ownership";
+    if ((role !== "buyer" && role !== "seller") ||
+        (role === "buyer" && purpose !== "buyer_wallet_ownership") ||
+        (role === "seller" && purpose !== "seller_wallet_ownership")) {
+      throw new Error("Invalid wallet verification purpose.");
+    }
+
+    notice("Requesting a secure one-time ownership challenge…");
+    var challengeController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var challengeTimer = challengeController ? setTimeout(function(){challengeController.abort();}, 20000) : null;
+    var challengeResponse;
+    try {
+      challengeResponse = await fetch(VERIFY_FN, {
+        method:"POST",
+        headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+auth.session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({action:"challenge",address:address,chain_id:56,role:role,purpose:purpose}),
+        signal:challengeController ? challengeController.signal : undefined,
+        cache:"no-store"
       });
-    });
+    } finally {
+      if (challengeTimer) clearTimeout(challengeTimer);
+    }
+    var challengeData = await challengeResponse.json().catch(function(){return null;});
+    if (!challengeResponse.ok || !challengeData || !challengeData.ok ||
+        !challengeData.nonce || !challengeData.message) {
+      throw new Error((challengeData && challengeData.error) || ("Wallet challenge failed ("+challengeResponse.status+")."));
+    }
+
+    notice("Approve the one-time ownership signature in your wallet. No funds will move.");
+    var signature = await requestOwnershipSignature(provider,address,challengeData.message,notice);
+    if (!signature) throw new Error("Wallet signature was not received.");
+
+    notice("Signature received. Consuming the one-time challenge…");
+    var verifyController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var verifyTimer = verifyController ? setTimeout(function(){verifyController.abort();}, 20000) : null;
+    var verifyResponse;
+    try {
+      verifyResponse = await fetch(VERIFY_FN, {
+        method:"POST",
+        headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+auth.session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({
+          action:"verify",
+          address:address,
+          chain_id:56,
+          nonce:challengeData.nonce,
+          message:challengeData.message,
+          signature:signature,
+          role:role,
+          purpose:purpose
+        }),
+        signal:verifyController ? verifyController.signal : undefined,
+        cache:"no-store"
+      });
+    } finally {
+      if (verifyTimer) clearTimeout(verifyTimer);
+    }
+    var data = await verifyResponse.json().catch(function(){return null;});
+    if (!verifyResponse.ok || !data || !data.ok || !data.verified) {
+      throw new Error((data && (data.error || data.message)) || ("Wallet verification failed ("+verifyResponse.status+")."));
+    }
+
+    notice("Wallet ownership verified and saved ✓");
+    try { localStorage.setItem(LINKED_PROVIDER_KEY, String(walletName || "")); } catch (_) {}
+    saveWalletRoute(address, walletName);
+    try {
+      var client = window.Web3MarketSupabase && (
+        (typeof window.Web3MarketSupabase.getClient === "function" && window.Web3MarketSupabase.getClient()) ||
+        window.Web3MarketSupabase.client || window.Web3MarketSupabase.supabase
+      );
+      if (client && client.from) {
+        await client.from("profiles").update({
+          wallet_provider:String(walletName || ""),
+          wallet_route:String(walletName || ""),
+          updated_at:new Date().toISOString()
+        }).eq("id",auth.user.id).eq("wallet_address",address.toLowerCase());
+      }
+    } catch (persistError) {
+      console.warn("Wallet provider route persistence skipped", persistError);
+    }
+    return {address:address,user:auth.user,walletName:walletName,verified:true,data:data};
   }
   function openWalletRoute(url, fallbackUrl, notice) {
     if (!url) return false;
