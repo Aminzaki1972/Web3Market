@@ -110,6 +110,7 @@ import {
         const timer = setTimeout(() => {
           if (openWaiter && openWaiter.resolve === resolve) {
             openWaiter = null;
+            pending = null;
             reject(new Error("The universal wallet selector did not become visible. Please choose a wallet again."));
           }
         }, 4000);
