@@ -226,8 +226,17 @@
     var address = accounts && accounts[0];
     if (!/^0x[a-fA-F0-9]{40}$/.test(address || "")) throw new Error("Wallet address could not be read.");
     await switchBSC(provider);
-    var auth = await getAuth();
+    var handoffCapability = String(opts.handoffCapability || "");
+    var auth = handoffCapability
+      ? {session:{access_token:""},user:{id:null}}
+      : await getAuth();
     if (!auth) throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
+    function verificationHeaders() {
+      var headers = {apikey:SUPABASE_KEY,"Content-Type":"application/json"};
+      if (handoffCapability) headers["X-W3M-Wallet-Handoff"] = handoffCapability;
+      else headers.Authorization = "Bearer " + auth.session.access_token;
+      return headers;
+    }
 
     var role = opts.role || "seller";
     var purpose = opts.purpose || "wallet_ownership";
@@ -247,7 +256,7 @@
     try {
       challengeResponse = await fetch(VERIFY_FN, {
         method:"POST",
-        headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+auth.session.access_token,"Content-Type":"application/json"},
+        headers:verificationHeaders(),
         body:JSON.stringify({action:"challenge",address:address,chain_id:56,role:role,purpose:purpose}),
         signal:challengeController ? challengeController.signal : undefined,
         cache:"no-store"
@@ -272,7 +281,7 @@
     try {
       verifyResponse = await fetch(VERIFY_FN, {
         method:"POST",
-        headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+auth.session.access_token,"Content-Type":"application/json"},
+        headers:verificationHeaders(),
         body:JSON.stringify({
           action:"verify",
           address:address,
@@ -297,7 +306,7 @@
     notice("Wallet ownership verified and saved ✓");
     try { localStorage.setItem(LINKED_PROVIDER_KEY, String(walletName || "")); } catch (_) {}
     saveWalletRoute(address, walletName);
-    try {
+    if (!handoffCapability) try {
       var client = window.Web3MarketSupabase && (
         (typeof window.Web3MarketSupabase.getClient === "function" && window.Web3MarketSupabase.getClient()) ||
         window.Web3MarketSupabase.client || window.Web3MarketSupabase.supabase
@@ -314,6 +323,22 @@
     }
     return {address:address,user:auth.user,walletName:walletName,verified:true,data:data};
   }
+  async function createWalletHandoff(role, purpose) {
+    var auth = await getAuth();
+    if (!auth) throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
+    var response = await fetch(VERIFY_FN, {
+      method:"POST",
+      headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+auth.session.access_token,"Content-Type":"application/json"},
+      body:JSON.stringify({action:"handoff-create",role:role,purpose:purpose}),
+      cache:"no-store"
+    });
+    var data = await response.json().catch(function(){return null;});
+    if (!response.ok || !data || !data.ok || !/^[0-9a-f]{64}$/.test(String(data.ticket || ""))) {
+      throw new Error((data && data.error) || "Could not prepare the secure wallet handoff.");
+    }
+    return {ticket:data.ticket,expires_at:data.expires_at};
+  }
+
   function openWalletRoute(url, fallbackUrl, notice) {
     if (!url) return false;
 
@@ -349,7 +374,7 @@
     return opened;
   }
 
-  function launch(name, notice) {
+  function launch(name, notice, handoffTicket) {
     var requested = String(name || "").trim();
     var n = requested.toLowerCase();
     var mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -367,16 +392,23 @@
     // Mobile browsers can block a delayed/custom-scheme navigation if it is
     // triggered after an async operation.
     var target = new URL(location.href);
-    target.searchParams.set("wm_wallet", requested);
-    var current = target.toString();
+    var current;
+    if (n === "trust wallet" && handoffTicket) {
+      target = new URL("/wallet-connect.html", location.origin);
+      target.hash = "handoff=" + encodeURIComponent(handoffTicket) + "&wallet=" + encodeURIComponent(requested);
+      current = target.toString();
+    } else {
+      target.searchParams.set("wm_wallet", requested);
+      current = target.toString();
+    }
     var routes = {
       "metamask": {
         app: "https://link.metamask.io/dapp/" + encodeURIComponent(current),
         fallback: ""
       },
       "trust wallet": {
-        app: "https://link.trustwallet.com/open_url?coin_id=20000714&url=" + encodeURIComponent(current),
-        fallback: "https://link.trustwallet.com/open_url?coin_id=20000714&url=" + encodeURIComponent(current)
+        app: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(current),
+        fallback: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(current)
       },
       "okx wallet": {
         app: "okx://wallet/dapp/details?dappUrl=" + encodeURIComponent(current),
@@ -408,6 +440,7 @@
 
   window.Web3MarketWalletManager = {
     connectAndVerify: connectAndVerify,
+    createWalletHandoff: createWalletHandoff,
     ensureReown: ensureReown,
     listWallets: listWallets,
     getDetected: getDetected,
