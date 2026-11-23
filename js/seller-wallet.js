@@ -96,6 +96,7 @@
       if(button){button.textContent="Wallet Connected ✓";button.disabled=false;button.classList.add("connected")}
       history.replaceState({},"",location.pathname);
       window.dispatchEvent(new CustomEvent("web3market:seller-wallet-connected",{detail:{address:result.address,walletName}}));
+      await loadWalletState();
     }catch(err){
       try{const u=new URL(location.href);u.searchParams.delete("wm_wallet");history.replaceState({},"",u.pathname+u.search+u.hash)}catch(_){}
       console.warn("Web3Market seller wallet connection failed",err);
