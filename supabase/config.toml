@@ -41,3 +41,7 @@ verify_jwt = true
 
 [functions.github-app-setup]
 verify_jwt = false
+
+# The wallet endpoint handles its own Supabase JWT checks and accepts a one-time handoff ticket redemption.
+[functions.verify-wallet]
+verify_jwt = false
