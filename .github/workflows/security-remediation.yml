@@ -8,6 +8,10 @@ on:
       - 'js/deal-room.js'
       - 'js/seller-wallet.js'
       - 'js/wallet-manager.js'
+      - 'js/wallet-connect.js'
+      - 'wallet-connect.html'
+      - 'buyer-dashboard.html'
+      - 'supabase/config.toml'
       - 'js/buyer-wallet.js'
       - 'js/buyer-wallet-v2.js'
       - 'js/ai-passport-history.js'
@@ -50,6 +54,7 @@ jobs:
             js/deal-room.js \
             js/seller-wallet.js \
             js/wallet-manager.js \
+            js/wallet-connect.js \
             js/buyer-wallet.js \
             js/buyer-wallet-v2.js \
             js/ai-passport-history.js \
@@ -135,6 +140,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client
           PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/security/wallet-verification-nonce.sql
+
+  wallet-handoff-migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test one-time wallet handoff migration on disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/security/wallet-handoff.sql
 
   verify-wallet-deno-check:
     runs-on: ubuntu-latest
