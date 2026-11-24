@@ -170,9 +170,15 @@
       await startWalletHandoff(name,m,handoffWindow);
       return;
     }
-    if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
-    closeModal(m);
-    wm.launch(name,notice);
+    const opened=wm.launch(name,notice,null,handoffWindow);
+    if(opened){
+      closeModal(m);
+      if(notice)notice.textContent="Opening "+name+". Keep Web3Market open; return here after connecting.";
+    }else{
+      if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
+      showModal(m);
+      if(notice&&!notice.textContent)notice.textContent="Could not open "+name+". Open its wallet browser and visit Web3Market.";
+    }
   }
   function renderWalletChoices(m){
     const wm=manager(),list=m.querySelector("#buyerWalletList");
@@ -189,8 +195,10 @@
       b.append(icon,copy,arrow);
       activate(b,()=>{
         const isMobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
-        const trustTab=isMobile&&String(row.name).toLowerCase()==="trust wallet"&&!row.provider?window.open("about:blank","_blank"):null;
-        chooseWallet(row.name,m,trustTab);
+        // Reserve a browser tab synchronously in the trusted tap. Wallet app
+        // handoff happens only after provider discovery / secure handoff fetch.
+        const launchTab=!row.provider?window.open("about:blank","_blank"):null;
+        chooseWallet(row.name,m,launchTab);
       });
       list.appendChild(b);
     });
