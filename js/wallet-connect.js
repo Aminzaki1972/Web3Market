@@ -37,38 +37,47 @@
     }
     capability=result.capability;
   }
-  function trustBrowserProvider(){
-    if(!/trustwallet|trust wallet/i.test(String(navigator.userAgent||"")+" "+String(navigator.vendor||"")))return null;
+  function walletBrowserProvider(){
+    const key=String(walletName||"").toLowerCase();
+    const ua=String(navigator.userAgent||"")+" "+String(navigator.vendor||"");
     try{
-      // Trust Wallet documents the in-app DApp browser provider at
-      // window.trustwallet.ethereum; prefer it over generic injected providers.
-      const trust=window.trustwallet;
-      if(trust&&trust.ethereum)return trust.ethereum;
-      const eth=window.ethereum;
-      if(!eth)return null;
-      if(eth.isTrust||eth.isTrustWallet)return eth;
-      if(Array.isArray(eth.providers)){
-        const match=eth.providers.find(p=>p&&(p.isTrust||p.isTrustWallet));
-        if(match)return match;
-      }
-      // This page is reached only through the explicit Trust Wallet handoff.
-      // Use the injected EIP-1193 provider only when no named Trust provider exists.
-      return eth;
-    }catch(error){console.warn("Trust Wallet injected provider lookup failed",error);return null}
+      const root=window.ethereum;
+      const providers=Array.isArray(root?.providers)?root.providers:(root?[root]:[]);
+      const flags={
+        "metamask":p=>!!p?.isMetaMask,
+        "trust wallet":p=>!!(p?.isTrust||p?.isTrustWallet),
+        "safepal":p=>!!(p?.isSafePal||p?.isSafepal),
+        "okx wallet":p=>!!(p?.isOkxWallet||p?.isOKXWallet),
+        "coinbase wallet":p=>!!(p?.isCoinbaseWallet||p?.isCoinbase),
+        "binance wallet":p=>!!(p?.isBinance||p?.isBinanceWallet)
+      };
+      const match=providers.find(p=>flags[key]?.(p));
+      if(match)return match;
+      const appHints={
+        "metamask":/metamask/i,
+        "trust wallet":/trustwallet|trust wallet/i,
+        "safepal":/safepal/i,
+        "okx wallet":/okx/i,
+        "coinbase wallet":/coinbase/i,
+        "binance wallet":/binance/i
+      };
+      if(appHints[key]?.test(ua))return root||null;
+    }catch(error){console.warn("Wallet browser provider lookup failed",error)}
+    return null;
   }
   async function waitForProvider(){
     const wm=window.Web3MarketWalletManager;
     if(!wm)throw new Error("Wallet connection tools did not load. Refresh this page.");
-    say("Opening the wallet connection inside Trust Wallet…");
+    say("Opening the connection inside "+walletName+"…");
     for(let i=0;i<80;i++){
       if(i%4===0){try{await wm.refreshWalletProviders()}catch(_){}}
       let provider=null;
       try{provider=wm.getDetected(walletName)}catch(_){}
-      if(!provider&&String(walletName).toLowerCase()==="trust wallet")provider=trustBrowserProvider();
+      if(!provider)provider=walletBrowserProvider();
       if(provider)return provider;
       await new Promise(resolve=>setTimeout(resolve,250));
     }
-    throw new Error("Trust Wallet opened Web3Market, but its wallet provider is not visible yet. Keep this page open and retry detection.");
+    throw new Error(walletName+" opened Web3Market, but its wallet provider is not visible yet. Keep this page open and retry detection.");
   }
   async function connect(){
     if(busy)return;
@@ -76,7 +85,7 @@
     try{
       if(!capability)await redeem();
       const provider=await waitForProvider();
-      say("Trust Wallet detected. Requesting your wallet connection…");
+      say(walletName+" detected. Requesting your wallet connection…");
       const result=await window.Web3MarketWalletManager.connectAndVerify(provider,walletName,{
         role:"buyer",
         purpose:"buyer_wallet_ownership",
