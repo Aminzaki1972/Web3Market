@@ -396,18 +396,6 @@ Deno.serve(async (req) => {
     }
 
     const verifiedAt = String(consumed.verified_at || new Date().toISOString());
-    const { error: profileUpdateError } = await admin.from("profiles")
-      .update({
-        wallet_address: normalized,
-        wallet_verified: true,
-        wallet_verified_at: verifiedAt,
-        updated_at: verifiedAt
-      })
-      .eq("id", userId);
-    if (profileUpdateError) {
-      return json({ error: "Wallet proof was verified, but profile synchronization failed. Please retry or contact support." }, 500, origin);
-    }
-
     if (handoffContext) {
       const { data: consumedHandoff, error: handoffConsumeError } = await admin.from("wallet_connection_handoffs")
         .update({ consumed_at: verifiedAt })
