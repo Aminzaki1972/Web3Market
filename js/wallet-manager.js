@@ -230,9 +230,25 @@
     } catch (e) { return text; }
   }
   function withTimeout(promise, ms, message) {
-    return Promise.race([promise, new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error(message)); }, ms);
-    })]);
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error(message));
+      }, ms);
+      Promise.resolve(promise).then(function (value) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      }, function (error) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
   }
   async function requestOwnershipSignature(provider, address, message, notice) {
     try {
@@ -251,10 +267,18 @@
     if (!provider) throw new Error(walletName + " wallet provider was not detected. Open its wallet browser and try again.");
     var notice = opts.setNotice || function () {};
     notice("Connecting to " + walletName + "…");
-    var accounts = await provider.request({method:"eth_requestAccounts"});
+    var accounts = await withTimeout(
+      provider.request({method:"eth_requestAccounts"}),
+      45000,
+      "The selected wallet did not respond to the connection request. Return to Web3Market and try again."
+    );
     var address = accounts && accounts[0];
     if (!/^0x[a-fA-F0-9]{40}$/.test(address || "")) throw new Error("Wallet address could not be read.");
-    await switchBSC(provider);
+    await withTimeout(
+      switchBSC(provider),
+      30000,
+      "The selected wallet did not finish switching to BNB Smart Chain. Reopen the wallet and retry."
+    );
     var handoffCapability = String(opts.handoffCapability || "");
     var auth = handoffCapability
       ? {session:{access_token:""},user:{id:null}}
