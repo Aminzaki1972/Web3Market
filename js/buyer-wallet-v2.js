@@ -166,7 +166,7 @@
         return;
       }
     }catch(error){console.warn("[W3M wallet] provider discovery failed",error)}
-    if(String(name||"").toLowerCase()==="trust wallet"){
+    if(String(name||"").toLowerCase()==="trust wallet" && /android|iphone|ipad|ipod/i.test(navigator.userAgent||"")){
       await startWalletHandoff(name,m,handoffWindow);
       return;
     }
@@ -188,7 +188,8 @@
       copy.append(title,sub);arrow.className="w3m-wallet-arrow";arrow.textContent="›";
       b.append(icon,copy,arrow);
       activate(b,()=>{
-        const trustTab=String(row.name).toLowerCase()==="trust wallet"&&!row.provider?window.open("about:blank","_blank"):null;
+        const isMobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
+        const trustTab=isMobile&&String(row.name).toLowerCase()==="trust wallet"&&!row.provider?window.open("about:blank","_blank"):null;
         chooseWallet(row.name,m,trustTab);
       });
       list.appendChild(b);
