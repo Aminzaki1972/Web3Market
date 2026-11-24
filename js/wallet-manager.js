@@ -488,7 +488,7 @@
     // triggered after an async operation.
     var target = new URL(location.href);
     var current;
-    if (n === "trust" && handoffTicket) {
+    if (handoffTicket) {
       target = new URL("/wallet-connect.html", location.origin);
       target.searchParams.set("wm_wallet", requested);
       target.hash = "handoff=" + encodeURIComponent(handoffTicket) + "&wallet=" + encodeURIComponent(requested);
