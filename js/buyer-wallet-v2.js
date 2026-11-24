@@ -179,7 +179,7 @@
     if(notice)notice.textContent=name+" is not injected in this browser. Opening the universal WalletConnect selector…";
     openUniversalConnect(m,name,selectorWindow);
   }
-  function open(){
+  async function open(){
     const wm=manager();
     if(!wm){
       const card=document.querySelector(".wallet-card");
@@ -189,28 +189,24 @@
     }
     ensureBuyerWalletStyles();
     const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
-    if(notice)notice.textContent="Opening Trust Wallet Web3 Browser and preparing your secure connection…";
-    const mobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
-    if(!mobile){
-      if(notice)notice.textContent="Open this page in the Trust Wallet app, then tap Connect Wallet again.";
-      showModal(m);
-      return;
-    }
-    // Reserve the destination synchronously during the dashboard button tap.
-    // After the authenticated one-time ticket is issued, this exact window is
-    // routed straight to Web3Market inside Trust Wallet's Web3 browser.
-    let handoffWindow=null;
     try{
-      handoffWindow=window.open("about:blank","_blank");
-      if(handoffWindow){
-        handoffWindow.document.title="Web3Market secure wallet connection";
-        handoffWindow.document.body.textContent="Preparing your secure Trust Wallet connection…";
-      }
-    }catch(_){}
-    // Trust Wallet is the default and only wallet in this streamlined buyer
-    // flow. If its provider is already injected, connect in place; otherwise
-    // open the dedicated one-time wallet-browser handoff. No copy/paste step.
-    chooseWallet("Trust Wallet",m,handoffWindow,null);
+      if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
+      if(notice)notice.textContent="Opening Reown wallet selector. Choose your wallet from the available providers…";
+      await wm.ensureReown();
+      const reown=window.Web3MarketReown;
+      if(!reown||typeof reown.openConnect!=="function")throw new Error("Reown wallet selector is unavailable. Refresh the page and retry.");
+      closeModal(m);
+      await reown.openConnect(async(provider,walletName)=>{
+        await connect({provider},walletName||"WalletConnect",m);
+      },error=>{
+        if(notice)notice.textContent=error?.message||"Wallet connection failed. Choose a wallet and retry.";
+        showModal(m);
+      });
+    }catch(error){
+      console.error("[W3M buyer Reown connection]",error);
+      if(notice)notice.textContent=error?.message||"Could not open the Reown wallet selector.";
+      showModal(m);
+    }
   }
   window.addEventListener("message",async event=>{
     if(event.origin!==location.origin||event.source===window||!event.data||event.data.type!=="web3market:buyer-wallet-verified")return;
