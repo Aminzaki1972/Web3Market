@@ -8,6 +8,7 @@ on:
       - "scripts/okx-wallet-build/package.json"
       - "scripts/okx-wallet-build/package-lock.json"
       - "scripts/okx-wallet-build/okx-connect-entry.js"
+      - "scripts/okx-wallet-build/check-adapter.mjs"
       - "js/wallet-manager.js"
       - "js/buyer-wallet-v2.js"
       - "buyer-dashboard.html"
@@ -45,6 +46,7 @@ jobs:
         run: |
           npm run build:okx
           node --check ../../js/okx-connect.bundle.js
+          node check-adapter.mjs
       - name: Commit generated lock and static bundle
         run: |
           git config user.name "github-actions[bot]"
