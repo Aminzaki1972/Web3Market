@@ -104,6 +104,7 @@
     if(requested==="binance"||requested==="binance wallet")return d.binance;
     if(requested==="okx"||requested==="okx wallet")return d.okx;
     if(requested==="safepal"||requested==="safepal wallet")return d.safepal;
+    if(requested==="detected web3 wallet")return providers().find(function(provider){return provider && !providerName(provider)})||null;
     return announcedProviders.find(function(provider){return providerName(provider).toLowerCase()===requested})||null;
   }
   function listWallets() {
@@ -123,6 +124,25 @@
       if(/binance|metamask|trust wallet|okx|safepal/.test(lower))return;
       rows.push({name:label,provider:provider,detected:true,discovered:true});
       known.push(provider);
+    });
+    providers().forEach(function(provider){
+      if(!provider || known.indexOf(provider)!==-1)return;
+      var label=providerName(provider);
+      if(label){
+        if(!/binance|metamask|trust wallet|okx|safepal/i.test(label)){
+          rows.push({name:label,provider:provider,detected:true,discovered:true});
+          known.push(provider);
+        }
+        return;
+      }
+      // Some wallet browsers expose only a legacy injected provider without
+      // EIP-6963 metadata. Offer it explicitly rather than hiding the wallet.
+      if(provider===window.ethereum || (window.ethereum && window.ethereum.providers && window.ethereum.providers.indexOf(provider)!==-1)){
+        if(!rows.some(function(row){return row.name==="Detected Web3 Wallet";})){
+          rows.push({name:"Detected Web3 Wallet",provider:provider,detected:true,discovered:true});
+          known.push(provider);
+        }
+      }
     });
     return rows.map(function(x){x.detected=!!x.provider;return x;});
   }
