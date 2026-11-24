@@ -15,7 +15,7 @@ let sdkInstance = null;
 let initError = null;
 
 const ready = OKXUniversalProvider.init({
-  DAppMetaData: {
+  dappMetaData: {
     name: "Web3Market",
     icon: "https://web3market.xyz/assets/web3market-app-icon.png"
   }
