@@ -26,7 +26,7 @@
   function ensureModal(){
     let m=document.getElementById("buyerWalletModal");if(m)return m;
     m=document.createElement("div");m.id="buyerWalletModal";m.hidden=true;m.style.cssText="position:fixed;inset:0;z-index:2147483647;pointer-events:auto;background:rgba(3,5,15,.78);backdrop-filter:blur(7px);display:grid;place-items:center;padding:18px";
-    m.innerHTML='<div style="width:min(430px,100%);max-height:85vh;overflow:auto;background:#15132a;border:1px solid #443270;border-radius:18px;padding:18px;color:#fff"><div style="display:flex;justify-content:space-between;align-items:center"><div><strong style="font-size:17px">Connect Web3 Wallet</strong><div style="font-size:10px;color:#aaa3c3;margin-top:4px">Choose your wallet to connect and verify ownership</div></div><button id="buyerWalletClose" type="button" aria-label="Close wallet list" title="Close" style="width:44px;height:44px;display:grid;place-items:center;border:1px solid #4a3b68;border-radius:12px;background:#211b35;color:#fff;font-size:28px;line-height:1;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;flex:0 0 auto">×</button></div><div id="buyerWalletList"></div><div id="buyerWalletNotice" style="font-size:10px;color:#a9a2bd;margin-top:10px;line-height:1.5"></div></div>';
+    m.innerHTML='<div style="width:min(430px,100%);max-height:85vh;overflow:auto;background:#15132a;border:1px solid #443270;border-radius:18px;padding:18px;color:#fff"><div style="display:flex;justify-content:space-between;align-items:center"><div><strong style="font-size:17px">Connect Web3 Wallet</strong><div style="font-size:10px;color:#aaa3c3;margin-top:4px">Choose your wallet to connect and verify ownership</div></div><button id="buyerWalletClose" type="button" aria-label="Close wallet list" title="Close" style="width:44px;height:44px;display:grid;place-items:center;border:1px solid #4a3b68;border-radius:12px;background:#211b35;color:#fff;font-size:28px;line-height:1;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;flex:0 0 auto">×</button></div><div style="margin-top:14px;padding:11px 12px;border:1px solid #bfdbfe;border-radius:11px;background:#eff6ff;color:#1e40af;font-size:11px;line-height:1.55"><strong>Free ownership signature only.</strong> Your signature does not transfer funds, charge network fees, submit a transaction, or approve tokens.</div><div id="buyerWalletList"></div><div id="buyerWalletNotice" style="font-size:10px;color:#a9a2bd;margin-top:10px;line-height:1.5"></div></div>';
     document.body.appendChild(m);
     // Keep the wallet chooser open until the user explicitly closes it or
     // a wallet-selection flow takes over. Taps on the backdrop must not dismiss it.
@@ -112,7 +112,7 @@
       if(button){button.textContent="Disconnect";button.disabled=false}
       window.dispatchEvent(new CustomEvent("web3market:buyer-wallet-connected",{detail:{address:result.address,walletName:name}}));
       await refresh();
-    }catch(e){try{const u=new URL(location.href);u.searchParams.delete("wm_wallet");history.replaceState({},"",u.pathname+u.search+u.hash)}catch(_){}console.error("Web3Market buyer wallet connect:",e);notice.textContent=e?.message||"Wallet connection failed.";if(window.Web3MarketReown?.isProvider?.(entry.provider))showModal(m);if(button){button.disabled=false;button.removeAttribute("disabled");button.style.pointerEvents="auto";button.style.cursor="pointer";button.textContent="Connect Wallet"}}
+    }catch(e){try{const u=new URL(location.href);u.searchParams.delete("wm_wallet");history.replaceState({},"",u.pathname+u.search+u.hash)}catch(_){}console.error("Web3Market buyer wallet connect:",e);notice.textContent=e?.message||"Wallet connection failed.";showModal(m);if(button){button.disabled=false;button.removeAttribute("disabled");button.style.pointerEvents="auto";button.style.cursor="pointer";button.textContent="Connect Wallet"}}
   }
   function ensureBuyerWalletStyles(){
     if(document.getElementById("w3m-buyer-wallet-premium-style"))return;
@@ -154,73 +154,68 @@
       showModal(m);
     }
   }
-  async function chooseWallet(name,m,handoffWindow,selectorWindow){
+  async function chooseWallet(name,m,handoffWindow){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
-    if(notice)notice.textContent="Checking whether "+name+" is available in this wallet browser…";
     try{
       await wm.refreshWalletProviders();
       const provider=wm.getDetected(name);
       if(provider){
         if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
-        if(selectorWindow&&!selectorWindow.closed){try{selectorWindow.close()}catch(_){}}
         if(notice)notice.textContent=name+" detected. Requesting wallet approval…";
         await connect({provider},name,m);
         return;
       }
-    }catch(error){
-      console.warn("[W3M wallet] injected provider lookup failed; using WalletConnect",error);
-    }
-    // Trust Wallet has a dedicated one-time buyer handoff page. Use it
-    // on mobile instead of opening AppKit inside the same wallet browser.
-    if(/android|iphone|ipad|ipod/i.test(navigator.userAgent||"") &&
-       String(name||"").toLowerCase()==="trust wallet"){
+    }catch(error){console.warn("[W3M wallet] provider discovery failed",error)}
+    if(String(name||"").toLowerCase()==="trust wallet"){
       await startWalletHandoff(name,m,handoffWindow);
       return;
     }
-    if(notice)notice.textContent=name+" is not injected in this browser. Opening the universal WalletConnect selector…";
-    openUniversalConnect(m,name,selectorWindow);
+    if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
+    closeModal(m);
+    wm.launch(name,notice);
+  }
+  function renderWalletChoices(m){
+    const wm=manager(),list=m.querySelector("#buyerWalletList");
+    if(!wm||!list)return;
+    list.replaceChildren();
+    wm.listWallets().forEach(row=>{
+      const b=document.createElement("button");
+      b.type="button";b.className="w3m-wallet-option";b.dataset.walletName=row.name;
+      const icon=document.createElement("span");icon.className="w3m-wallet-icon";
+      if(row.icon){const img=document.createElement("img");img.src=row.icon;img.alt="";img.loading="lazy";icon.appendChild(img)}else icon.textContent="◈";
+      const copy=document.createElement("span"),title=document.createElement("strong"),sub=document.createElement("small"),arrow=document.createElement("span");
+      title.textContent=row.name;sub.textContent=row.detected?"Detected in this wallet browser":row.discovered?"Detected Web3 wallet":"Open "+row.name+" app / browser";
+      copy.append(title,sub);arrow.className="w3m-wallet-arrow";arrow.textContent="›";
+      b.append(icon,copy,arrow);
+      activate(b,()=>{
+        const trustTab=String(row.name).toLowerCase()==="trust wallet"&&!row.provider?window.open("about:blank","_blank"):null;
+        chooseWallet(row.name,m,trustTab);
+      });
+      list.appendChild(b);
+    });
   }
   async function open(){
     if(opening)return;
     opening=true;
     const wm=manager();
     if(!wm){
-      const card=document.querySelector(".wallet-card");
-      const status=card?.querySelector("#buyerWalletLoadingStatus");
+      const card=document.querySelector(".wallet-card"),status=card?.querySelector("#buyerWalletLoadingStatus");
       if(status){status.textContent="Wallet service is still loading. Please try again.";status.hidden=false}
-      opening=false;
-      return;
+      opening=false;return;
     }
     ensureBuyerWalletStyles();
     const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
-    // Show immediate feedback while authentication and the external Reown
-    // module initialize. A slow CDN must never look like a frozen dashboard.
-    if(notice)notice.textContent="Preparing the secure wallet selector…";
     showModal(m);
+    if(notice)notice.textContent="Detecting available wallet providers…";
     try{
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
-      if(notice)notice.textContent="Loading the universal wallet list…";
-      await wm.ensureReown();
-      const reown=window.Web3MarketReown;
-      if(!reown||typeof reown.openConnect!=="function")throw new Error("Reown wallet selector is unavailable. Refresh the page and retry.");
-      if(notice)notice.textContent="Opening Reown. Choose your wallet from the available providers…";
-      // Keep Web3Market's responsive fallback visible until AppKit confirms
-      // that its own modal is actually open. Never leave the buyer on a blank
-      // dashboard while the external selector is initializing.
-      await reown.openConnect(async(provider,walletName)=>{
-        await connect({provider},walletName||"WalletConnect",m);
-      },error=>{
-        if(notice)notice.textContent=error?.message||"Wallet connection failed. Choose a wallet and retry.";
-        showModal(m);
-      });
-      closeModal(m);
+      await wm.refreshWalletProviders();
+      renderWalletChoices(m);
+      if(notice)notice.textContent="Choose a wallet. Only a free ownership signature is requested; no funds or network fees.";
     }catch(error){
-      console.error("[W3M buyer Reown connection]",error);
-      if(notice)notice.textContent=error?.message||"Could not open the Reown wallet selector.";
-      showModal(m);
-    }finally{
-      opening=false;
-    }
+      console.error("[W3M buyer wallet chooser]",error);
+      if(notice)notice.textContent=error?.message||"Could not load wallet choices. Please retry.";
+    }finally{opening=false}
   }
   window.addEventListener("message",async event=>{
     if(event.origin!==location.origin||event.source===window||!event.data||event.data.type!=="web3market:buyer-wallet-verified")return;
@@ -377,7 +372,6 @@
       }
     });
     observer.observe(document.documentElement,{childList:true,subtree:true});
-    manager().ensureReown?.().catch(error=>console.warn("Reown preload failed; it will retry on click",error));
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 })();
