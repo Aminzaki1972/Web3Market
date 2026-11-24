@@ -490,38 +490,34 @@
     var n = requested.toLowerCase().replace(/ wallet$/, "").trim();
     var mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
     if (!mobile) {
-      if (notice) notice("Open " + requested + " in this browser or its wallet browser, then press Connect Wallet again.");
+      if (notice) notice("Open " + requested + " in this browser, then connect again.");
       return false;
     }
 
-    // The buyer returns to the SAME dashboard inside the wallet browser.
-    // The second tap on Connect Wallet detects the injected provider and
-    // performs the existing free ownership-signature flow.
-    var dashboard = new URL("/buyer-dashboard.html", location.origin).toString();
-    var routes = {
-      "metamask": {
-        app: "https://link.metamask.io/dapp/" + encodeURIComponent(dashboard)
-      },
-      "trust": {
-        // Trust's developer docs specify trust:// for direct in-app routing
-        // when the mobile app is already installed. The HTTPS link may resolve
-        // to Trust's download/marketing website instead of opening the app.
-        app: "trust://open_url?coin_id=714&url=" + encodeURIComponent(dashboard)
-      }
+    // Restored from the exact wallet handoff used before the completed
+    // September 20, 2026 $10 USDT deal. Preserve the original app routes.
+    var urls = {
+      "metamask": "https://metamask.app.link/dapp/" + location.host + location.pathname,
+      "trust": "https://link.trustwallet.com/open_url?coin_id=20000714&url=" + encodeURIComponent(location.href),
+      "okx": "okx://wallet/dapp/details?dappUrl=" + encodeURIComponent(location.href),
+      "safepal": "safepalwallet://dapp?url=" + encodeURIComponent(location.href),
+      "coinbase": "https://go.cb-w.com/dapp?cb_url=" + encodeURIComponent(location.href),
+      "binance": "bnc://app.binance.com/cedefi/dapp?url=" + encodeURIComponent(location.href)
     };
-    var route = routes[n];
-    if (!route) {
-      var instruction = "Open " + requested + " and visit " + dashboard + " in its DApp browser.";
-      if (n === "binance") instruction = "Open Binance app > Wallets > Web3, open its DApp browser, and visit " + dashboard + ". Then press Connect Wallet again.";
-      if (n === "okx") instruction = "Open OKX app, open its Web3 Wallet DApp browser, and visit " + dashboard + ". Then press Connect Wallet again.";
-      if (n === "safepal") instruction = "Open SafePal > Explore, enter " + dashboard + ", and tap Go. Then press Connect Wallet again.";
-      if (notice) notice(instruction);
+    var url = urls[n];
+    if (!url) {
+      if (notice) notice("Open " + requested + " and visit Web3Market in its DApp browser, then press Connect Wallet again.");
       return false;
     }
-    if (notice) notice("Opening the Web3Market Buyer dashboard inside " + requested + "…");
-    // No wallet-store website fallback: if the app link is not handled,
-    // keep the buyer on the current dashboard and show manual instructions.
-    return openWalletRoute(route.app, "", notice, null);
+    if (n === "safepal" && window.safepalProvider) {
+      if (notice) notice("SafePal provider detected. Connect again to continue.");
+      return false;
+    }
+    if (notice) notice("Opening Web3Market using the original " + requested + " wallet route…");
+    // The historical implementation navigated directly from the user's tap.
+    // This is intentional: Android wallet apps handle their own registered links.
+    window.location.href = url;
+    return true;
   }
 
   window.Web3MarketWalletManager = {
