@@ -39,7 +39,7 @@ Deno.serve(async (req: Request) => {
     if (userError || !user) return json({ error: "Unauthorized" }, 401, origin);
 
     const requestedRole = String(user.user_metadata?.role || "").trim().toLowerCase();
-    if (!["buyer", "seller"].includes(requestedRole)) return json({ error: "Invalid account role" }, 400, origin);
+    const requestedRoleIsValid = ["buyer", "seller"].includes(requestedRole);
 
     const admin = createClient(url, service);
     const { data: existing, error: lookupError } = await admin.from("profiles")
@@ -59,14 +59,14 @@ Deno.serve(async (req: Request) => {
     // registration. Existing accounts retain their database role regardless
     // of later edits to user-editable metadata.
     const existingRole = String(existing?.role || "").trim().toLowerCase();
-    if (existing && !["buyer", "seller"].includes(existingRole)) {
-      return json({ error: "The stored account role is invalid; support review is required" }, 409, origin);
+    if (existing && !existingRole) {
+      return json({ error: "The stored account role is missing; support review is required" }, 409, origin);
     }
-    if (!existing && !isInitialRegistration) {
+    if (!existing && (!isInitialRegistration || !requestedRoleIsValid)) {
       return json({ error: "The account profile is missing and requires support review" }, 409, origin);
     }
     const role = existing
-      ? (mayApplySelectedRole ? requestedRole : existingRole)
+      ? (mayApplySelectedRole && requestedRoleIsValid && ["buyer", "seller"].includes(existingRole) ? requestedRole : existingRole)
       : requestedRole;
 
     const { error } = await admin.from("profiles").upsert({
