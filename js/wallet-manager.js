@@ -9,7 +9,7 @@
   var AUTH_TOKEN = SUPABASE_URL ? SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token" : "";
   var STORAGE_KEY = "web3market-auth";
   var CHAIN_HEX = "0x38";
-  var VERSION = "ROLE-ACCOUNT-WALLET-20261118-DEEPLINK-1";
+  var VERSION = "BUYER-DASHBOARD-IN-WALLET-BROWSER-20261124-1";
   var LINKED_PROVIDER_KEY = "web3market-linked-wallet-provider";
   var LINKED_ROUTE_PREFIX = "web3market-wallet-route:";
   var announcedProviders = [];
@@ -472,67 +472,36 @@
     return opened;
   }
 
-  function launch(name, notice, handoffTicket, targetWindow) {
+  function launch(name, notice) {
     var requested = String(name || "").trim();
     var n = requested.toLowerCase().replace(/ wallet$/, "").trim();
     var mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
     if (!mobile) {
-      if (notice) notice("Open " + requested + " in this browser, then connect again.");
+      if (notice) notice("Open " + requested + " in this browser or its wallet browser, then press Connect Wallet again.");
       return false;
     }
 
-    // Always honor the wallet the buyer explicitly selected. Never redirect
-    // SafePal (or another choice) to the previously linked provider.
-    // These routes are intentionally opened directly from the user's click.
-    // Mobile browsers can block a delayed/custom-scheme navigation if it is
-    // triggered after an async operation.
-    var target = new URL(location.href);
-    var current;
-    if (handoffTicket) {
-      target = new URL("/wallet-connect.html", location.origin);
-      target.searchParams.set("wm_wallet", requested);
-      target.hash = "handoff=" + encodeURIComponent(handoffTicket) + "&wallet=" + encodeURIComponent(requested);
-      current = target.toString();
-    } else {
-      target.searchParams.set("wm_wallet", requested);
-      current = target.toString();
-    }
+    // The buyer returns to the SAME dashboard inside the wallet browser.
+    // The second tap on Connect Wallet detects the injected provider and
+    // performs the existing free ownership-signature flow.
+    var dashboard = new URL("/buyer-dashboard.html", location.origin).toString();
     var routes = {
       "metamask": {
-        app: "https://link.metamask.io/dapp/" + encodeURIComponent(current),
-        fallback: ""
+        app: "https://link.metamask.io/dapp/" + encodeURIComponent(dashboard)
       },
       "trust": {
-        // Use Trust Wallet documented HTTPS universal link to open the selected DApp URL.
-        app: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(current),
-        fallback: ""
-      },
-      "okx": {
-        app: "okx://wallet/dapp/details?dappUrl=" + encodeURIComponent(current),
-        fallback: "https://web3.okx.com/discover/dapp?url=" + encodeURIComponent(current)
-      },
-      "safepal": {
-        app: "safepalwallet://dapp?url=" + encodeURIComponent(current),
-        fallback: "https://www.safepal.com/en/download"
-      },
-      "coinbase wallet": {
-        app: "https://go.cb-w.com/dapp?cb_url=" + encodeURIComponent(current),
-        fallback: "https://go.cb-w.com/dapp?cb_url=" + encodeURIComponent(current)
-      },
-      "binance": {
-        app: "bnc://app.binance.com/cedefi/dapp?url=" + encodeURIComponent(current),
-        fallback: "https://www.binance.com/en/web3wallet"
+        app: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(dashboard)
       }
     };
-
     var route = routes[n];
     if (!route) {
-      if (notice) notice("Wallet app route is not configured yet.");
+      if (notice) notice("Open " + requested + ", go to its DApps / Browser section, and visit " + dashboard + ". Then press Connect Wallet again.");
       return false;
     }
-
-    if (notice) notice("Opening " + requested + " Web3 wallet…");
-    return openWalletRoute(route.app, route.fallback, notice, targetWindow);
+    if (notice) notice("Opening the Web3Market Buyer dashboard inside " + requested + "…");
+    // No wallet-store website fallback: if the app link is not handled,
+    // keep the buyer on the current dashboard and show manual instructions.
+    return openWalletRoute(route.app, "", notice, null);
   }
 
   window.Web3MarketWalletManager = {
