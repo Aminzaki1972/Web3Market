@@ -503,11 +503,9 @@
         fallback: ""
       },
       "trust": {
-        // Trust Wallet documents trust:// as the direct in-app route.
-        // Prefer it over the universal HTTPS link, which can land on the
-        // wallet home screen on some Android builds instead of its DApp browser.
-        app: "trust://open_url?coin_id=714&url=" + encodeURIComponent(current),
-        fallback: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(current)
+        // Use Trust Wallet documented HTTPS universal link to open the selected DApp URL.
+        app: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(current),
+        fallback: ""
       },
       "okx": {
         app: "okx://wallet/dapp/details?dappUrl=" + encodeURIComponent(current),
