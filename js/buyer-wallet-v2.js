@@ -2,6 +2,7 @@
 (function(){
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   let opening=false;
+  let trustHandoff=null,trustHandoffPromise=null,trustHandoffError=null;
   function loadManager(){
     if(window.Web3MarketWalletManager)return Promise.resolve();
     return new Promise(resolve=>{
@@ -75,28 +76,46 @@
     }
     return false;
   }
-  async function startWalletHandoff(name,m,handoffWindow){
+  function prepareTrustHandoff(wm,m){
+    if(trustHandoff && trustHandoff.expires_at && Date.parse(trustHandoff.expires_at)<=Date.now())trustHandoff=null;
+    if(trustHandoff)return Promise.resolve(trustHandoff);
+    if(trustHandoffPromise)return trustHandoffPromise;
+    trustHandoffError=null;
+    trustHandoffPromise=wm.createWalletHandoff("buyer","buyer_wallet_ownership").then(handoff=>{
+      trustHandoff=handoff;
+      trustHandoffError=null;
+      return handoff;
+    }).catch(error=>{
+      trustHandoffError=error;
+      const notice=m?.querySelector("#buyerWalletNotice");
+      if(notice)notice.textContent=error?.message||"Could not prepare the secure Trust Wallet link. Retry opening the wallet list.";
+      return null;
+    }).finally(()=>{trustHandoffPromise=null});
+    return trustHandoffPromise;
+  }
+  function startWalletHandoff(name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
-    if(String(name||"").toLowerCase()!=="trust wallet"){
-      if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
-      closeModal(m);wm.launch(name,notice);return;
+    if(!trustHandoff || (trustHandoff.expires_at && Date.parse(trustHandoff.expires_at)<=Date.now())){
+      trustHandoff=null;
+      if(notice)notice.textContent="The secure Trust Wallet link is still being prepared. Please tap Trust Wallet again in a moment.";
+      prepareTrustHandoff(wm,m);
+      return false;
     }
-    try{
-      // Never fall back to navigating the dashboard itself. If the browser
-      // blocked the click-reserved tab, keep the dashboard alive and explain
-      // how to retry rather than silently returning to it from Trust Wallet.
-      if(!handoffWindow||handoffWindow.closed)throw new Error("Your browser blocked the secure Trust Wallet window. Allow pop-ups for Web3Market, then choose Trust Wallet again.");
-      if(notice)notice.textContent="Preparing a secure one-time handoff to Trust Wallet…";
-      const handoff=await wm.createWalletHandoff("buyer","buyer_wallet_ownership");
-      if(notice)notice.textContent="Trust Wallet is opening. Your ownership signature will appear there; no code needs to be copied.";
-      // The blank tab was opened synchronously inside the trusted wallet click.
-      // It can now be safely navigated after the authenticated handoff request.
-      wm.launch(name,notice,handoff.ticket,handoffWindow);
-    }catch(error){
-      try{if(handoffWindow&&!handoffWindow.closed)handoffWindow.close()}catch(_){}
-      if(notice)notice.textContent=error?.message||"Could not prepare the secure wallet handoff. Please retry.";
-      showModal(m);
+    const handoff=trustHandoff;
+    trustHandoff=null;
+    // Launch immediately in the same trusted click. No blank tab and no
+    // asynchronous provider/network work is allowed before this navigation.
+    const opened=wm.launch(name,notice,handoff.ticket,null);
+    if(opened){
+      closeModal(m);
+      if(notice)notice.textContent="Opening Trust Wallet. Approve only the free ownership signature.";
+      prepareTrustHandoff(wm,m);
+      return true;
     }
+    showModal(m);
+    if(notice)notice.textContent="Could not open Trust Wallet. Open its DApps browser and visit Web3Market.";
+    prepareTrustHandoff(wm,m);
+    return false;
   }
   async function connect(entry,name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice"),card=document.querySelector(".wallet-card"),button=card?.querySelector(".btn.full");
@@ -154,30 +173,18 @@
       showModal(m);
     }
   }
-  async function chooseWallet(name,m,handoffWindow){
+  async function chooseWallet(name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
     try{
       await wm.refreshWalletProviders();
       const provider=wm.getDetected(name);
-      if(provider){
-        if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
-        if(notice)notice.textContent=name+" detected. Requesting wallet approval…";
-        await connect({provider},name,m);
-        return;
-      }
-    }catch(error){console.warn("[W3M wallet] provider discovery failed",error)}
-    if(String(name||"").toLowerCase()==="trust wallet" && /android|iphone|ipad|ipod/i.test(navigator.userAgent||"")){
-      await startWalletHandoff(name,m,handoffWindow);
-      return;
-    }
-    const opened=wm.launch(name,notice,null,handoffWindow);
-    if(opened){
-      closeModal(m);
-      if(notice)notice.textContent="Opening "+name+". Keep Web3Market open; return here after connecting.";
-    }else{
-      if(handoffWindow&&!handoffWindow.closed){try{handoffWindow.close()}catch(_){}}
+      if(!provider)throw new Error(name+" is not available in this browser session. Open the selected wallet's own browser, then return to Web3Market.");
+      if(notice)notice.textContent=name+" detected. Requesting wallet approval…";
+      await connect({provider},name,m);
+    }catch(error){
+      console.warn("[W3M wallet] provider connection failed",error);
+      if(notice)notice.textContent=error?.message||"Could not connect to the selected wallet. Please retry.";
       showModal(m);
-      if(notice&&!notice.textContent)notice.textContent="Could not open "+name+". Open its wallet browser and visit Web3Market.";
     }
   }
   function renderWalletChoices(m){
@@ -194,11 +201,28 @@
       copy.append(title,sub);arrow.className="w3m-wallet-arrow";arrow.textContent="›";
       b.append(icon,copy,arrow);
       activate(b,()=>{
-        const isMobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
-        // Reserve a browser tab synchronously in the trusted tap. Wallet app
-        // handoff happens only after provider discovery / secure handoff fetch.
-        const launchTab=!row.provider?window.open("about:blank","_blank"):null;
-        chooseWallet(row.name,m,launchTab);
+        if(row.provider){
+          // An injected provider is already available in this wallet browser;
+          // connect to it without opening another tab.
+          chooseWallet(row.name,m);
+          return;
+        }
+        if(String(row.name).toLowerCase()==="trust wallet"){
+          // The one-time handoff ticket is prepared before the tap, so app
+          // navigation itself remains synchronous and user-initiated.
+          startWalletHandoff(row.name,m);
+          return;
+        }
+        const opened=wm.launch(row.name,m.querySelector("#buyerWalletNotice"),null,null);
+        if(opened){
+          closeModal(m);
+          const notice=m.querySelector("#buyerWalletNotice");
+          if(notice)notice.textContent="Opening "+row.name+". Return to Web3Market after connecting.";
+        }else{
+          showModal(m);
+          const notice=m.querySelector("#buyerWalletNotice");
+          if(notice)notice.textContent="Could not open "+row.name+". Open its wallet browser and visit Web3Market.";
+        }
       });
       list.appendChild(b);
     });
@@ -219,8 +243,11 @@
     try{
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
       await wm.refreshWalletProviders();
+      trustHandoff=null;trustHandoffPromise=null;trustHandoffError=null;
       renderWalletChoices(m);
       if(notice)notice.textContent="Choose a wallet. Only a free ownership signature is requested; no funds or network fees.";
+      const isMobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
+      if(isMobile&&!wm.getDetected("Trust Wallet"))prepareTrustHandoff(wm,m);
     }catch(error){
       console.error("[W3M buyer wallet chooser]",error);
       if(notice)notice.textContent=error?.message||"Could not load wallet choices. Please retry.";
