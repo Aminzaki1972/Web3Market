@@ -503,11 +503,10 @@
         app: "https://link.metamask.io/dapp/" + encodeURIComponent(dashboard)
       },
       "trust": {
-        // Use Trust Wallet's documented universal-link route. It should open
-        // the DApp browser at the supplied URL when the app is installed.
-        // The custom trust:// scheme opened only the wallet home on the user's
-        // Android device, so do not use it for this handoff.
-        app: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(dashboard)
+        // Trust's developer docs specify trust:// for direct in-app routing
+        // when the mobile app is already installed. The HTTPS link may resolve
+        // to Trust's download/marketing website instead of opening the app.
+        app: "trust://open_url?coin_id=714&url=" + encodeURIComponent(dashboard)
       }
     };
     var route = routes[n];
