@@ -62,6 +62,9 @@ Deno.serve(async (req: Request) => {
     if (existing && !["buyer", "seller"].includes(existingRole)) {
       return json({ error: "The stored account role is invalid; support review is required" }, 409, origin);
     }
+    if (!existing && !isInitialRegistration) {
+      return json({ error: "The account profile is missing and requires support review" }, 409, origin);
+    }
     const role = existing
       ? (mayApplySelectedRole ? requestedRole : existingRole)
       : requestedRole;
