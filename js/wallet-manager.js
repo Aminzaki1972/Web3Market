@@ -15,34 +15,7 @@
   var announcedProviders = [];
   var reownLoadPromise = null;
 
-  function ensureReown() {
-    if (window.Web3MarketReown) return Promise.resolve(true);
-    if (!reownLoadPromise) {
-      // Dynamic import gives us the actual module evaluation result (including
-      // CDN/import errors), rather than relying on a module script element's
-      // load event which can leave the UI waiting without a useful diagnosis.
-      var moduleUrl = "/js/walletconnect-appkit.js?v=20261123-reown-9";
-      var timeout = new Promise(function (_, reject) {
-        setTimeout(function () {
-          reject(new Error("Wallet selector initialization timed out while loading Reown. The external wallet service may be blocked or too slow in this browser."));
-        }, 15000);
-      });
-      reownLoadPromise = Promise.race([
-        import(moduleUrl).then(function () {
-          if (!window.Web3MarketReown) {
-            throw new Error("Reown module loaded but did not expose the wallet connection service. Check the module configuration.");
-          }
-          return true;
-        }),
-        timeout
-      ]).catch(function (error) {
-        reownLoadPromise = null;
-        console.error("[W3M wallet] Reown module initialization failed", error);
-        throw error;
-      });
-    }
-    return reownLoadPromise;
-  }
+  function ensureReown() { return Promise.resolve(false); }
 
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>\"']/g, function (m) {
@@ -124,52 +97,50 @@
     };
   }
   function findByName(name) {
-    var requested = String(name || "").toLowerCase().trim();
-    var n = requested.split(" ")[0];
-    // Prefer EIP-6963 providers already announced by the wallet browser.
-    // This avoids touching potentially blocking legacy window.ethereum getters
-    // when a wallet has supplied a standards-based provider.
-    var announcedMatch = announcedProviders.find(function (provider) {
-      var info = provider && provider._web3marketEip6963Info;
-      var label = String((info && info.name) || (provider && provider.name) || "").toLowerCase();
-      var rdns = String((info && info.rdns) || "").toLowerCase();
-      if (requested === "trust wallet") return /trust/.test(label) || /trust/.test(rdns);
-      if (requested === "metamask") return /metamask/.test(label) || /metamask/.test(rdns);
-      if (requested === "binance wallet") return /binance/.test(label) || /binance/.test(rdns);
-      if (requested === "okx wallet") return /okx/.test(label) || /okx/.test(rdns);
-      if (requested === "safepal") return /safepal/.test(label) || /safepal/.test(rdns);
-      if (requested === "coinbase wallet") return /coinbase/.test(label) || /coinbase/.test(rdns);
-      return label.indexOf(n) !== -1 || rdns.indexOf(n) !== -1;
-    });
-    // Never read window.ethereum or wallet-specific globals from the
-    // dashboard selection path. Some mobile wallet browsers expose
-    // synchronous getters that can stall the main thread. Providers not
-    // announced through EIP-6963 use the universal AppKit fallback.
-    return announcedMatch || null;
+    var requested=String(name||"").toLowerCase().trim();
+    var d=detect();
+    if(requested==="trust wallet"||requested==="trust")return d.trust;
+    if(requested==="metamask"||requested==="metamask wallet")return d.metamask;
+    if(requested==="binance"||requested==="binance wallet")return d.binance;
+    if(requested==="okx"||requested==="okx wallet")return d.okx;
+    if(requested==="safepal"||requested==="safepal wallet")return d.safepal;
+    return announcedProviders.find(function(provider){return providerName(provider).toLowerCase()===requested})||null;
   }
   function listWallets() {
-    var d = detect();
-    var linked = getLinkedWalletName();
-    var rows = [
-      {name:"MetaMask",provider:d.metamask,icon:"https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg"},
+    var d=detect(), rows=[
+      {name:"Binance Wallet",provider:d.binance,icon:"https://public.bnbstatic.com/static/images/common/favicon.ico"},
+      {name:"MetaMask Wallet",provider:d.metamask,icon:"https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg"},
       {name:"Trust Wallet",provider:d.trust,icon:"https://trustwallet.com/assets/images/media/assets/TWT.png"},
       {name:"OKX Wallet",provider:d.okx},
-      {name:"SafePal",provider:d.safepal},
-      {name:"Coinbase Wallet",provider:d.coinbase},
-      {name:"Binance Wallet",provider:d.binance}
+      {name:"SafePal Wallet",provider:d.safepal}
     ];
-    // SafePal must never be preferred merely because its provider exists.
-    // Keep it in the list only when it is the wallet recorded for this account.
-    if(linked && linked.toLowerCase()!=="safepal"){
-      rows=rows.filter(function(x){ return String(x.name).toLowerCase()!=="safepal"; });
-    } else if(!linked && d.trust){
-      // If Trust Wallet is the detected provider and no provider metadata has
-      // been saved yet, do not allow the legacy SafePal fallback to win.
-      rows=rows.filter(function(x){ return String(x.name).toLowerCase()!=="safepal"; });
-    }
-    return rows.map(function (x) { x.detected = !!x.provider; return x; });
+    var known=rows.map(function(x){return x.provider}).filter(Boolean);
+    announcedProviders.forEach(function(provider){
+      if(!provider || known.indexOf(provider)!==-1)return;
+      var label=providerName(provider);
+      if(!label)return;
+      var lower=label.toLowerCase();
+      if(/binance|metamask|trust wallet|okx|safepal/.test(lower))return;
+      rows.push({name:label,provider:provider,detected:true,discovered:true});
+      known.push(provider);
+    });
+    return rows.map(function(x){x.detected=!!x.provider;return x;});
   }
-  function getDetected(name) { return findByName(name); }
+  function getDetected(name) {
+    var requested=String(name||"").toLowerCase().replace(/ wallet$/,"").trim();
+    var d=detect();
+    var core={
+      "binance":d.binance,"binance wallet":d.binance,
+      "metamask":d.metamask,"metamask wallet":d.metamask,
+      "trust":d.trust,"trust wallet":d.trust,
+      "okx":d.okx,"okx wallet":d.okx,
+      "safepal":d.safepal,"safepal wallet":d.safepal
+    };
+    if(core[requested])return core[requested];
+    return announcedProviders.find(function(provider){
+      return providerName(provider).toLowerCase()===requested;
+    }) || null;
+  }
   async function refreshWalletProviders() {
     var announced = [];
     function onAnnounce(event) { var detail = event && event.detail; if (detail && detail.provider && announced.indexOf(detail.provider) === -1) { try { detail.provider._web3marketEip6963Info = detail.info || detail.provider._web3marketEip6963Info || null; } catch (_) {} announced.push(detail.provider); } }
