@@ -211,7 +211,7 @@ select public.w3m_disconnect_primary_wallet(
 );
 reset role;
 
-do $
+do $wallet_test$
 begin
   if exists (
     select 1 from public.profiles
@@ -238,11 +238,11 @@ begin
      or has_function_privilege('authenticated','public.w3m_set_primary_wallet(uuid,uuid)','EXECUTE') then
     raise exception 'Authenticated clients unexpectedly retain service-only wallet RPC access';
   end if;
-end $;
+end $wallet_test$;
 
 -- The disconnected wallet cannot be selected as primary again without fresh verification.
 set role service_role;
-do $
+do $wallet_test$
 begin
   begin
     perform public.w3m_set_primary_wallet(
@@ -253,14 +253,14 @@ begin
   exception when sqlstate '23514' then
     null;
   end;
-end $;
+end $wallet_test$;
 select public.w3m_set_primary_wallet(
   '10000000-0000-4000-8000-000000000001',
   '20000000-0000-4000-8000-000000000002'
 );
 reset role;
 
-do $
+do $wallet_test$
 begin
   if not exists (
     select 1 from public.profiles
@@ -270,6 +270,6 @@ begin
   ) then
     raise exception 'A different actively verified wallet should remain selectable as primary';
   end if;
-end $;
+end $wallet_test$;
 
 select 'Wallet verification nonce migration tests passed' as result;
