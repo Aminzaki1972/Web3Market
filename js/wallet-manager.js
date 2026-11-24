@@ -9,7 +9,7 @@
   var AUTH_TOKEN = SUPABASE_URL ? SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token" : "";
   var STORAGE_KEY = "web3market-auth";
   var CHAIN_HEX = "0x38";
-  var VERSION = "BUYER-INJECTED-PROVIDER-20261124-1";
+  var VERSION = "BUYER-TRUST-INJECTED-PROVIDER-20261124-2";
   var LINKED_PROVIDER_KEY = "web3market-linked-wallet-provider";
   var LINKED_ROUTE_PREFIX = "web3market-wallet-route:";
   var announcedProviders = [];
@@ -96,6 +96,11 @@
   function providers() {
     var out = [];
     var eth = window.ethereum;
+    // Trust Wallet's DApp browser documents its EVM provider at
+    // window.trustwallet.ethereum; it may not also expose window.ethereum
+    // or EIP-6963 metadata on some Android builds.
+    var trustProvider = window.trustwallet && window.trustwallet.ethereum;
+    if (trustProvider && typeof trustProvider.request === "function") out.push(trustProvider);
     // Binance Web3 Wallet documents this EVM provider separately.
     var binanceProvider = window.binancew3w && window.binancew3w.ethereum;
     if (binanceProvider) out.push(binanceProvider);
@@ -124,7 +129,8 @@
     var generic=(window.ethereum && typeof window.ethereum.request==="function" ? window.ethereum : null) ||
       (window.safepalProvider && typeof window.safepalProvider.request==="function" ? window.safepalProvider : null) ||
       (p.length?p[0]:null);
-    var trust=p.find(function(x){return matches(x,"trust","isTrust")||!!x.isTrustWallet;})||(isTrustWalletBrowser()?generic:null);
+    var trust=(window.trustwallet && typeof window.trustwallet.ethereum?.request==="function" ? window.trustwallet.ethereum : null) ||
+      p.find(function(x){return matches(x,"trust","isTrust")||!!x.isTrustWallet;})||(isTrustWalletBrowser()?generic:null);
     var safepal=window.safepalProvider||p.find(function(x){return matches(x,"safepal","isSafePal");})||(isSafePalWalletBrowser()?generic:null);
     return {
       metamask:p.find(function(x){return (matches(x,"metamask","isMetaMask"))&&!x.isBraveWallet;}),
