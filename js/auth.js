@@ -4,7 +4,6 @@
  const STORAGE_KEY="web3market_pending_registration";
  const RETURN_KEY="web3market_offer_return_to";
  const VALID_ROLES=new Set(["buyer","seller"]);
- const COMPLETE_REGISTRATION_URL="https://hzhqlexnhtukfljcvnyd.supabase.co/functions/v1/complete-registration";
  try{const params=new URLSearchParams(location.search);const returnTo=String(params.get("returnTo")||"").trim();if(returnTo.startsWith("project.html?id=")&&!returnTo.includes("://"))localStorage.setItem(RETURN_KEY,returnTo);}catch(_){}
  function getSupabaseClient(){return window.Web3MarketSupabase?.client||window.Web3MarketSupabase?.supabase||window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||null;}
  function normalizeEmail(email){return typeof email==="string"?email.trim().toLowerCase():"";}
@@ -15,11 +14,20 @@
  function getPendingRegistration(){try{const raw=sessionStorage.getItem(STORAGE_KEY);return raw?JSON.parse(raw):null;}catch(_){return null;}}
  function clearPendingRegistration(){try{sessionStorage.removeItem(STORAGE_KEY);}catch(_){} }
  function normalizeAuthError(error){const message=String(error?.message||error?.error_description||error?.msg||"Authentication failed.");const lower=message.toLowerCase();if(lower.includes("rate limit")||lower.includes("too many"))return new Error("Too many verification requests. Please wait and try again.");if(lower.includes("failed to fetch")||lower.includes("network"))return new Error("Unable to connect to Web3Market. Please check your connection and try again.");return new Error(message);}
- async function updateUserMetadata(client,walletAddress,role,fullName){if(!client?.auth)return null;const selectedRole=normalizeRole(role);if(!selectedRole)throw new Error("A valid Buyer or Seller role is required.");const metadata={wallet_address:normalizeWalletAddress(walletAddress),wallet_verified:Boolean(walletAddress),registration_method:walletAddress?"wallet":"email",role:selectedRole,web3market_account:true};if(fullName)metadata.full_name=String(fullName).trim();const {data,error}=await client.auth.updateUser({data:metadata});if(error)throw error;return data||null;}
+ async function updateUserMetadata(client,walletAddress,role,fullName){if(!client?.auth)return null;const selectedRole=normalizeRole(role);if(!selectedRole)throw new Error("A valid Buyer or Seller role is required.");const metadata={wallet_address:normalizeWalletAddress(walletAddress),registration_method:walletAddress?"wallet":"email",role:selectedRole,web3market_account:true};if(fullName)metadata.full_name=String(fullName).trim();const {data,error}=await client.auth.updateUser({data:metadata});if(error)throw error;return data||null;}
  async function syncProfileServerSide(client){
   const {data:{session},error:sessionError}=await client.auth.getSession();
   if(sessionError||!session?.access_token)throw sessionError||new Error("Authenticated session is unavailable.");
-  const response=await fetch(COMPLETE_REGISTRATION_URL,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:"{}"});
+  const config=window.Web3MarketSupabase?.getConfig?.()||{};
+  let projectUrl=String(config.url||client.supabaseUrl||"");
+  while(projectUrl.endsWith("/"))projectUrl=projectUrl.slice(0,-1);
+  let endpoint="";
+  try{
+   const parsed=new URL(projectUrl);
+   if(parsed.protocol!=="https:"&&parsed.hostname!=="localhost"&&parsed.hostname!=="127.0.0.1")throw new Error("Invalid Supabase project URL.");
+   endpoint=projectUrl+"/functions/v1/complete-registration";
+  }catch(_){throw new Error("The active Supabase project URL is unavailable. Profile synchronization was stopped to prevent cross-environment requests.");}
+  const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:"{}"});
   const body=await response.json().catch(()=>({}));
   if(!response.ok||!body.success)throw new Error(body.error||"Profile synchronization failed.");
   return body;
@@ -38,14 +46,14 @@
  async function ensureProfileForAuthenticatedUser(){
   const client=getSupabaseClient();if(!client?.auth)return null;
   const {data:userData,error:userError}=await client.auth.getUser();if(userError)throw normalizeAuthError(userError);const user=userData?.user;if(!user)return null;
-  const {data:existing,error:profileError}=await client.from("profiles").select("id,email,role,display_name,wallet_address").eq("id",user.id).maybeSingle();
+  const {data:existing,error:profileError}=await client.from("profiles").select("id,role,wallet_address,wallet_verified").eq("id",user.id).maybeSingle();
   if(!profileError&&existing?.role&&normalizeRole(existing.role))return existing;
   const pending=getPendingRegistration()||{};const role=normalizeRole(pending.role||user.user_metadata?.role)||"buyer";
   const walletAddress=normalizeWalletAddress(pending.walletAddress||user.user_metadata?.wallet_address||"");
   const fullName=String(pending.fullName||user.user_metadata?.full_name||"").trim();
   await updateUserMetadata(client,walletAddress,role,fullName);
   await syncProfileServerSide(client);
-  return (await client.from("profiles").select("id,email,role,display_name,wallet_address").eq("id",user.id).maybeSingle()).data||null;
+  return (await client.from("profiles").select("id,role,wallet_address,wallet_verified").eq("id",user.id).maybeSingle()).data||null;
  }
  async function registerWithWallet(registration){
   const client=getSupabaseClient();if(!client)throw new Error("Supabase client is not initialized.");
