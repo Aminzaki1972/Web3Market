@@ -148,10 +148,18 @@
   async function chooseWallet(name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
     try{
-      await wm.refreshWalletProviders();
-      const provider=wm.getDetected(name);
+      let provider=wm.getDetected(name);
+      if(!provider && /^OKX Wallet$/i.test(name)){
+        if(notice)notice.textContent="Opening the official OKX app connection…";
+        // Invoke the SDK before awaited discovery work so its app handoff
+        // remains attached to the user's wallet-choice click.
+        provider=await wm.connectOKXApp();
+      }else if(!provider){
+        await wm.refreshWalletProviders();
+        provider=wm.getDetected(name);
+      }
       if(!provider)throw new Error(name+" is not available in this browser session. Open the selected wallet's own browser, then return to Web3Market.");
-      if(notice)notice.textContent=name+" detected. Requesting wallet approval…";
+      if(notice)notice.textContent=name+" connected. Requesting the free ownership signature…";
       await connect({provider},name,m);
     }catch(error){
       console.warn("[W3M wallet] provider connection failed",error);
@@ -169,7 +177,7 @@
       const icon=document.createElement("span");icon.className="w3m-wallet-icon";
       if(row.icon){const img=document.createElement("img");img.src=row.icon;img.alt="";img.loading="lazy";icon.appendChild(img)}else icon.textContent="◈";
       const copy=document.createElement("span"),title=document.createElement("strong"),sub=document.createElement("small"),arrow=document.createElement("span");
-      title.textContent=row.name;sub.textContent=row.detected?"Detected in this wallet browser":row.discovered?"Detected Web3 wallet":"Open "+row.name+" app / browser";
+      title.textContent=row.name;sub.textContent=row.detected?"Detected in this wallet browser":/^OKX Wallet$/i.test(row.name)?"Connect securely through the OKX app":row.discovered?"Detected Web3 wallet":"Open "+row.name+" app / browser";
       copy.append(title,sub);arrow.className="w3m-wallet-arrow";arrow.textContent="›";
       b.append(icon,copy,arrow);
       activate(b,()=>{
@@ -179,12 +187,15 @@
           chooseWallet(row.name,m);
           return;
         }
-        if(!row.provider){
-          // Open the selected wallet app or show its in-app browser instructions.
-          // Keep app navigation synchronous and user-initiated.
-          startWalletHandoff(row.name,m);
+        if(/^OKX Wallet$/i.test(row.name)){
+          // OKX Connect launches the mobile app from this trusted click.
+          chooseWallet(row.name,m);
           return;
         }
+        // Other wallets use their verified app route or explicit in-app
+        // browser instructions; never guess an app scheme.
+        startWalletHandoff(row.name,m);
+        return;
         const opened=wm.launch(row.name,message=>{const notice=m.querySelector("#buyerWalletNotice");if(notice)notice.textContent=message;},null,null);
         if(opened){
           closeModal(m);
@@ -215,9 +226,13 @@
     try{
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
       await wm.refreshWalletProviders();
+      // Pre-initialize OKX while the chooser opens; the later connect call
+      // remains a direct result of the user's OKX row click.
+      const okxReady=await wm.prepareOKXConnect();
       renderWalletChoices(m);
-      if(notice)notice.textContent="Choose a wallet. Only a free ownership signature is requested; no funds or network fees.";
-      const isMobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
+      if(notice)notice.textContent=okxReady
+        ?"Choose a wallet. OKX will open its app; ownership is confirmed with a free signature only."
+        :"Choose a wallet. Only a free ownership signature is requested; OKX may require its in-app DApp browser if its connection service is unavailable.";
     }catch(error){
       console.error("[W3M buyer wallet chooser]",error);
       if(notice)notice.textContent=error?.message||"Could not load wallet choices. Please retry.";
