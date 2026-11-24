@@ -149,7 +149,8 @@
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
     try{
       let provider=wm.getDetected(name);
-      if(!provider && /^OKX Wallet$/i.test(name)){
+      const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
+      if(!provider && /^OKX Wallet$/i.test(name) && isMobile){
         if(notice)notice.textContent="Opening the official OKX app connection…";
         // Invoke the SDK before awaited discovery work so its app handoff
         // remains attached to the user's wallet-choice click.
@@ -228,11 +229,12 @@
       await wm.refreshWalletProviders();
       // Pre-initialize OKX while the chooser opens; the later connect call
       // remains a direct result of the user's OKX row click.
-      const okxReady=await wm.prepareOKXConnect();
+      const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
+      const okxReady=isMobile?await wm.prepareOKXConnect():false;
       renderWalletChoices(m);
       if(notice)notice.textContent=okxReady
         ?"Choose a wallet. OKX will open its app; ownership is confirmed with a free signature only."
-        :"Choose a wallet. Only a free ownership signature is requested; OKX may require its in-app DApp browser if its connection service is unavailable.";
+        :"Choose a wallet. Only a free ownership signature is requested; on OKX use its in-app DApp browser if automatic app connection is unavailable.";
     }catch(error){
       console.error("[W3M buyer wallet chooser]",error);
       if(notice)notice.textContent=error?.message||"Could not load wallet choices. Please retry.";
