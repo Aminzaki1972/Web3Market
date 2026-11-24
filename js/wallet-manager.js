@@ -498,7 +498,7 @@
     // September 20, 2026 $10 USDT deal. Preserve the original app routes.
     var urls = {
       "metamask": "https://metamask.app.link/dapp/" + location.host + location.pathname,
-      "trust": "https://link.trustwallet.com/open_url?coin_id=20000714&url=" + encodeURIComponent(location.href),
+      "trust": "trust://open_url?coin_id=714&url=" + encodeURIComponent(location.href),
       "okx": "okx://wallet/dapp/details?dappUrl=" + encodeURIComponent(location.href),
       "safepal": "safepalwallet://dapp?url=" + encodeURIComponent(location.href),
       "coinbase": "https://go.cb-w.com/dapp?cb_url=" + encodeURIComponent(location.href),
