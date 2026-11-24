@@ -96,7 +96,10 @@
   function providers() {
     var out = [];
     var eth = window.ethereum;
-    if (eth) out.push(eth);
+    // Binance Web3 Wallet documents this EVM provider separately.
+    var binanceProvider = window.binancew3w && window.binancew3w.ethereum;
+    if (binanceProvider) out.push(binanceProvider);
+    if (eth && out.indexOf(eth) === -1) out.push(eth);
     if (window.safepalProvider && out.indexOf(window.safepalProvider) === -1) out.push(window.safepalProvider);
     if (eth && eth.providers && eth.providers.length) {
       eth.providers.forEach(function (p) { if (p && out.indexOf(p) === -1) out.push(p); });
@@ -119,7 +122,7 @@
       coinbase:p.find(function(x){return matches(x,"coinbase","isCoinbaseWallet");}),
       okx:p.find(function(x){return matches(x,"okx","isOkxWallet")||!!x.isOKExWallet;}),
       safepal:window.safepalProvider||p.find(function(x){return matches(x,"safepal","isSafePal");}),
-      binance:p.find(function(x){return matches(x,"binance","isBinance");})
+      binance:(window.binancew3w && window.binancew3w.ethereum) || p.find(function(x){return matches(x,"binance","isBinance");})
     };
   }
   function findByName(name) {
@@ -497,7 +500,11 @@
     };
     var route = routes[n];
     if (!route) {
-      if (notice) notice("Open " + requested + ", go to its DApps / Browser section, and visit " + dashboard + ". Then press Connect Wallet again.");
+      var instruction = "Open " + requested + " and visit " + dashboard + " in its DApp browser.";
+      if (n === "binance") instruction = "Open Binance app > Wallets > Web3, open its DApp browser, and visit " + dashboard + ". Then press Connect Wallet again.";
+      if (n === "okx") instruction = "Open OKX app, open its Web3 Wallet DApp browser, and visit " + dashboard + ". Then press Connect Wallet again.";
+      if (n === "safepal") instruction = "Open SafePal > Explore, enter " + dashboard + ", and tap Go. Then press Connect Wallet again.";
+      if (notice) notice(instruction);
       return false;
     }
     if (notice) notice("Opening the Web3Market Buyer dashboard inside " + requested + "…");
