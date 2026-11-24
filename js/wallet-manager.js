@@ -15,7 +15,29 @@
   var announcedProviders = [];
   var reownLoadPromise = null;
 
-  function ensureReown() { return Promise.resolve(false); }
+  function ensureReown() {
+    if (window.Web3MarketReown) return Promise.resolve(true);
+    if (!reownLoadPromise) {
+      var moduleUrl = "/js/walletconnect-appkit.js?v=20261123-reown-9";
+      var timeout = new Promise(function (_, reject) {
+        setTimeout(function () {
+          reject(new Error("Wallet selector initialization timed out while loading Reown. The external wallet service may be blocked or too slow in this browser."));
+        }, 15000);
+      });
+      reownLoadPromise = Promise.race([
+        import(moduleUrl).then(function () {
+          if (!window.Web3MarketReown) throw new Error("Reown module loaded but did not expose the wallet connection service. Check the module configuration.");
+          return true;
+        }),
+        timeout
+      ]).catch(function (error) {
+        reownLoadPromise = null;
+        console.error("[W3M wallet] Reown module initialization failed", error);
+        throw error;
+      });
+    }
+    return reownLoadPromise;
+  }
 
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>\"']/g, function (m) {
