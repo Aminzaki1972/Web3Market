@@ -148,20 +148,21 @@
   async function chooseWallet(name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
     try{
+      // Use the provider injected by the selected wallet browser first.
+      // Refresh EIP-6963 discovery once in case the wallet announced late.
       let provider=wm.getDetected(name);
-      const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
-      if(!provider && /^OKX Wallet$/i.test(name) && isMobile){
-        if(notice)notice.textContent="Opening the official OKX app connection…";
-        // Invoke the SDK before awaited discovery work so its app handoff
-        // remains attached to the user's wallet-choice click.
-        provider=await wm.connectOKXApp();
-      }else if(!provider){
+      if(!provider){
         await wm.refreshWalletProviders();
         provider=wm.getDetected(name);
       }
-      if(!provider)throw new Error(name+" is not available in this browser session. Open the selected wallet's own browser, then return to Web3Market.");
-      if(notice)notice.textContent=name+" connected. Requesting the free ownership signature…";
-      await connect({provider},name,m);
+      if(provider){
+        if(notice)notice.textContent=name+" detected. Requesting the free ownership signature…";
+        await connect({provider},name,m);
+        return;
+      }
+      // No injected provider in this browser: open the selected app route
+      // when supported, otherwise give precise in-app browser instructions.
+      startWalletHandoff(name,m);
     }catch(error){
       console.warn("[W3M wallet] provider connection failed",error);
       if(notice)notice.textContent=error?.message||"Could not connect to the selected wallet. Please retry.";
@@ -178,35 +179,17 @@
       const icon=document.createElement("span");icon.className="w3m-wallet-icon";
       if(row.icon){const img=document.createElement("img");img.src=row.icon;img.alt="";img.loading="lazy";icon.appendChild(img)}else icon.textContent="◈";
       const copy=document.createElement("span"),title=document.createElement("strong"),sub=document.createElement("small"),arrow=document.createElement("span");
-      title.textContent=row.name;sub.textContent=row.detected?"Detected in this wallet browser":/^OKX Wallet$/i.test(row.name)?"Connect securely through the OKX app":row.discovered?"Detected Web3 wallet":"Open "+row.name+" app / browser";
+      title.textContent=row.name;sub.textContent=row.detected?"Detected in this wallet browser":row.discovered?"Detected Web3 wallet":"Open "+row.name+" app / browser";
       copy.append(title,sub);arrow.className="w3m-wallet-arrow";arrow.textContent="›";
       b.append(icon,copy,arrow);
       activate(b,()=>{
         if(row.provider){
-          // An injected provider is already available in this wallet browser;
-          // connect to it without opening another tab.
+          // Connect directly to the provider injected by this wallet browser.
           chooseWallet(row.name,m);
           return;
         }
-        if(/^OKX Wallet$/i.test(row.name)){
-          // OKX Connect launches the mobile app from this trusted click.
-          chooseWallet(row.name,m);
-          return;
-        }
-        // Other wallets use their verified app route or explicit in-app
-        // browser instructions; never guess an app scheme.
+        // No injected provider: use a supported app route or in-app browser guidance.
         startWalletHandoff(row.name,m);
-        return;
-        const opened=wm.launch(row.name,message=>{const notice=m.querySelector("#buyerWalletNotice");if(notice)notice.textContent=message;},null,null);
-        if(opened){
-          closeModal(m);
-          const notice=m.querySelector("#buyerWalletNotice");
-          if(notice)notice.textContent="Opening "+row.name+". Return to Web3Market after connecting.";
-        }else{
-          showModal(m);
-          const notice=m.querySelector("#buyerWalletNotice");
-          if(notice)notice.textContent="Could not open "+row.name+". Open its wallet browser and visit Web3Market.";
-        }
       });
       list.appendChild(b);
     });
@@ -227,14 +210,9 @@
     try{
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
       await wm.refreshWalletProviders();
-      // Pre-initialize OKX while the chooser opens; the later connect call
-      // remains a direct result of the user's OKX row click.
-      const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
-      const okxReady=isMobile?await wm.prepareOKXConnect():false;
+      // Wallet choices are independent of optional wallet SDKs.
       renderWalletChoices(m);
-      if(notice)notice.textContent=okxReady
-        ?"Choose a wallet. OKX will open its app; ownership is confirmed with a free signature only."
-        :"Choose a wallet. Only a free ownership signature is requested; on OKX use its in-app DApp browser if automatic app connection is unavailable.";
+      if(notice)notice.textContent="Choose a wallet. Ownership is confirmed with a free signature only; no transaction or token approval is requested.";
     }catch(error){
       console.error("[W3M buyer wallet chooser]",error);
       if(notice)notice.textContent=error?.message||"Could not load wallet choices. Please retry.";
