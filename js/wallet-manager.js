@@ -481,11 +481,8 @@
       return false;
     }
 
-    var linked = getLinkedWalletName();
-    if (n === "safepal" && linked && linked.toLowerCase() !== "safepal") {
-      return launch(linked, notice);
-    }
-
+    // Always honor the wallet the buyer explicitly selected. Never redirect
+    // SafePal (or another choice) to the previously linked provider.
     // These routes are intentionally opened directly from the user's click.
     // Mobile browsers can block a delayed/custom-scheme navigation if it is
     // triggered after an async operation.
