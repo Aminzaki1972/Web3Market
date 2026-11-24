@@ -7,7 +7,7 @@ on:
     paths:
       - "scripts/okx-wallet-build/package.json"
       - "scripts/okx-wallet-build/package-lock.json"
-      - "scripts/okx-connect-entry.js"
+      - "scripts/okx-wallet-build/okx-connect-entry.js"
       - "js/wallet-manager.js"
       - "js/buyer-wallet-v2.js"
       - "buyer-dashboard.html"
