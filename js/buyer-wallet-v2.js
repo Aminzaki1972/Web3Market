@@ -86,7 +86,7 @@
       return true;
     }
     showModal(m);
-    if(notice)notice.textContent="For "+name+": open its DApps / Browser section, visit ${dashboardUrl}, then press Connect Wallet again. No wallet-store website will be opened.";
+    if(notice)notice.textContent="For "+name+": open its DApps / Browser section, visit "+dashboardUrl+", then press Connect Wallet again. No wallet-store website will be opened.";
     return false;
   }
   async function connect(entry,name,m){
