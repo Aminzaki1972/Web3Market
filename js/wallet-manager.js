@@ -9,7 +9,7 @@
   var AUTH_TOKEN = SUPABASE_URL ? SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token" : "";
   var STORAGE_KEY = "web3market-auth";
   var CHAIN_HEX = "0x38";
-  var VERSION = "BUYER-DASHBOARD-IN-WALLET-BROWSER-20261124-1";
+  var VERSION = "BUYER-APP-DEEPLINKS-20261124-2";
   var LINKED_PROVIDER_KEY = "web3market-linked-wallet-provider";
   var LINKED_ROUTE_PREFIX = "web3market-wallet-route:";
   var announcedProviders = [];
@@ -490,7 +490,9 @@
         app: "https://link.metamask.io/dapp/" + encodeURIComponent(dashboard)
       },
       "trust": {
-        app: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(dashboard)
+        // Trust Wallet documents trust:// as the direct app scheme for users
+        // who already have the app installed; avoid its HTTPS download landing page.
+        app: "trust://open_url?coin_id=714&url=" + encodeURIComponent(dashboard)
       }
     };
     var route = routes[n];
