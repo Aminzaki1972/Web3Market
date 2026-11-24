@@ -232,14 +232,23 @@ Deno.serve(async (req) => {
     }
 
     if (action === "challenge") {
-      const role = handoffContext ? handoffContext.role : String(body.role || "");
+      const { data: accountProfile, error: accountProfileError } = await admin.from("profiles")
+        .select("id,role")
+        .eq("id", userId)
+        .maybeSingle();
+      if (accountProfileError || !accountProfile) {
+        return json({ error: "Could not verify the account role for wallet ownership" }, 403, origin);
+      }
+      const role = String(accountProfile.role || "").trim().toLowerCase();
+      if (handoffContext && role !== handoffContext.role) {
+        return json({ error: "The wallet handoff role no longer matches this account" }, 403, origin);
+      }
       const purpose = handoffContext ? handoffContext.purpose : String(body.purpose || "");
       const validPurpose =
-        (role === "buyer" && purpose === "buyer_wallet_ownership") ||
-        (role === "seller" && purpose === "seller_wallet_ownership") ||
-        ((role === "buyer" || role === "seller") && purpose === "deal_room_wallet_ownership");
+        (role === "buyer" && (purpose === "buyer_wallet_ownership" || purpose === "deal_room_wallet_ownership")) ||
+        (role === "seller" && (purpose === "seller_wallet_ownership" || purpose === "deal_room_wallet_ownership"));
       if (!validPurpose) {
-        return json({ error: "Invalid wallet verification purpose" }, 400, origin);
+        return json({ error: "Invalid wallet verification purpose for this account role" }, 403, origin);
       }
 
       if (handoffContext) {
