@@ -105,7 +105,7 @@
     trustHandoff=null;
     // Launch immediately in the same trusted click. No blank tab and no
     // asynchronous provider/network work is allowed before this navigation.
-    const opened=wm.launch(name,notice,handoff.ticket,null);
+    const opened=wm.launch(name,message=>{if(notice)notice.textContent=message;},handoff.ticket,null);
     if(opened){
       closeModal(m);
       if(notice)notice.textContent="Opening Trust Wallet. Approve only the free ownership signature.";
@@ -213,7 +213,7 @@
           startWalletHandoff(row.name,m);
           return;
         }
-        const opened=wm.launch(row.name,m.querySelector("#buyerWalletNotice"),null,null);
+        const opened=wm.launch(row.name,message=>{const notice=m.querySelector("#buyerWalletNotice");if(notice)notice.textContent=message;},null,null);
         if(opened){
           closeModal(m);
           const notice=m.querySelector("#buyerWalletNotice");
