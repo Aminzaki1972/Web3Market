@@ -7,7 +7,7 @@
     if(window.Web3MarketWalletManager)return Promise.resolve();
     return new Promise(resolve=>{
       const id="wm-wallet-manager-loader";let s=document.getElementById(id);
-      if(!s){s=document.createElement("script");s.id=id;s.src="js/wallet-manager.js?v=20261124-okx-provider1";s.async=false;s.onload=resolve;s.onerror=resolve;document.head.appendChild(s)}else s.addEventListener("load",resolve,{once:true});
+      if(!s){s=document.createElement("script");s.id=id;s.src="js/wallet-manager.js?v=20261124-trust-universal-link1";s.async=false;s.onload=resolve;s.onerror=resolve;document.head.appendChild(s)}else s.addEventListener("load",resolve,{once:true});
       setTimeout(resolve,2500);
     });
   }
@@ -79,14 +79,25 @@
   function startWalletHandoff(name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
     const dashboardUrl=new URL("/buyer-dashboard.html",location.origin).toString();
-    const opened=wm.launch(name,message=>{if(notice)notice.textContent=message;},null,null);
+    if(notice)notice.textContent="Preparing to open "+name+"…";
+    let opened=false;
+    try{
+      opened=!!(wm&&typeof wm.launch==="function"&&wm.launch(name,message=>{if(notice)notice.textContent=message;}));
+    }catch(error){
+      console.warn("[W3M wallet] app handoff request failed",error);
+      if(notice)notice.textContent=error?.message||("Could not start "+name+".");
+    }
+    // A successful location.assign only means the browser accepted navigation;
+    // it does NOT prove that Android opened the wallet app. Keep the chooser
+    // visible so a failed/unhandled universal link never looks like a dead tap.
+    showModal(m);
     if(opened){
-      closeModal(m);
-      if(notice)notice.textContent="Opening the Web3Market Buyer dashboard inside "+name+". When it loads, press Connect Wallet again.";
+      if(notice)notice.textContent="We sent an app-opening request to "+name+". If the app did not open, use its DApps / Browser section, visit "+dashboardUrl+", then press Connect Wallet again.";
       return true;
     }
-    showModal(m);
-    if(notice)notice.textContent="For "+name+": open its DApps / Browser section, visit "+dashboardUrl+", then press Connect Wallet again. No wallet-store website will be opened.";
+    if(notice&&(!notice.textContent||notice.textContent==="Preparing to open "+name+"…")) {
+      notice.textContent="Open "+name+" > DApps / Browser, visit "+dashboardUrl+", then press Connect Wallet again. No wallet-store page will be opened.";
+    }
     return false;
   }
   async function connect(entry,name,m){
