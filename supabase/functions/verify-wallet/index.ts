@@ -180,16 +180,13 @@ Deno.serve(async (req) => {
     }
 
     if (action === "disconnect") {
-      const { error } = await admin.from("profiles")
-        .update({
-          wallet_address: null,
-          wallet_verified: false,
-          wallet_verified_at: null,
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", userId);
-      if (error) return json({ error: "Could not disconnect the profile wallet" }, 400, origin);
-      return json({ ok: true, disconnected: true, user_id: userId }, 200, origin);
+      const { data: result, error } = await admin.rpc("w3m_disconnect_primary_wallet", {
+        p_user_id: userId
+      });
+      if (error || !result?.disconnected) {
+        return json({ error: "Could not safely disconnect the profile wallet" }, 400, origin);
+      }
+      return json({ ok: true, ...result }, 200, origin);
     }
 
     if (action === "set-primary") {
@@ -202,26 +199,24 @@ Deno.serve(async (req) => {
         .eq("id", walletId)
         .eq("user_id", userId)
         .eq("is_verified", true)
+        .not("verified_at", "is", null)
         .maybeSingle();
       if (walletError || !wallet || Number(wallet.chain_id) !== 56) {
-        return json({ error: "Only your own verified BNB wallet can be selected as primary" }, 404, origin);
+        return json({ error: "Only your own actively verified BNB wallet can be selected as primary" }, 404, origin);
       }
       const normalizedWalletAddress = String(wallet.address).toLowerCase();
       const { data: existingProfile, error: existingProfileError } = await admin.from("profiles")
         .select("id").ilike("wallet_address", normalizedWalletAddress).neq("id", userId).maybeSingle();
       if (existingProfileError) return json({ error: "Could not check primary wallet conflicts" }, 400, origin);
       if (existingProfile?.id) return json({ error: "This wallet is already connected to another Web3Market account" }, 409, origin);
-      const verifiedAt = wallet.verified_at || new Date().toISOString();
-      const { error: profileError } = await admin.from("profiles")
-        .update({
-          wallet_address: normalizedWalletAddress,
-          wallet_verified: true,
-          wallet_verified_at: verifiedAt,
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", userId);
-      if (profileError) return json({ error: "Could not update the primary wallet" }, 400, origin);
-      return json({ ok: true, primary: true, wallet_id: wallet.id, address: normalizedWalletAddress }, 200, origin);
+      const { data: result, error: primaryError } = await admin.rpc("w3m_set_primary_wallet", {
+        p_user_id: userId,
+        p_wallet_id: walletId
+      });
+      if (primaryError || !result?.primary) {
+        return json({ error: "This wallet is no longer actively verified. Reconnect and prove ownership before selecting it as primary." }, 409, origin);
+      }
+      return json({ ok: true, ...result }, 200, origin);
     }
 
     const address = String(body.address || "").trim();
