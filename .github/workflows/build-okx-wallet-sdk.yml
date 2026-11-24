@@ -39,6 +39,7 @@ jobs:
       - name: Install exactly the locked dependencies
         working-directory: scripts/okx-wallet-build
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # The OKX SDK declares an older StableLib range; the build package overrides only its Ed25519 primitive to the patched 2.1.1 release and smoke-tests it below.
       - name: Audit pinned SDK build dependencies
         working-directory: scripts/okx-wallet-build
         run: |
