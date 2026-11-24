@@ -99,6 +99,9 @@
     // Binance Web3 Wallet documents this EVM provider separately.
     var binanceProvider = window.binancew3w && window.binancew3w.ethereum;
     if (binanceProvider) out.push(binanceProvider);
+    // OKX documents its EVM provider as the injected `window.okxwallet` object.
+    var okxProvider = window.okxwallet && typeof window.okxwallet.request === "function" ? window.okxwallet : null;
+    if (okxProvider && out.indexOf(okxProvider) === -1) out.push(okxProvider);
     if (eth && out.indexOf(eth) === -1) out.push(eth);
     if (window.safepalProvider && out.indexOf(window.safepalProvider) === -1) out.push(window.safepalProvider);
     if (eth && eth.providers && eth.providers.length) {
@@ -120,7 +123,7 @@
       metamask:p.find(function(x){return (matches(x,"metamask","isMetaMask"))&&!x.isBraveWallet;}),
       trust:trust,
       coinbase:p.find(function(x){return matches(x,"coinbase","isCoinbaseWallet");}),
-      okx:p.find(function(x){return matches(x,"okx","isOkxWallet")||!!x.isOKExWallet;}),
+      okx:(window.okxwallet && typeof window.okxwallet.request === "function" ? window.okxwallet : null) || p.find(function(x){return matches(x,"okx","isOkxWallet")||!!x.isOKExWallet;}),
       safepal:window.safepalProvider||p.find(function(x){return matches(x,"safepal","isSafePal");}),
       binance:(window.binancew3w && window.binancew3w.ethereum) || p.find(function(x){return matches(x,"binance","isBinance");})
     };
@@ -238,7 +241,7 @@
     }
     var actualChainId = await provider.request({method:"eth_chainId"});
     if (!isBSCChainId(actualChainId)) {
-      throw new Error("Trust Wallet did not switch to BNB Smart Chain (Chain ID 56). Select BNB Smart Chain in Trust Wallet, then tap Retry connection.");
+      throw new Error("The selected wallet did not switch to BNB Smart Chain (Chain ID 56). Select BNB Smart Chain in your wallet, then tap Retry connection.");
     }
     return actualChainId;
   }
