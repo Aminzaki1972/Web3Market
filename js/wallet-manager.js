@@ -106,16 +106,20 @@
   }
   function isTrustWalletBrowser() { try { return /trustwallet|trust wallet/i.test(String(navigator.userAgent || "")) || /trustwallet|trust wallet/i.test(String(navigator.vendor || "")); } catch (_) { return false; } }
   function detect() {
-    var p = providers();
-    var generic = p.length ? p[0] : null;
-    var trust = p.find(function (x) { return x.isTrust || x.isTrustWallet; }) || (isTrustWalletBrowser() ? generic : null);
+    var p=providers();
+    function matches(provider,word,flag){
+      var info=providerInfo(provider),label=String(info.name||provider.name||"").toLowerCase(),rdns=String(info.rdns||"").toLowerCase();
+      return !!(provider && ((flag && provider[flag]) || label.indexOf(word)!==-1 || rdns.indexOf(word)!==-1));
+    }
+    var generic=p.length?p[0]:null;
+    var trust=p.find(function(x){return matches(x,"trust","isTrust")||!!x.isTrustWallet;})||(isTrustWalletBrowser()?generic:null);
     return {
-      metamask: p.find(function (x) { return x.isMetaMask && !x.isBraveWallet; }),
-      trust: trust,
-      coinbase: p.find(function (x) { return x.isCoinbaseWallet; }),
-      okx: p.find(function (x) { return x.isOkxWallet || x.isOKExWallet; }),
-      safepal: (window.safepalProvider || p.find(function (x) { return x.isSafePal; })),
-      binance: p.find(function (x) { return x.isBinance; })
+      metamask:p.find(function(x){return (matches(x,"metamask","isMetaMask"))&&!x.isBraveWallet;}),
+      trust:trust,
+      coinbase:p.find(function(x){return matches(x,"coinbase","isCoinbaseWallet");}),
+      okx:p.find(function(x){return matches(x,"okx","isOkxWallet")||!!x.isOKExWallet;}),
+      safepal:window.safepalProvider||p.find(function(x){return matches(x,"safepal","isSafePal");}),
+      binance:p.find(function(x){return matches(x,"binance","isBinance");})
     };
   }
   function findByName(name) {
