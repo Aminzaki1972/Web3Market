@@ -203,10 +203,13 @@
       const sb=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
       const {data:{session}}=await sb.auth.getSession();
       if(!session?.access_token)throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
-      const r=await fetch("https://hzhqlexnhtukfljcvnyd.supabase.co/functions/v1/verify-wallet",{
+      const config=window.Web3MarketSupabase?.getConfig?.()||{};
+      if(!config.url||!config.publishableKey)throw new Error("Wallet service configuration is unavailable.");
+      const r=await fetch(config.url+"/functions/v1/verify-wallet",{
         method:"POST",
-        headers:{apikey:"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
-        body:JSON.stringify({action:"disconnect"})
+        headers:{apikey:config.publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({action:"disconnect"}),
+        cache:"no-store"
       });
       const data=await r.json().catch(()=>null);
       if(!r.ok||!data?.disconnected)throw new Error(data?.error||"Wallet disconnect failed.");
@@ -250,6 +253,10 @@
     await wm.refreshWalletProviders?.();
     // Load the account's saved wallet state before handling an explicit wallet return.
     await loadWalletState();
+    // Refresh canonical wallet state whenever the profile page becomes visible
+    // again, so a disconnect from another Web3Market page is reflected here.
+    window.addEventListener("focus",()=>loadWalletState());
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")loadWalletState()});
     // A wm_wallet return parameter is an explicit request to resume connection.
     await autoConnect();
   }
