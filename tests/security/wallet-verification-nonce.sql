@@ -16,6 +16,15 @@ language sql stable
 as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create table auth.users (id uuid primary key);
 
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  role text not null default 'buyer',
+  wallet_address text,
+  wallet_verified boolean not null default false,
+  wallet_verified_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
 create table public.wallets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -62,7 +71,11 @@ insert into auth.users(id) values
  ('10000000-0000-4000-8000-000000000001'),
  ('10000000-0000-4000-8000-000000000002');
 
+insert into public.profiles(id,role) values
+ ('10000000-0000-4000-8000-000000000001','buyer');
+
 \i supabase/migrations/20261123120000_wallet_verification_server_nonce_v1.sql
+\i supabase/migrations/20261124000100_w3m_wallet_profile_atomic_sync_v1.sql
 
 insert into public.wallets(id,user_id,address,chain_id)
 values
@@ -93,6 +106,15 @@ begin
   end if;
   if (select count(*) from public.wallet_verifications where status='verified') <> 2 then
     raise exception 'Both consumed challenges must be marked verified';
+  end if;
+  if not exists (
+    select 1 from public.profiles
+     where id='10000000-0000-4000-8000-000000000001'
+       and wallet_address='0x2222222222222222222222222222222222222222'
+       and wallet_verified=true
+       and wallet_verified_at is not null
+  ) then
+    raise exception 'Verified wallet must be synchronized to the account profile';
   end if;
   if has_table_privilege('authenticated','public.wallets','INSERT')
      or has_table_privilege('authenticated','public.wallets','UPDATE')
@@ -142,6 +164,38 @@ begin
   exception when sqlstate '23505' then
     null;
   end;
+end $$;
+
+
+-- A missing account profile must roll back both nonce consumption and wallet verification.
+insert into public.wallets(id,user_id,address,chain_id)
+values ('20000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000002','0x4444444444444444444444444444444444444444',56);
+insert into public.wallet_verifications(wallet_id,user_id,wallet_address,chain_id,nonce,message,expires_at)
+values ('20000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000002','0x4444444444444444444444444444444444444444',56,repeat('d',64),'missing-profile-challenge',now()+interval '5 minutes');
+
+set role service_role;
+do $$
+begin
+  begin
+    perform public.w3m_consume_wallet_verification(
+      repeat('d',64),'10000000-0000-4000-8000-000000000002',
+      '0x4444444444444444444444444444444444444444',56,'0x'||repeat('d',130)
+    );
+    raise exception 'Wallet verification without an account profile unexpectedly succeeded';
+  exception when sqlstate '23503' then
+    null;
+  end;
+end $$;
+reset role;
+
+do $$
+begin
+  if (select status from public.wallet_verifications where nonce=repeat('d',64)) <> 'pending' then
+    raise exception 'Failed profile sync must roll back nonce consumption';
+  end if;
+  if (select is_verified from public.wallets where id='20000000-0000-4000-8000-000000000004') then
+    raise exception 'Failed profile sync must roll back wallet verification';
+  end if;
 end $$;
 
 select 'Wallet verification nonce migration tests passed' as result;
