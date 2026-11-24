@@ -420,7 +420,7 @@
 
   function launch(name, notice, handoffTicket, targetWindow) {
     var requested = String(name || "").trim();
-    var n = requested.toLowerCase();
+    var n = requested.toLowerCase().replace(/ wallet$/, "").trim();
     var mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
     if (!mobile) {
       if (notice) notice("Open " + requested + " in this browser, then connect again.");
