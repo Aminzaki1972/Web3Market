@@ -76,6 +76,7 @@ insert into public.profiles(id,role) values
 
 \i supabase/migrations/20261123120000_wallet_verification_server_nonce_v1.sql
 \i supabase/migrations/20261124162353_w3m_wallet_profile_atomic_sync_v1.sql
+\i supabase/migrations/20261124190000_w3m_wallet_disconnect_primary_atomic_v1.sql
 
 insert into public.wallets(id,user_id,address,chain_id)
 values
@@ -197,5 +198,78 @@ begin
     raise exception 'Failed profile sync must roll back wallet verification';
   end if;
 end $$;
+
+
+-- Selecting primary must never reactivate a wallet after explicit disconnect.
+set role service_role;
+select public.w3m_set_primary_wallet(
+  '10000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000001'
+);
+select public.w3m_disconnect_primary_wallet(
+  '10000000-0000-4000-8000-000000000001'
+);
+reset role;
+
+do $
+begin
+  if exists (
+    select 1 from public.profiles
+     where id='10000000-0000-4000-8000-000000000001'
+       and (wallet_address is not null or wallet_verified or wallet_verified_at is not null)
+  ) then
+    raise exception 'Disconnect must clear the profile primary wallet fields';
+  end if;
+  if exists (
+    select 1 from public.wallets
+     where id='20000000-0000-4000-8000-000000000001'
+       and (is_verified or verified_at is not null)
+  ) then
+    raise exception 'Disconnect must revoke the disconnected wallet verified state';
+  end if;
+  if not exists (
+    select 1 from public.wallets
+     where id='20000000-0000-4000-8000-000000000002'
+       and is_verified and verified_at is not null
+  ) then
+    raise exception 'Disconnect must not revoke a different verified wallet';
+  end if;
+  if has_function_privilege('authenticated','public.w3m_disconnect_primary_wallet(uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.w3m_set_primary_wallet(uuid,uuid)','EXECUTE') then
+    raise exception 'Authenticated clients unexpectedly retain service-only wallet RPC access';
+  end if;
+end $;
+
+-- The disconnected wallet cannot be selected as primary again without fresh verification.
+set role service_role;
+do $
+begin
+  begin
+    perform public.w3m_set_primary_wallet(
+      '10000000-0000-4000-8000-000000000001',
+      '20000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'Disconnected wallet unexpectedly became primary again';
+  exception when sqlstate '23514' then
+    null;
+  end;
+end $;
+select public.w3m_set_primary_wallet(
+  '10000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000002'
+);
+reset role;
+
+do $
+begin
+  if not exists (
+    select 1 from public.profiles
+     where id='10000000-0000-4000-8000-000000000001'
+       and wallet_address='0x2222222222222222222222222222222222222222'
+       and wallet_verified=true
+  ) then
+    raise exception 'A different actively verified wallet should remain selectable as primary';
+  end if;
+end $;
 
 select 'Wallet verification nonce migration tests passed' as result;
