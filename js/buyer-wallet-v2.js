@@ -88,7 +88,7 @@
     }).catch(error=>{
       trustHandoffError=error;
       const notice=m?.querySelector("#buyerWalletNotice");
-      if(notice)notice.textContent=error?.message||"Could not prepare the secure Trust Wallet link. Retry opening the wallet list.";
+      if(notice)notice.textContent=error?.message||"Could not prepare the secure wallet link. Retry opening the wallet list.";
       return null;
     }).finally(()=>{trustHandoffPromise=null});
     return trustHandoffPromise;
@@ -97,7 +97,7 @@
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
     if(!trustHandoff || (trustHandoff.expires_at && Date.parse(trustHandoff.expires_at)<=Date.now())){
       trustHandoff=null;
-      if(notice)notice.textContent="The secure Trust Wallet link is still being prepared. Please tap Trust Wallet again in a moment.";
+      if(notice)notice.textContent="The secure wallet link is still being prepared. Please tap "+name+" again in a moment.";
       prepareTrustHandoff(wm,m);
       return false;
     }
@@ -108,12 +108,12 @@
     const opened=wm.launch(name,message=>{if(notice)notice.textContent=message;},handoff.ticket,null);
     if(opened){
       closeModal(m);
-      if(notice)notice.textContent="Opening Trust Wallet. Approve only the free ownership signature.";
+      if(notice)notice.textContent="Opening "+name+". Approve only the free ownership signature.";
       prepareTrustHandoff(wm,m);
       return true;
     }
     showModal(m);
-    if(notice)notice.textContent="Could not open Trust Wallet. Open its DApps browser and visit Web3Market.";
+    if(notice)notice.textContent="Could not open "+name+". Open its DApps browser and visit Web3Market.";
     prepareTrustHandoff(wm,m);
     return false;
   }
@@ -207,9 +207,9 @@
           chooseWallet(row.name,m);
           return;
         }
-        if(String(row.name).toLowerCase()==="trust wallet"){
-          // The one-time handoff ticket is prepared before the tap, so app
-          // navigation itself remains synchronous and user-initiated.
+        if(!row.provider){
+          // Every external wallet uses a one-time handoff ticket prepared before
+          // the tap; app navigation remains synchronous and user-initiated.
           startWalletHandoff(row.name,m);
           return;
         }
@@ -247,7 +247,7 @@
       renderWalletChoices(m);
       if(notice)notice.textContent="Choose a wallet. Only a free ownership signature is requested; no funds or network fees.";
       const isMobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
-      if(isMobile&&!wm.getDetected("Trust Wallet"))prepareTrustHandoff(wm,m);
+      if(isMobile)prepareTrustHandoff(wm,m);
     }catch(error){
       console.error("[W3M buyer wallet chooser]",error);
       if(notice)notice.textContent=error?.message||"Could not load wallet choices. Please retry.";
