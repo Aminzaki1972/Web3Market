@@ -5,8 +5,8 @@ on:
     branches:
       - fix/walletconnect-unified-flow-20261123
     paths:
-      - "package.json"
-      - "package-lock.json"
+      - "scripts/okx-wallet-build/package.json"
+      - "scripts/okx-wallet-build/package-lock.json"
       - "scripts/okx-connect-entry.js"
       - "js/wallet-manager.js"
       - "js/buyer-wallet-v2.js"
@@ -33,20 +33,23 @@ jobs:
           node-version: "22"
       - name: Create the initial exact dependency lock
         run: |
+          cd scripts/okx-wallet-build
           if [ ! -f package-lock.json ]; then
             npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           fi
       - name: Install exactly the locked dependencies
+        working-directory: scripts/okx-wallet-build
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build pinned OKX SDK browser bundle
+        working-directory: scripts/okx-wallet-build
         run: |
           npm run build:okx
-          node --check js/okx-connect.bundle.js
+          node --check ../../js/okx-connect.bundle.js
       - name: Commit generated lock and static bundle
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json js/okx-connect.bundle.js
+          git add scripts/okx-wallet-build/package-lock.json js/okx-connect.bundle.js
           if git diff --cached --quiet; then
             echo "No generated changes to commit."
             exit 0
