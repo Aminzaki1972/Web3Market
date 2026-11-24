@@ -48,9 +48,12 @@ Deno.serve(async (req: Request) => {
 
     const createdAt = Date.parse(String(user.created_at || ""));
     const accountAgeMs = Date.now() - createdAt;
+    const provider = String(user.app_metadata?.provider || "").trim().toLowerCase();
     const isInitialRegistration = Number.isFinite(createdAt) &&
       accountAgeMs >= 0 && accountAgeMs <= 15 * 60 * 1000 &&
       user.app_metadata?.w3m_role_locked !== true;
+    const mayApplySelectedRole = isInitialRegistration &&
+      ["ethereum", "github", "google"].includes(provider);
 
     // The selected role can be honored only during one-time initial
     // registration. Existing accounts retain their database role regardless
@@ -60,7 +63,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "The stored account role is invalid; support review is required" }, 409, origin);
     }
     const role = existing
-      ? (isInitialRegistration ? requestedRole : existingRole)
+      ? (mayApplySelectedRole ? requestedRole : existingRole)
       : requestedRole;
 
     const { error } = await admin.from("profiles").upsert({
