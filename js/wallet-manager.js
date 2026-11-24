@@ -451,11 +451,19 @@
     if (fallbackUrl && fallbackUrl !== url) {
       setTimeout(function () {
         try {
-          if (destinationWindow === window && document.visibilityState === "visible") destinationWindow.location.assign(fallbackUrl);
+          // If an app deep link was not handled, a reserved blank tab is still
+          // blank. Navigate that tab to the wallet's HTTPS universal-link route.
+          if (destinationWindow !== window && !destinationWindow.closed &&
+              destinationWindow.location.href === "about:blank") {
+            destinationWindow.location.replace(fallbackUrl);
+          } else if (destinationWindow === window && document.visibilityState === "visible") {
+            destinationWindow.location.assign(fallbackUrl);
+          }
         } catch (_) {
-          try { window.location.href = fallbackUrl; } catch (__) {}
+          // Cross-origin / app handoffs can make the destination unreadable;
+          // do not redirect the dashboard as a fallback.
         }
-      }, 1800);
+      }, 1600);
     }
 
     if (!opened && notice) {
@@ -483,7 +491,7 @@
     // triggered after an async operation.
     var target = new URL(location.href);
     var current;
-    if (n === "trust wallet" && handoffTicket) {
+    if (n === "trust" && handoffTicket) {
       target = new URL("/wallet-connect.html", location.origin);
       target.searchParams.set("wm_wallet", requested);
       target.hash = "handoff=" + encodeURIComponent(handoffTicket) + "&wallet=" + encodeURIComponent(requested);
@@ -497,14 +505,14 @@
         app: "https://link.metamask.io/dapp/" + encodeURIComponent(current),
         fallback: ""
       },
-      "trust wallet": {
+      "trust": {
         // Trust Wallet documents trust:// as the direct in-app route.
         // Prefer it over the universal HTTPS link, which can land on the
         // wallet home screen on some Android builds instead of its DApp browser.
         app: "trust://open_url?coin_id=714&url=" + encodeURIComponent(current),
         fallback: "https://link.trustwallet.com/open_url?coin_id=714&url=" + encodeURIComponent(current)
       },
-      "okx wallet": {
+      "okx": {
         app: "okx://wallet/dapp/details?dappUrl=" + encodeURIComponent(current),
         fallback: "https://web3.okx.com/discover/dapp?url=" + encodeURIComponent(current)
       },
@@ -516,7 +524,7 @@
         app: "https://go.cb-w.com/dapp?cb_url=" + encodeURIComponent(current),
         fallback: "https://go.cb-w.com/dapp?cb_url=" + encodeURIComponent(current)
       },
-      "binance wallet": {
+      "binance": {
         app: "bnc://app.binance.com/cedefi/dapp?url=" + encodeURIComponent(current),
         fallback: "https://www.binance.com/en/web3wallet"
       }
