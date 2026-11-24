@@ -78,6 +78,7 @@
   }
   function startWalletHandoff(name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
+    const dashboardUrl=new URL("/buyer-dashboard.html",location.origin).toString();
     const opened=wm.launch(name,message=>{if(notice)notice.textContent=message;},null,null);
     if(opened){
       closeModal(m);
@@ -85,7 +86,7 @@
       return true;
     }
     showModal(m);
-    if(notice)notice.textContent="For "+name+": open its DApps / Browser section, visit https://web3market.xyz/buyer-dashboard.html, then press Connect Wallet again. No wallet-store website will be opened.";
+    if(notice)notice.textContent="For "+name+": open its DApps / Browser section, visit ${dashboardUrl}, then press Connect Wallet again. No wallet-store website will be opened.";
     return false;
   }
   async function connect(entry,name,m){
