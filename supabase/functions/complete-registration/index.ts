@@ -41,26 +41,49 @@ Deno.serve(async (req: Request) => {
     const requestedRole = String(user.user_metadata?.role || "").trim().toLowerCase();
     if (!["buyer", "seller"].includes(requestedRole)) return json({ error: "Invalid account role" }, 400, origin);
 
-    const email = String(user.email || "").trim().toLowerCase() || null;
-    const displayName = String(user.user_metadata?.full_name || "").trim() || null;
     const admin = createClient(url, service);
     const { data: existing, error: lookupError } = await admin.from("profiles")
-      .select("id,role,wallet_address").eq("id", user.id).maybeSingle();
+      .select("id,role,wallet_address,wallet_verified").eq("id", user.id).maybeSingle();
     if (lookupError) return json({ error: "Profile lookup failed" }, 400, origin);
 
-    // Honor the explicitly selected role when a fresh auth trigger created
-    // the default buyer profile; preserve existing intentional roles.
-    const role = !existing || (existing.role === "buyer" && requestedRole === "seller")
-      ? requestedRole
-      : existing.role;
-    const payload: { id: string; email: string | null; role: string; updated_at: string; display_name?: string } = {
-      id: user.id, email, role, updated_at: new Date().toISOString()
-    };
-    if (displayName) payload.display_name = displayName;
+    const createdAt = Date.parse(String(user.created_at || ""));
+    const accountAgeMs = Date.now() - createdAt;
+    const isInitialRegistration = Number.isFinite(createdAt) &&
+      accountAgeMs >= 0 && accountAgeMs <= 15 * 60 * 1000 &&
+      user.app_metadata?.w3m_role_locked !== true;
 
-    const { error } = await admin.from("profiles").upsert(payload, { onConflict: "id" });
+    // The selected role can be honored only during one-time initial
+    // registration. Existing accounts retain their database role regardless
+    // of later edits to user-editable metadata.
+    const existingRole = String(existing?.role || "").trim().toLowerCase();
+    if (existing && !["buyer", "seller"].includes(existingRole)) {
+      return json({ error: "The stored account role is invalid; support review is required" }, 409, origin);
+    }
+    const role = existing
+      ? (isInitialRegistration ? requestedRole : existingRole)
+      : requestedRole;
+
+    const { error } = await admin.from("profiles").upsert({
+      id: user.id,
+      role,
+      updated_at: new Date().toISOString()
+    }, { onConflict: "id" });
     if (error) return json({ error: "Profile synchronization failed" }, 400, origin);
-    return json({ success: true, role, wallet_verified: Boolean(existing?.wallet_address) }, 200, origin);
+
+    // Lock the initial role in server-managed app_metadata. user_metadata is
+    // never used as an authorization source after this one-time step.
+    if (user.app_metadata?.w3m_role_locked !== true) {
+      const { error: lockError } = await admin.auth.admin.updateUserById(user.id, {
+        app_metadata: { ...(user.app_metadata || {}), w3m_role_locked: true }
+      });
+      if (lockError) return json({ error: "Account role was saved but its server-side lock could not be confirmed. Please retry." }, 503, origin);
+    }
+
+    return json({
+      success: true,
+      role,
+      wallet_verified: Boolean(existing?.wallet_verified)
+    }, 200, origin);
   } catch {
     return json({ error: "Profile synchronization failed" }, 500, origin);
   }
