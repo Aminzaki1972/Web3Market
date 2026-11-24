@@ -121,7 +121,7 @@
     const buttons=document.querySelectorAll("#walletBtn,.wallet-card .btn.full");
     buttons.forEach(button=>{
       if(button.dataset.w3mUnifiedWalletBound==="1")return;
-      button.dataset.w3mUnifiedWalletBound="1";
+      button.dataset.w3mUnifiedWalletBound="1";button.dataset.walletModalBound="1";
       button.removeAttribute("href");button.type="button";button.disabled=false;
       button.onclick=function(event){
         event?.preventDefault();event?.stopImmediatePropagation();
