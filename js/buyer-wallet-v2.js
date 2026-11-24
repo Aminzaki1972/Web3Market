@@ -1,6 +1,7 @@
 "use strict";
 (function(){
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  let opening=false;
   function loadManager(){
     if(window.Web3MarketWalletManager)return Promise.resolve();
     return new Promise(resolve=>{
@@ -180,21 +181,29 @@
     openUniversalConnect(m,name,selectorWindow);
   }
   async function open(){
+    if(opening)return;
+    opening=true;
     const wm=manager();
     if(!wm){
       const card=document.querySelector(".wallet-card");
       const status=card?.querySelector("#buyerWalletLoadingStatus");
       if(status){status.textContent="Wallet service is still loading. Please try again.";status.hidden=false}
+      opening=false;
       return;
     }
     ensureBuyerWalletStyles();
     const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
+    // Show immediate feedback while authentication and the external Reown
+    // module initialize. A slow CDN must never look like a frozen dashboard.
+    if(notice)notice.textContent="Preparing the secure wallet selector…";
+    showModal(m);
     try{
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
-      if(notice)notice.textContent="Opening Reown wallet selector. Choose your wallet from the available providers…";
+      if(notice)notice.textContent="Loading the universal wallet list…";
       await wm.ensureReown();
       const reown=window.Web3MarketReown;
       if(!reown||typeof reown.openConnect!=="function")throw new Error("Reown wallet selector is unavailable. Refresh the page and retry.");
+      if(notice)notice.textContent="Opening Reown. Choose your wallet from the available providers…";
       closeModal(m);
       await reown.openConnect(async(provider,walletName)=>{
         await connect({provider},walletName||"WalletConnect",m);
@@ -206,6 +215,8 @@
       console.error("[W3M buyer Reown connection]",error);
       if(notice)notice.textContent=error?.message||"Could not open the Reown wallet selector.";
       showModal(m);
+    }finally{
+      opening=false;
     }
   }
   window.addEventListener("message",async event=>{
