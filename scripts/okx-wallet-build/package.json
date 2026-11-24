@@ -1,0 +1,13 @@
+{
+  "name": "web3market-okx-wallet-build",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinned browser bundle for the Web3Market OKX Wallet connection adapter.",
+  "scripts": {
+    "build:okx": "esbuild ../okx-connect-entry.js --bundle --minify --platform=browser --format=iife --target=es2020 --outfile=../../js/okx-connect.bundle.js"
+  },
+  "devDependencies": {
+    "@okxconnect/universal-provider": "1.9.1",
+    "esbuild": "0.28.2"
+  }
+}
