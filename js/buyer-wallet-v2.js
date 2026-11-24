@@ -2,12 +2,12 @@
 (function(){
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   let opening=false;
-  let trustHandoff=null,trustHandoffPromise=null,trustHandoffError=null;
+
   function loadManager(){
     if(window.Web3MarketWalletManager)return Promise.resolve();
     return new Promise(resolve=>{
       const id="wm-wallet-manager-loader";let s=document.getElementById(id);
-      if(!s){s=document.createElement("script");s.id=id;s.src="js/wallet-manager.js?v=20261124-wallet-handoff-all2";s.async=false;s.onload=resolve;s.onerror=resolve;document.head.appendChild(s)}else s.addEventListener("load",resolve,{once:true});
+      if(!s){s=document.createElement("script");s.id=id;s.src="js/wallet-manager.js?v=20261124-dashboard-in-wallet1";s.async=false;s.onload=resolve;s.onerror=resolve;document.head.appendChild(s)}else s.addEventListener("load",resolve,{once:true});
       setTimeout(resolve,2500);
     });
   }
@@ -76,45 +76,16 @@
     }
     return false;
   }
-  function prepareTrustHandoff(wm,m){
-    if(trustHandoff && trustHandoff.expires_at && Date.parse(trustHandoff.expires_at)<=Date.now())trustHandoff=null;
-    if(trustHandoff)return Promise.resolve(trustHandoff);
-    if(trustHandoffPromise)return trustHandoffPromise;
-    trustHandoffError=null;
-    trustHandoffPromise=wm.createWalletHandoff("buyer","buyer_wallet_ownership").then(handoff=>{
-      trustHandoff=handoff;
-      trustHandoffError=null;
-      return handoff;
-    }).catch(error=>{
-      trustHandoffError=error;
-      const notice=m?.querySelector("#buyerWalletNotice");
-      if(notice)notice.textContent=error?.message||"Could not prepare the secure wallet link. Retry opening the wallet list.";
-      return null;
-    }).finally(()=>{trustHandoffPromise=null});
-    return trustHandoffPromise;
-  }
   function startWalletHandoff(name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
-    if(!trustHandoff || (trustHandoff.expires_at && Date.parse(trustHandoff.expires_at)<=Date.now())){
-      trustHandoff=null;
-      if(notice)notice.textContent="The secure wallet link is still being prepared. Please tap "+name+" again in a moment.";
-      prepareTrustHandoff(wm,m);
-      return false;
-    }
-    const handoff=trustHandoff;
-    trustHandoff=null;
-    // Launch immediately in the same trusted click. No blank tab and no
-    // asynchronous provider/network work is allowed before this navigation.
-    const opened=wm.launch(name,message=>{if(notice)notice.textContent=message;},handoff.ticket,null);
+    const opened=wm.launch(name,message=>{if(notice)notice.textContent=message;},null,null);
     if(opened){
       closeModal(m);
-      if(notice)notice.textContent="Opening "+name+". Approve only the free ownership signature.";
-      prepareTrustHandoff(wm,m);
+      if(notice)notice.textContent="Opening the Web3Market Buyer dashboard inside "+name+". When it loads, press Connect Wallet again.";
       return true;
     }
     showModal(m);
-    if(notice)notice.textContent="Could not open "+name+". Open its DApps browser and visit Web3Market.";
-    prepareTrustHandoff(wm,m);
+    if(notice)notice.textContent="For "+name+": open its DApps / Browser section, visit https://web3market.xyz/buyer-dashboard.html, then press Connect Wallet again. No wallet-store website will be opened.";
     return false;
   }
   async function connect(entry,name,m){
@@ -243,11 +214,9 @@
     try{
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
       await wm.refreshWalletProviders();
-      trustHandoff=null;trustHandoffPromise=null;trustHandoffError=null;
       renderWalletChoices(m);
       if(notice)notice.textContent="Choose a wallet. Only a free ownership signature is requested; no funds or network fees.";
       const isMobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
-      if(isMobile)prepareTrustHandoff(wm,m);
     }catch(error){
       console.error("[W3M buyer wallet chooser]",error);
       if(notice)notice.textContent=error?.message||"Could not load wallet choices. Please retry.";
