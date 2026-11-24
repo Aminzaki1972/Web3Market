@@ -204,13 +204,16 @@
       const reown=window.Web3MarketReown;
       if(!reown||typeof reown.openConnect!=="function")throw new Error("Reown wallet selector is unavailable. Refresh the page and retry.");
       if(notice)notice.textContent="Opening Reown. Choose your wallet from the available providers…";
-      closeModal(m);
+      // Keep Web3Market's responsive fallback visible until AppKit confirms
+      // that its own modal is actually open. Never leave the buyer on a blank
+      // dashboard while the external selector is initializing.
       await reown.openConnect(async(provider,walletName)=>{
         await connect({provider},walletName||"WalletConnect",m);
       },error=>{
         if(notice)notice.textContent=error?.message||"Wallet connection failed. Choose a wallet and retry.";
         showModal(m);
       });
+      closeModal(m);
     }catch(error){
       console.error("[W3M buyer Reown connection]",error);
       if(notice)notice.textContent=error?.message||"Could not open the Reown wallet selector.";
