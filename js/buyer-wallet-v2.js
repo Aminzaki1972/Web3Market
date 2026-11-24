@@ -7,7 +7,7 @@
     if(window.Web3MarketWalletManager)return Promise.resolve();
     return new Promise(resolve=>{
       const id="wm-wallet-manager-loader";let s=document.getElementById(id);
-      if(!s){s=document.createElement("script");s.id=id;s.src="js/wallet-manager.js?v=20261124-dashboard-in-wallet1";s.async=false;s.onload=resolve;s.onerror=resolve;document.head.appendChild(s)}else s.addEventListener("load",resolve,{once:true});
+      if(!s){s=document.createElement("script");s.id=id;s.src="js/wallet-manager.js?v=20261124-okx-provider1";s.async=false;s.onload=resolve;s.onerror=resolve;document.head.appendChild(s)}else s.addEventListener("load",resolve,{once:true});
       setTimeout(resolve,2500);
     });
   }
@@ -180,8 +180,8 @@
           return;
         }
         if(!row.provider){
-          // Every external wallet uses a one-time handoff ticket prepared before
-          // the tap; app navigation remains synchronous and user-initiated.
+          // Open the selected wallet app or show its in-app browser instructions.
+          // Keep app navigation synchronous and user-initiated.
           startWalletHandoff(row.name,m);
           return;
         }
