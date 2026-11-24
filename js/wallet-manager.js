@@ -9,7 +9,7 @@
   var AUTH_TOKEN = SUPABASE_URL ? SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token" : "";
   var STORAGE_KEY = "web3market-auth";
   var CHAIN_HEX = "0x38";
-  var VERSION = "BUYER-OKX-PROVIDER-20261124-1";
+  var VERSION = "BUYER-OKX-APP-SDK-20261124-1";
   var LINKED_PROVIDER_KEY = "web3market-linked-wallet-provider";
   var LINKED_ROUTE_PREFIX = "web3market-wallet-route:";
   var announcedProviders = [];
@@ -200,6 +200,22 @@
     finally { window.removeEventListener("eip6963:announceProvider", onAnnounce); }
     announced.forEach(function(provider){ if (announcedProviders.indexOf(provider) === -1) announcedProviders.push(provider); var info = provider && provider._web3marketEip6963Info; if (info && ((info.rdns && /trust/i.test(info.rdns)) || (info.name && /trust wallet/i.test(info.name)))) provider.isTrust = true; });
     return announced;
+  }
+  function prepareOKXConnect() {
+    var client = window.Web3MarketOKXConnect;
+    if (!client || !client.ready) return Promise.resolve(false);
+    return Promise.resolve(client.ready).then(function () { return true; }).catch(function (error) {
+      console.warn("OKX Connect SDK initialization failed", error);
+      return false;
+    });
+  }
+  function connectOKXApp() {
+    var client = window.Web3MarketOKXConnect;
+    if (!client || typeof client.connect !== "function") {
+      return Promise.reject(new Error("The official OKX connection service is not ready. Please open OKX > Web3 Wallet > DApps and visit Web3Market."));
+    }
+    // Call connect immediately from the trusted wallet-choice click.
+    return client.connect();
   }
   function getLinkedWalletName() { try { return localStorage.getItem(LINKED_PROVIDER_KEY) || ""; } catch (_) { return ""; } }
   function routeKey(address) { return LINKED_ROUTE_PREFIX + String(address || "").toLowerCase(); }
@@ -526,6 +542,8 @@
     getLinkedWalletForAddress: getLinkedWalletForAddress,
     saveWalletRoute: saveWalletRoute,
     refreshWalletProviders: refreshWalletProviders,
+    prepareOKXConnect: prepareOKXConnect,
+    connectOKXApp: connectOKXApp,
     launch: launch,
     short: short,
     esc: esc,
