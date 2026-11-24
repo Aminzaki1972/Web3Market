@@ -111,20 +111,27 @@
     return out;
   }
   function isTrustWalletBrowser() { try { return /trustwallet|trust wallet/i.test(String(navigator.userAgent || "")) || /trustwallet|trust wallet/i.test(String(navigator.vendor || "")); } catch (_) { return false; } }
+  function isSafePalWalletBrowser() { try { return /safepal/i.test(String(navigator.userAgent || "")) || /safepal/i.test(String(navigator.vendor || "")); } catch (_) { return false; } }
   function detect() {
     var p=providers();
     function matches(provider,word,flag){
       var info=providerInfo(provider),label=String(info.name||provider.name||"").toLowerCase(),rdns=String(info.rdns||"").toLowerCase();
       return !!(provider && ((flag && provider[flag]) || label.indexOf(word)!==-1 || rdns.indexOf(word)!==-1));
     }
-    var generic=p.length?p[0]:null;
+    // In a wallet's own DApp browser, legacy injection may expose only
+    // window.ethereum without EIP-6963 metadata. Prefer that injected
+    // provider over unrelated globally discovered provider objects.
+    var generic=(window.ethereum && typeof window.ethereum.request==="function" ? window.ethereum : null) ||
+      (window.safepalProvider && typeof window.safepalProvider.request==="function" ? window.safepalProvider : null) ||
+      (p.length?p[0]:null);
     var trust=p.find(function(x){return matches(x,"trust","isTrust")||!!x.isTrustWallet;})||(isTrustWalletBrowser()?generic:null);
+    var safepal=window.safepalProvider||p.find(function(x){return matches(x,"safepal","isSafePal");})||(isSafePalWalletBrowser()?generic:null);
     return {
       metamask:p.find(function(x){return (matches(x,"metamask","isMetaMask"))&&!x.isBraveWallet;}),
       trust:trust,
       coinbase:p.find(function(x){return matches(x,"coinbase","isCoinbaseWallet");}),
       okx:(window.okxwallet && typeof window.okxwallet.request === "function" ? window.okxwallet : null) || p.find(function(x){return matches(x,"okx","isOkxWallet")||!!x.isOKExWallet;}),
-      safepal:window.safepalProvider||p.find(function(x){return matches(x,"safepal","isSafePal");}),
+      safepal:safepal,
       binance:(window.binancew3w && window.binancew3w.ethereum) || p.find(function(x){return matches(x,"binance","isBinance");})
     };
   }
