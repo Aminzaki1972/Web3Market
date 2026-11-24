@@ -32,6 +32,7 @@ on:
       - 'seller-dashboard.html'
       - 'supabase/functions/w3m-code-audit/**'
       - 'supabase/functions/verify-wallet/**'
+      - 'supabase/functions/complete-registration/**'
       - 'supabase/migrations/**'
       - 'tests/security/**'
       - '.github/workflows/security-remediation.yml'
@@ -174,5 +175,7 @@ jobs:
           deno-version: v2.x
       # Validate the server-issued nonce flow and its service-role boundary.
       # Buyer and seller wallet clients are syntax-checked in the JavaScript job.
-      - name: Type-check verify-wallet Edge Function
-        run: deno check supabase/functions/verify-wallet/index.ts
+      - name: Type-check wallet and registration Edge Functions
+        run: |
+          deno check supabase/functions/verify-wallet/index.ts
+          deno check supabase/functions/complete-registration/index.ts
