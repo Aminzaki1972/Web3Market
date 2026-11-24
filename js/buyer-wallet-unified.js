@@ -75,9 +75,9 @@
     const encoded=encodeURIComponent(target);
     switch(wallet.key){
       case "metamask": return "https://link.metamask.io/dapp/"+encoded;
-      case "trust wallet": return "trust://open_url?coin_id=714&url="+encoded;
+      case "trust wallet": return "https://link.trustwallet.com/open_url?coin_id=714&url="+encoded;
       case "safepal": return "safepalwallet://dapp?url="+encoded;
-      case "okx wallet": return "okx://wallet/dapp/details?dappUrl="+encoded;
+      case "okx wallet": return "https://web3.okx.com/discover/dapp?url="+encoded;
       case "coinbase wallet": return "https://go.cb-w.com/dapp?cb_url="+encoded;
       case "binance wallet": return "bnc://app.binance.com/cedefi/dapp?url="+encoded;
       default: throw new Error("This wallet does not have a configured app route yet.");
