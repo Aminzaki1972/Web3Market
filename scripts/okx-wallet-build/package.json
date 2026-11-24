@@ -8,6 +8,12 @@
   },
   "devDependencies": {
     "@okxconnect/universal-provider": "1.9.1",
+    "@stablelib/ed25519": "2.1.1",
     "esbuild": "0.28.2"
+  },
+  "overrides": {
+    "@okxconnect/core": {
+      "@stablelib/ed25519": "2.1.1"
+    }
   }
 }
