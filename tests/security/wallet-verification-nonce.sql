@@ -75,7 +75,7 @@ insert into public.profiles(id,role) values
  ('10000000-0000-4000-8000-000000000001','buyer');
 
 \i supabase/migrations/20261123120000_wallet_verification_server_nonce_v1.sql
-\i supabase/migrations/20261124000100_w3m_wallet_profile_atomic_sync_v1.sql
+\i supabase/migrations/20261124162353_w3m_wallet_profile_atomic_sync_v1.sql
 
 insert into public.wallets(id,user_id,address,chain_id)
 values
