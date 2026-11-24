@@ -188,68 +188,29 @@
       return;
     }
     ensureBuyerWalletStyles();
-    const m=ensureModal(),list=m.querySelector("#buyerWalletList"),notice=m.querySelector("#buyerWalletNotice");
-    list.replaceChildren();
-    if(notice)notice.textContent="Choose a wallet. You can browse the full supported-wallet directory in the next step.";
-    const choices=[
-      {name:"Trust Wallet",hint:"Connect with Trust Wallet"},
-      {name:"MetaMask",hint:"Connect with MetaMask"},
-      {name:"Binance Wallet",hint:"Connect with Binance Wallet"},
-      {name:"OKX Wallet",hint:"Connect with OKX Wallet"},
-      {name:"SafePal",hint:"Connect with SafePal"},
-      {name:"Coinbase Wallet",hint:"Connect with Coinbase Wallet"}
-    ];
-    choices.forEach(choice=>{
-      const b=document.createElement("button");
-      b.type="button";b.className="w3m-wallet-option";
-      b.innerHTML='<span class="w3m-wallet-icon">◈</span><span style="flex:1"><strong>'+wm.esc(choice.name)+'</strong><small>'+wm.esc(choice.hint)+'</small></span><span class="w3m-wallet-arrow">›</span>';
-      activate(b,()=>{
-        // Reserve a same-tab handoff target while the click still has browser
-        // user activation. Opening it after provider discovery or network work
-        // is commonly blocked by Android and in-app browsers.
-        const mobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
-        const trust=String(choice.name).toLowerCase()==="trust wallet";
-        let handoffWindow=null,selectorWindow=null;
-        if(mobile&&trust){
-          try{
-            handoffWindow=window.open("about:blank","_blank");
-            if(handoffWindow){
-              handoffWindow.document.title="Web3Market wallet connection";
-              handoffWindow.document.body.textContent="Preparing your secure Trust Wallet connection…";
-            }
-          }catch(_){}
-        }else{
-          // Reserve the WalletConnect page synchronously inside the trusted
-          // tap. AppKit is initialized only in that separate page, never in
-          // the dashboard's main thread.
-          try{
-            selectorWindow=window.open("about:blank","_blank");
-            if(selectorWindow){
-              selectorWindow.document.title="Web3Market wallet selector";
-              selectorWindow.document.body.textContent="Preparing the secure wallet selector…";
-            }
-          }catch(_){}
-        }
-        chooseWallet(choice.name,m,handoffWindow,selectorWindow);
-      });
-      list.appendChild(b);
-    });
-    const all=document.createElement("button");
-    all.type="button";all.className="w3m-wallet-option";
-    all.innerHTML='<span class="w3m-wallet-icon">＋</span><span style="flex:1"><strong>More wallets</strong><small>Browse all compatible WalletConnect wallets</small></span><span class="w3m-wallet-arrow">›</span>';
-    activate(all,()=>{
-      let selectorWindow=null;
-      try{
-        selectorWindow=window.open("about:blank","_blank");
-        if(selectorWindow){
-          selectorWindow.document.title="Web3Market wallet selector";
-          selectorWindow.document.body.textContent="Preparing the secure wallet selector…";
-        }
-      }catch(_){}
-      openUniversalConnect(m,null,selectorWindow);
-    });
-    list.appendChild(all);
-    showModal(m);
+    const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
+    if(notice)notice.textContent="Opening Trust Wallet Web3 Browser and preparing your secure connection…";
+    const mobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent||"");
+    if(!mobile){
+      if(notice)notice.textContent="Open this page in the Trust Wallet app, then tap Connect Wallet again.";
+      showModal(m);
+      return;
+    }
+    // Reserve the destination synchronously during the dashboard button tap.
+    // After the authenticated one-time ticket is issued, this exact window is
+    // routed straight to Web3Market inside Trust Wallet's Web3 browser.
+    let handoffWindow=null;
+    try{
+      handoffWindow=window.open("about:blank","_blank");
+      if(handoffWindow){
+        handoffWindow.document.title="Web3Market secure wallet connection";
+        handoffWindow.document.body.textContent="Preparing your secure Trust Wallet connection…";
+      }
+    }catch(_){}
+    // Trust Wallet is the default and only wallet in this streamlined buyer
+    // flow. If its provider is already injected, connect in place; otherwise
+    // open the dedicated one-time wallet-browser handoff. No copy/paste step.
+    chooseWallet("Trust Wallet",m,handoffWindow,null);
   }
   window.addEventListener("message",async event=>{
     if(event.origin!==location.origin||event.source===window||!event.data||event.data.type!=="web3market:buyer-wallet-verified")return;
