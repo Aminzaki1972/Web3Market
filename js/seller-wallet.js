@@ -24,7 +24,7 @@
         let script=document.getElementById("web3market-wallet-manager-dynamic");
         if(!script){
           script=document.createElement("script");script.id="web3market-wallet-manager-dynamic";
-          script.src="/js/wallet-manager.js?v=20261118-wallet-autoconnect-v2";script.async=true;
+          script.src="/js/wallet-manager.js?v=20261123-reown-2";script.async=true;
           const loaded=new Promise((resolve,reject)=>{script.addEventListener("load",resolve,{once:true});script.addEventListener("error",()=>reject(new Error("Wallet manager script failed to load.")),{once:true})});
           document.head.appendChild(script);await loaded;
         }
@@ -62,6 +62,14 @@
     document.head.appendChild(style);
   }
   function renderModal(){
+    const reown=window.Web3MarketReown;
+    if(reown){
+      reown.openConnect((provider,walletName)=>connect(provider,walletName),err=>{
+        const notice=document.getElementById("walletNotice");
+        if(notice)notice.textContent=err?.message||"Wallet connection failed.";
+      });
+      return;
+    }
     ensureWalletStyles();
     const wm=manager(),modal=document.getElementById("walletModal"),list=document.getElementById("walletList");
     if(!wm||!modal||!list)return;
@@ -88,6 +96,7 @@
       if(button){button.textContent="Wallet Connected ✓";button.disabled=false;button.classList.add("connected")}
       history.replaceState({},"",location.pathname);
       window.dispatchEvent(new CustomEvent("web3market:seller-wallet-connected",{detail:{address:result.address,walletName}}));
+      await loadWalletState();
     }catch(err){
       try{const u=new URL(location.href);u.searchParams.delete("wm_wallet");history.replaceState({},"",u.pathname+u.search+u.hash)}catch(_){}
       console.warn("Web3Market seller wallet connection failed",err);
@@ -114,6 +123,41 @@
     if(notice)notice.textContent=target+" opened, but its provider was not detected. Open this page inside the wallet browser, then tap Connect Wallet.";
     renderModal();
   }
+  async function makePrimaryWallet(walletId){
+    const notice=document.getElementById("walletNotice");
+    try{
+      const sb=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session?.access_token)throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
+      const config=window.Web3MarketSupabase?.getConfig?.()||{};
+      const endpoint=(config.url||"https://hzhqlexnhtukfljcvnyd.supabase.co")+"/functions/v1/verify-wallet";
+      const headers={apikey:config.publishableKey||"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"};
+      const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({action:"set-primary",wallet_id:walletId}),cache:"no-store"});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data?.ok||!data?.primary)throw new Error(data?.error||"Could not select the primary wallet.");
+      if(notice)notice.textContent="Primary wallet updated.";
+      await loadWalletState();
+    }catch(error){if(notice)notice.textContent=error?.message||"Could not select the primary wallet."}
+  }
+  function renderWalletRecords(container,rows,primaryAddress){
+    let section=container.querySelector("#w3m-seller-wallet-records");
+    if(!section){section=document.createElement("div");section.id="w3m-seller-wallet-records";section.style.cssText="width:100%;margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb";container.appendChild(section)}
+    section.replaceChildren();
+    const heading=document.createElement("div");heading.textContent="Your connected wallets";heading.style.cssText="font-size:12px;font-weight:800;color:#334155;margin-bottom:8px";section.appendChild(heading);
+    if(!rows.length){const empty=document.createElement("div");empty.textContent="No wallet records yet.";empty.style.cssText="font-size:11px;color:#64748b";section.appendChild(empty);return}
+    rows.forEach(row=>{
+      const line=document.createElement("div");line.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #f1f5f9";
+      const details=document.createElement("div");details.style.cssText="min-width:0;display:flex;flex-direction:column;gap:3px";
+      const address=document.createElement("strong");address.textContent=wmShort(row.address);address.style.cssText="font-size:12px;color:#1e293b";
+      const meta=document.createElement("small");meta.textContent=(Number(row.chain_id)===56?"BNB Smart Chain":"Chain "+row.chain_id)+" · "+(row.is_verified?"Verified":"Pending");meta.style.cssText="font-size:10px;color:#64748b";
+      details.append(address,meta);line.appendChild(details);
+      const isPrimary=String(row.address).toLowerCase()===String(primaryAddress||"").toLowerCase();
+      const action=document.createElement("button");action.type="button";action.textContent=isPrimary?"Primary":"Make primary";action.disabled=isPrimary||row.is_verified!==true;
+      action.style.cssText="flex:0 0 auto;border:1px solid #cbd5e1;border-radius:8px;padding:6px 9px;background:#fff;color:#334155;font-size:10px;font-weight:700";
+      if(!action.disabled)action.addEventListener("click",()=>makePrimaryWallet(row.id));
+      line.appendChild(action);section.appendChild(line);
+    });
+  }
   async function loadWalletState(){
     try{
       const sb=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
@@ -123,6 +167,8 @@
       const {data:profile}=await sb.from("profiles").select("wallet_address,wallet_verified,role").eq("id",user.id).maybeSingle();
       const actions=document.querySelector(".wallet-actions"), button=document.getElementById("connectSellerWallet"), addressEl=document.getElementById("sellerWalletAddress"), statusEl=document.getElementById("sellerWalletStatus");
       if(!actions||!button||!profile)return;
+      const walletQuery=await sb.from("wallets").select("id,address,chain_id,is_verified,verified_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false});
+      renderWalletRecords(actions,walletQuery.error?[]:(walletQuery.data||[]),profile.wallet_address||"");
       // Wallet action must always remain user-clickable; only the connection flow may temporarily disable it.
       button.disabled=false;
       button.removeAttribute("disabled");
@@ -157,10 +203,13 @@
       const sb=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
       const {data:{session}}=await sb.auth.getSession();
       if(!session?.access_token)throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
-      const r=await fetch("https://hzhqlexnhtukfljcvnyd.supabase.co/functions/v1/verify-wallet",{
+      const config=window.Web3MarketSupabase?.getConfig?.()||{};
+      if(!config.url||!config.publishableKey)throw new Error("Wallet service configuration is unavailable.");
+      const r=await fetch(config.url+"/functions/v1/verify-wallet",{
         method:"POST",
-        headers:{apikey:"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
-        body:JSON.stringify({action:"disconnect"})
+        headers:{apikey:config.publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({action:"disconnect"}),
+        cache:"no-store"
       });
       const data=await r.json().catch(()=>null);
       if(!r.ok||!data?.disconnected)throw new Error(data?.error||"Wallet disconnect failed.");
@@ -199,10 +248,15 @@
     bind();
     const wm=await ensureManager();
     if(!wm){const n=document.getElementById("walletNotice");if(n)n.textContent="Wallet connection engine could not load. Please refresh the page."; const b=document.getElementById("connectSellerWallet"); if(b){b.disabled=false;b.removeAttribute("disabled");b.style.pointerEvents="auto";b.style.cursor="pointer";} return}
+    await wm.ensureReown?.();
     bind();
     await wm.refreshWalletProviders?.();
     // Load the account's saved wallet state before handling an explicit wallet return.
     await loadWalletState();
+    // Refresh canonical wallet state whenever the profile page becomes visible
+    // again, so a disconnect from another Web3Market page is reflected here.
+    window.addEventListener("focus",()=>loadWalletState());
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")loadWalletState()});
     // A wm_wallet return parameter is an explicit request to resume connection.
     await autoConnect();
   }

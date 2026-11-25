@@ -1,11 +1,13 @@
 "use strict";
 (function(){
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  let opening=false;
+
   function loadManager(){
     if(window.Web3MarketWalletManager)return Promise.resolve();
     return new Promise(resolve=>{
       const id="wm-wallet-manager-loader";let s=document.getElementById(id);
-      if(!s){s=document.createElement("script");s.id=id;s.src="js/wallet-manager.js?v=20261118-wallet-signature-autoconnect-v4";s.async=false;s.onload=resolve;s.onerror=resolve;document.head.appendChild(s)}else s.addEventListener("load",resolve,{once:true});
+      if(!s){s=document.createElement("script");s.id=id;s.src="js/wallet-manager.js?v=20261124-trust-injected-provider1";s.async=false;s.onload=resolve;s.onerror=resolve;document.head.appendChild(s)}else s.addEventListener("load",resolve,{once:true});
       setTimeout(resolve,2500);
     });
   }
@@ -25,9 +27,12 @@
   function ensureModal(){
     let m=document.getElementById("buyerWalletModal");if(m)return m;
     m=document.createElement("div");m.id="buyerWalletModal";m.hidden=true;m.style.cssText="position:fixed;inset:0;z-index:2147483647;pointer-events:auto;background:rgba(3,5,15,.78);backdrop-filter:blur(7px);display:grid;place-items:center;padding:18px";
-    m.innerHTML='<div style="width:min(430px,100%);max-height:85vh;overflow:auto;background:#15132a;border:1px solid #443270;border-radius:18px;padding:18px;color:#fff"><div style="display:flex;justify-content:space-between;align-items:center"><div><strong style="font-size:17px">Connect Web3 Wallet</strong><div style="font-size:10px;color:#aaa3c3;margin-top:4px">Choose your wallet to connect and verify ownership</div></div><button id="buyerWalletClose" type="button" aria-label="Close wallet list" title="Close" style="width:44px;height:44px;display:grid;place-items:center;border:1px solid #4a3b68;border-radius:12px;background:#211b35;color:#fff;font-size:28px;line-height:1;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;flex:0 0 auto">×</button></div><div id="buyerWalletList"></div><div id="buyerWalletNotice" style="font-size:10px;color:#a9a2bd;margin-top:10px;line-height:1.5"></div></div>';
+    m.innerHTML='<div style="width:min(430px,100%);max-height:85vh;overflow:auto;background:#15132a;border:1px solid #443270;border-radius:18px;padding:18px;color:#fff"><div style="display:flex;justify-content:space-between;align-items:center"><div><strong style="font-size:17px">Connect Web3 Wallet</strong><div style="font-size:10px;color:#aaa3c3;margin-top:4px">Choose your wallet to connect and verify ownership</div></div><button id="buyerWalletClose" type="button" aria-label="Close wallet list" title="Close" style="width:44px;height:44px;display:grid;place-items:center;border:1px solid #4a3b68;border-radius:12px;background:#211b35;color:#fff;font-size:28px;line-height:1;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;flex:0 0 auto">×</button></div><div style="margin-top:14px;padding:11px 12px;border:1px solid #bfdbfe;border-radius:11px;background:#eff6ff;color:#1e40af;font-size:11px;line-height:1.55"><strong>Free ownership signature only.</strong> Your signature does not transfer funds, charge network fees, submit a transaction, or approve tokens.</div><div id="buyerWalletList"></div><div id="buyerWalletNotice" style="font-size:10px;color:#a9a2bd;margin-top:10px;line-height:1.5"></div></div>';
     document.body.appendChild(m);
-    m.addEventListener("click",e=>{if(e.target===m)closeModal(m)});m.addEventListener("touchstart",e=>{if(e.target===m)closeModal(m)},{passive:true});
+    // Keep the wallet chooser open until the user explicitly closes it or
+    // a wallet-selection flow takes over. Taps on the backdrop must not dismiss it.
+    m.addEventListener("click",e=>{if(e.target===m){e.preventDefault();e.stopPropagation()}});
+    m.addEventListener("touchstart",e=>{if(e.target===m){e.preventDefault();e.stopPropagation()}},{passive:false});
     const closeBtn=m.querySelector("#buyerWalletClose");
     if(closeBtn)activate(closeBtn,()=>closeModal(m));
     return m;
@@ -71,12 +76,36 @@
     }
     return false;
   }
+  function startWalletHandoff(name,m){
+    const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
+    const dashboardUrl=new URL("/buyer-dashboard.html",location.origin).toString();
+    if(notice)notice.textContent="Preparing to open "+name+"…";
+    let opened=false;
+    try{
+      opened=!!(wm&&typeof wm.launch==="function"&&wm.launch(name,message=>{if(notice)notice.textContent=message;}));
+    }catch(error){
+      console.warn("[W3M wallet] app handoff request failed",error);
+      if(notice)notice.textContent=error?.message||("Could not start "+name+".");
+    }
+    // A successful location.assign only means the browser accepted navigation;
+    // it does NOT prove that Android opened the wallet app. Keep the chooser
+    // visible so a failed/unhandled universal link never looks like a dead tap.
+    showModal(m);
+    if(opened){
+      if(notice)notice.textContent="We sent an app-opening request to "+name+". If the app did not open, use its DApps / Browser section, visit "+dashboardUrl+", then press Connect Wallet again.";
+      return true;
+    }
+    if(notice&&(!notice.textContent||notice.textContent==="Preparing to open "+name+"…")) {
+      notice.textContent="Open "+name+" > DApps / Browser, visit "+dashboardUrl+", then press Connect Wallet again. No wallet-store page will be opened.";
+    }
+    return false;
+  }
   async function connect(entry,name,m){
     const wm=manager(),notice=m.querySelector("#buyerWalletNotice"),card=document.querySelector(".wallet-card"),button=card?.querySelector(".btn.full");
     if(!wm){notice.textContent="Wallet connection is unavailable. Please refresh the page.";return}
     try{
       const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
-      if(isMobile && !entry.provider){closeModal(m);wm.launch(name,m.querySelector("#buyerWalletNotice"));return}
+      if(!entry.provider)throw new Error("Wallet provider was not supplied by the selected connection method. Please choose a wallet again.")
       if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
       if(button){button.disabled=true;button.textContent="Connecting…"}
       const result=await wm.connectAndVerify(entry.provider,name,{role:"buyer",purpose:"buyer_wallet_ownership",setNotice:v=>{notice.textContent=v}});
@@ -84,7 +113,8 @@
       if(card){const a=card.querySelector(".wallet-address"),t=card.querySelector(".wallet-text");if(a)a.textContent=wm.short(result.address);if(t)t.textContent="Connected and ownership verified."}
       if(button){button.textContent="Disconnect";button.disabled=false}
       window.dispatchEvent(new CustomEvent("web3market:buyer-wallet-connected",{detail:{address:result.address,walletName:name}}));
-    }catch(e){try{const u=new URL(location.href);u.searchParams.delete("wm_wallet");history.replaceState({},"",u.pathname+u.search+u.hash)}catch(_){}console.error("Web3Market buyer wallet connect:",e);notice.textContent=e?.message||"Wallet connection failed.";if(button){button.disabled=false;button.removeAttribute("disabled");button.style.pointerEvents="auto";button.style.cursor="pointer";button.textContent="Connect Wallet"}}
+      await refresh();
+    }catch(e){try{const u=new URL(location.href);u.searchParams.delete("wm_wallet");history.replaceState({},"",u.pathname+u.search+u.hash)}catch(_){}console.error("Web3Market buyer wallet connect:",e);notice.textContent=e?.message||"Wallet connection failed.";showModal(m);if(button){button.disabled=false;button.removeAttribute("disabled");button.style.pointerEvents="auto";button.style.cursor="pointer";button.textContent="Connect Wallet"}}
   }
   function ensureBuyerWalletStyles(){
     if(document.getElementById("w3m-buyer-wallet-premium-style"))return;
@@ -107,31 +137,167 @@
     `;
     document.head.appendChild(style);
   }
-  function open(){
-    ensureBuyerWalletStyles();
-    const wm=manager();if(!wm)return;const m=ensureModal(),list=m.querySelector("#buyerWalletList");list.innerHTML="";
+  function openUniversalConnect(m,fallbackWalletName,selectorWindow){
+    const notice=m.querySelector("#buyerWalletNotice");
+    if(!selectorWindow||selectorWindow.closed){
+      if(notice)notice.textContent="Your browser blocked the separate wallet window. Allow pop-ups for Web3Market, then choose the wallet again. The dashboard has been kept open.";
+      showModal(m);
+      return;
+    }
+    try{
+      const target=new URL("/wallet-selector.html",location.origin);
+      if(fallbackWalletName)target.searchParams.set("wallet",fallbackWalletName);
+      selectorWindow.location.replace(target.toString());
+      if(notice)notice.textContent="Wallet selector opened in a separate page. Keep this dashboard open.";
+      closeModal(m);
+    }catch(error){
+      try{selectorWindow.close()}catch(_){}
+      if(notice)notice.textContent="Could not open the separate wallet selector. Please retry.";
+      showModal(m);
+    }
+  }
+  async function chooseWallet(name,m){
+    const wm=manager(),notice=m.querySelector("#buyerWalletNotice");
+    try{
+      // Use the provider injected by the selected wallet browser first.
+      // Refresh EIP-6963 discovery once in case the wallet announced late.
+      let provider=wm.getDetected(name);
+      if(!provider){
+        await wm.refreshWalletProviders();
+        provider=wm.getDetected(name);
+      }
+      if(provider){
+        if(notice)notice.textContent=name+" detected. Requesting the free ownership signature…";
+        await connect({provider},name,m);
+        return;
+      }
+      // No injected provider in this browser: open the selected app route
+      // when supported, otherwise give precise in-app browser instructions.
+      startWalletHandoff(name,m);
+    }catch(error){
+      console.warn("[W3M wallet] provider connection failed",error);
+      if(notice)notice.textContent=error?.message||"Could not connect to the selected wallet. Please retry.";
+      showModal(m);
+    }
+  }
+  function renderWalletChoices(m){
+    const wm=manager(),list=m.querySelector("#buyerWalletList");
+    if(!wm||!list)return;
+    list.replaceChildren();
     wm.listWallets().forEach(row=>{
-      const b=document.createElement("button");b.type="button";b.className="w3m-wallet-option";b.style.cssText="touch-action:manipulation;pointer-events:auto;position:relative;z-index:2";
-      b.innerHTML='<span class="w3m-wallet-icon" style="pointer-events:none">'+(row.icon?'<img src="'+wm.esc(row.icon)+'" alt="">':'◈')+'</span><span style="flex:1;pointer-events:none"><strong>'+wm.esc(row.name)+'</strong><small>'+(row.detected?"Detected on this device":"Open wallet app / browser")+'</small></span><span class="w3m-wallet-arrow" style="pointer-events:none">›</span>';
+      const b=document.createElement("button");
+      b.type="button";b.className="w3m-wallet-option";b.dataset.walletName=row.name;
+      const icon=document.createElement("span");icon.className="w3m-wallet-icon";
+      if(row.icon){const img=document.createElement("img");img.src=row.icon;img.alt="";img.loading="lazy";icon.appendChild(img)}else icon.textContent="◈";
+      const copy=document.createElement("span"),title=document.createElement("strong"),sub=document.createElement("small"),arrow=document.createElement("span");
+      title.textContent=row.name;sub.textContent=row.detected?"Detected in this wallet browser":row.discovered?"Detected Web3 wallet":"Open "+row.name+" app / browser";
+      copy.append(title,sub);arrow.className="w3m-wallet-arrow";arrow.textContent="›";
+      b.append(icon,copy,arrow);
       activate(b,()=>{
-        const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
-        if(row.provider) connect({provider:row.provider},row.name,m);
-        else if(mobile){closeModal(m);wm.launch(row.name,null)}
-        else{const notice=m.querySelector("#buyerWalletNotice");if(notice)notice.textContent="Open "+row.name+" in its browser or install the wallet app, then return here.";wm.launch(row.name,notice)}
+        // Always re-check the selected wallet at click time. Mobile wallet
+        // browsers may inject their provider after the chooser was rendered;
+        // relying on row.provider here can incorrectly skip direct connection
+        // and launch an app deep link instead.
+        chooseWallet(row.name,m);
       });
       list.appendChild(b);
     });
-    showModal(m);
   }
+  async function open(){
+    if(opening)return;
+    opening=true;
+    const wm=manager();
+    if(!wm){
+      const card=document.querySelector(".wallet-card"),status=card?.querySelector("#buyerWalletLoadingStatus");
+      if(status){status.textContent="Wallet service is still loading. Please try again.";status.hidden=false}
+      opening=false;return;
+    }
+    ensureBuyerWalletStyles();
+    const m=ensureModal(),notice=m.querySelector("#buyerWalletNotice");
+    showModal(m);
+    if(notice)notice.textContent="Detecting available wallet providers…";
+    try{
+      if(!(await waitForBuyerAuth()))throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
+      await wm.refreshWalletProviders();
+      // Wallet choices are independent of optional wallet SDKs.
+      renderWalletChoices(m);
+      if(notice)notice.textContent="Choose a wallet. Ownership is confirmed with a free signature only; no transaction or token approval is requested.";
+    }catch(error){
+      console.error("[W3M buyer wallet chooser]",error);
+      if(notice)notice.textContent=error?.message||"Could not load wallet choices. Please retry.";
+    }finally{opening=false}
+  }
+  window.addEventListener("message",async event=>{
+    if(event.origin!==location.origin||event.source===window||!event.data||event.data.type!=="web3market:buyer-wallet-verified")return;
+    const detail=event.data.detail||{};
+    if(!/^0x[a-fA-F0-9]{40}$/.test(String(detail.address||"")))return;
+    const card=document.querySelector(".wallet-card");
+    if(card){
+      const a=card.querySelector(".wallet-address"),t=card.querySelector(".wallet-text"),b=card.querySelector(".btn.full");
+      if(a)a.textContent=manager()?.short(detail.address)||detail.address;
+      if(t)t.textContent="Connected and ownership verified.";
+      if(b){b.textContent="Disconnect";b.disabled=false}
+    }
+    window.dispatchEvent(new CustomEvent("web3market:buyer-wallet-connected",{detail}));
+    await refresh();
+  });
   window.Web3MarketBuyerWalletOpen=open;
   window.Web3MarketBuyerWalletDisconnect=disconnect;
+  async function makePrimaryWallet(walletId){
+    const notice=document.getElementById("buyerNotice");
+    try{
+      const sb=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session?.access_token)throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
+      const config=window.Web3MarketSupabase?.getConfig?.()||{};
+      if(!config.url||!config.publishableKey)throw new Error("Wallet service configuration is unavailable.");
+      const endpoint=config.url+"/functions/v1/verify-wallet";
+      const headers={apikey:config.publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"};
+      const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({action:"set-primary",wallet_id:walletId}),cache:"no-store"});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data?.ok||!data?.primary)throw new Error(data?.error||"Could not select the primary wallet.");
+      if(notice)notice.textContent="Primary wallet updated.";
+      await refresh();
+    }catch(error){if(notice)notice.textContent=error?.message||"Could not select the primary wallet."}
+  }
+  function renderWalletRecords(card,rows,primaryAddress){
+    let section=card.querySelector("#w3m-wallet-records");
+    if(!section){section=document.createElement("div");section.id="w3m-wallet-records";section.style.cssText="margin-top:14px;padding-top:12px;border-top:1px solid #e5e7eb";card.appendChild(section)}
+    const signature=JSON.stringify({primary:String(primaryAddress||"").toLowerCase(),rows:rows.map(row=>[row.id,row.address,row.chain_id,row.is_verified,row.verified_at])});
+    if(section.dataset.renderSignature===signature)return;
+    section.dataset.renderSignature=signature;
+    section.replaceChildren();
+    const heading=document.createElement("div");heading.textContent="Your connected wallets";heading.style.cssText="font-size:12px;font-weight:800;color:#334155;margin-bottom:8px";section.appendChild(heading);
+    if(!rows.length){const empty=document.createElement("div");empty.textContent="No wallet records yet.";empty.style.cssText="font-size:11px;color:#64748b";section.appendChild(empty);return}
+    rows.forEach(row=>{
+      const line=document.createElement("div");line.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #f1f5f9";
+      const details=document.createElement("div");details.style.cssText="min-width:0;display:flex;flex-direction:column;gap:3px";
+      const address=document.createElement("strong");address.textContent=manager().short(row.address);address.style.cssText="font-size:12px;color:#1e293b";
+      const meta=document.createElement("small");meta.textContent=(Number(row.chain_id)===56?"BNB Smart Chain":"Chain "+row.chain_id)+" · "+(row.is_verified?"Verified":"Pending");meta.style.cssText="font-size:10px;color:#64748b";
+      details.append(address,meta);line.appendChild(details);
+      const isPrimary=String(row.address).toLowerCase()===String(primaryAddress||"").toLowerCase();
+      const action=document.createElement("button");action.type="button";action.textContent=isPrimary?"Primary":"Make primary";action.disabled=isPrimary||row.is_verified!==true;
+      action.style.cssText="flex:0 0 auto;border:1px solid #cbd5e1;border-radius:8px;padding:6px 9px;background:#fff;color:#334155;font-size:10px;font-weight:700";
+      if(!action.disabled)action.addEventListener("click",()=>makePrimaryWallet(row.id));
+      line.appendChild(action);section.appendChild(line);
+    });
+  }
   async function refresh(){
     try{
       const c=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;if(!c?.auth)return;
       const user=(await c.auth.getUser())?.data?.user;if(!user)return;
       const p=(await c.from("profiles").select("wallet_address,wallet_verified").eq("id",user.id).maybeSingle())?.data,card=document.querySelector(".wallet-card");if(!card)return;
+      const walletQuery=await c.from("wallets").select("id,address,chain_id,is_verified,verified_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false});
+      const walletRows=walletQuery.error?[]:(walletQuery.data||[]);
       const addr=p?.wallet_address||"",verified=p?.wallet_verified===true,a=card.querySelector(".wallet-address"),t=card.querySelector(".wallet-text"),b=card.querySelector(".btn.full");
-      if(a)a.textContent=addr?manager().short(addr):"Not connected";if(t)t.textContent=verified?"Connected and ownership verified.":addr?"Wallet connected, but ownership is not verified. Verify the wallet to continue.":"Connect and verify a Web3 wallet for buyer activity.";if(b){b.textContent=verified?"Disconnect":addr?"Verify Wallet":"Connect Wallet";b.disabled=false;b.removeAttribute("disabled");b.style.pointerEvents="auto";b.style.cursor="pointer";}
+      renderWalletRecords(card,walletRows,addr);
+      const stateSignature=addr.toLowerCase()+"|"+String(verified);
+      if(card.dataset.walletStateSignature!==stateSignature){
+        card.dataset.walletStateSignature=stateSignature;
+        if(a)a.textContent=addr?manager().short(addr):"Not connected";
+        if(t)t.textContent=verified?"Connected and ownership verified.":addr?"Wallet connected, but ownership is not verified. Verify the wallet to continue.":"Connect and verify a Web3 wallet for buyer activity.";
+        if(b){b.textContent=verified?"Disconnect":addr?"Verify Wallet":"Connect Wallet";b.disabled=false;b.removeAttribute("disabled");b.style.pointerEvents="auto";b.style.cursor="pointer";}
+      }
     }catch(e){console.warn("Web3Market wallet state:",e)}
   }
   async function disconnect(){
@@ -141,7 +307,9 @@
       const c=window.Web3MarketSupabase?.getClient?.()||window.supabaseClient||window.web3marketSupabase;
       const {data:{session}}=await c.auth.getSession();
       if(!session?.access_token)throw new Error("Your Web3Market login session is unavailable. Please sign in again.");
-      const r=await fetch("https://hzhqlexnhtukfljcvnyd.supabase.co/functions/v1/verify-wallet",{method:"POST",headers:{apikey:"sb_publishable_lO7uEsiM0T8oeHB75DMxkA_287VZ9eI",Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"disconnect"})});
+      const config=window.Web3MarketSupabase?.getConfig?.()||{};
+      if(!config.url||!config.publishableKey)throw new Error("Wallet service configuration is unavailable.");
+      const r=await fetch(config.url+"/functions/v1/verify-wallet",{method:"POST",headers:{apikey:config.publishableKey,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"disconnect"})});
       const data=await r.json().catch(()=>null);
       if(!r.ok||!data?.disconnected)throw new Error(data?.error||"Wallet disconnect failed.");
       await refresh();if(notice)notice.textContent="Wallet disconnected from your Buyer profile.";
@@ -155,8 +323,11 @@
     showModal(m);
     const notice=m.querySelector("#buyerWalletNotice");
     if(notice)notice.textContent="Returning to "+target+"… detecting the wallet and preparing your free ownership signature.";
-    try{await wm.refreshWalletProviders?.()}catch(e){}
-    for(let i=0;i<40;i++){
+    // Wallet browsers can inject their provider after the first page scripts.
+    // Refresh EIP-6963 announcements while waiting instead of switching to
+    // another modal that can hide the return status and interrupt the flow.
+    for(let i=0;i<80;i++){
+      if(i%4===0){try{await wm.refreshWalletProviders?.()}catch(e){}}
       const provider=wm.getDetected(target);
       if(provider){
         if(notice)notice.textContent=target+" detected. Requesting wallet connection now; approve the connection and free ownership signature in your wallet.";
@@ -165,17 +336,52 @@
       }
       await sleep(250);
     }
-    if(notice)notice.textContent=target+" opened, but its provider was not detected. Open this page inside the wallet browser, then choose the detected wallet below.";
-    open();
+    const detected=wm.listWallets().filter(row=>!!row.provider).map(row=>row.name);
+    if(notice)notice.textContent=target+" opened Web3Market, but its wallet provider is not visible yet."+
+      (detected.length?" Detected: "+detected.join(", ")+".":" No injected wallet provider was detected.")+
+      " Keep this page open and retry from inside the wallet browser.";
+    let retry=m.querySelector("#buyerWalletRetry");
+    if(!retry){
+      retry=document.createElement("button");retry.id="buyerWalletRetry";retry.type="button";
+      retry.textContent="Retry wallet detection";
+      retry.style.cssText="width:100%;min-height:44px;margin-top:12px;border:1px solid #c7d2fe;border-radius:11px;background:#eef2ff;color:#3730a3;font-size:13px;font-weight:800;cursor:pointer;touch-action:manipulation;pointer-events:auto";
+      retry.addEventListener("click",()=>{retry.disabled=true;retry.textContent="Checking…";autoConnect().finally(()=>{retry.disabled=false;retry.textContent="Retry wallet detection"})});
+      m.querySelector("#buyerWalletNotice")?.after(retry);
+    }
+    retry.hidden=false;
+    showModal(m);
   }
-  function bind(){
+  function bind(refreshState=true){
     document.querySelectorAll("#walletBtn,.wallet-card .btn.full").forEach(b=>{
       if(b.dataset.walletModalBound)return;
       b.dataset.walletModalBound="1";b.removeAttribute("href");b.setAttribute("type","button");b.disabled=false;b.style.pointerEvents="auto";b.style.cursor="pointer";
       b.onclick=function(e){if(e){e.preventDefault();e.stopPropagation()}if(String(b.textContent||"").trim()==="Disconnect")disconnect();else open();return false};
     });
-    refresh();
+    // Only the initial dashboard bind should refresh wallet data. DOM observer
+    // callbacks must never start another refresh cycle.
+    if(refreshState)refresh();
   }
-  async function boot(){await loadManager();if(!manager())return;installCloseGuard();bind();await manager().refreshWalletProviders?.();autoConnect();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true})}
+  window.addEventListener("focus",()=>refresh());
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refresh()});
+  function containsWalletButton(node){
+    if(!node||node.nodeType!==1)return false;
+    if(node.matches&&node.matches("#walletBtn,.wallet-card .btn.full"))return true;
+    return !!(node.querySelector&&node.querySelector("#walletBtn,.wallet-card .btn.full"));
+  }
+  async function boot(){
+    await loadManager();if(!manager())return;
+    installCloseGuard();bind();
+    manager().refreshWalletProviders?.();autoConnect();
+    // The dashboard renders asynchronously. Watch only for insertion of the
+    // wallet button; ignore wallet status text, modal, and other DOM updates.
+    const observer=new MutationObserver(records=>{
+      for(const record of records){
+        for(const node of record.addedNodes){
+          if(containsWalletButton(node)){bind(false);return}
+        }
+      }
+    });
+    observer.observe(document.documentElement,{childList:true,subtree:true});
+  }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 })();
