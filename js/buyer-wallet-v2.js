@@ -194,13 +194,11 @@
       copy.append(title,sub);arrow.className="w3m-wallet-arrow";arrow.textContent="›";
       b.append(icon,copy,arrow);
       activate(b,()=>{
-        if(row.provider){
-          // Connect directly to the provider injected by this wallet browser.
-          chooseWallet(row.name,m);
-          return;
-        }
-        // No injected provider: use a supported app route or in-app browser guidance.
-        startWalletHandoff(row.name,m);
+        // Always re-check the selected wallet at click time. Mobile wallet
+        // browsers may inject their provider after the chooser was rendered;
+        // relying on row.provider here can incorrectly skip direct connection
+        // and launch an app deep link instead.
+        chooseWallet(row.name,m);
       });
       list.appendChild(b);
     });
