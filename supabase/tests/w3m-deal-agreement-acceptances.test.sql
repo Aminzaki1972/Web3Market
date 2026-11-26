@@ -68,6 +68,18 @@ begin
     92.5,7.5,7.5,7,'USDT'
   );
 
+  insert into public.w3m_deal_asset_manifest_drafts(
+    deal_id,manifest,revision,created_by,updated_by
+  ) values (
+    v_deal,
+    jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+      'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+    ))),
+    1,v_seller,v_seller
+  );
+
   -- The first deal starts with no acquisition report. Its completed source
   -- audit is snapshotted independently before agreement terms are registered.
   insert into public.code_audits(
@@ -139,7 +151,7 @@ begin
       '86000000-0000-4000-8000-000000000006',v_deal::text,v_project::text,1,
       v_buyer::text,v_seller::text,'PASS','w3m-acquisition-verification-1.0.0',
       repeat('b',64),repeat('d',64),
-      jsonb_build_object('dealId',v_deal::text,'projectId',v_project::text,
+      jsonb_build_object('status','PASS','dealId',v_deal::text,'projectId',v_project::text,
         'buyerId',v_buyer::text,'sellerId',v_seller::text,'dealTermsHash',v_hash,
         'auditId','87000000-0000-4000-8000-000000000007','expectedCommitSha',repeat('a',40)),
       'test-signer-v1','0x' || repeat('d',130),now(),now()+interval '1 day'
@@ -187,6 +199,11 @@ begin
     'safeAddress','0x2222222222222222222222222222222222222222',
     'tokenContract','0x3333333333333333333333333333333333333333',
     'agreementDocument',jsonb_build_object('documentId','W3M-AGREEMENT','version','1.0','locale','ar','sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
+    'assetManifest',jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+      'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+    ))),
     'codeAudit',jsonb_build_object(
       'auditId','87000000-0000-4000-8000-000000000007',
       'repositoryOwner','Aminzaki1972',
@@ -283,6 +300,49 @@ begin
       'completedAt','2026-11-01T10:00:00.000Z',
       'auditManifestVersion','w3m-audit-manifest-v1','auditManifestHash',repeat('c',64),
       'auditFileCount',1,'auditFindingCount',0
+    )
+  );
+
+  insert into public.w3m_acquisition_evidence(
+    report_id,evidence_type,source_record_id,source_version,evidence_hash,
+    result,mandatory,observed_at,valid_until,details
+  ) values (
+    '86000000-0000-4000-8000-000000000006','OWNERSHIP_CONTROL',
+    'github-record','provider-v1',repeat('1',64),'PASS',true,
+    '2026-11-26T10:00:00Z','2026-11-27T00:00:00Z',
+    jsonb_build_object(
+      'assetId','repo-main','assetKind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,
+      'sellerControlVerified',true,'sourceEventId','seller-control',
+      'eventSequence',jsonb_build_array(
+        jsonb_build_object('eventId','seller-control','eventType','SELLER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','seller-control','proofHash',repeat('1',64),'observedAt','2026-11-26T10:00:00Z','validUntil','2026-11-27T00:00:00Z','currentOwnerIdentity',v_seller::text),
+        jsonb_build_object('eventId','transfer-request','eventType','TRANSFER_REQUESTED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-request','proofHash',repeat('2',64),'observedAt','2026-11-26T10:01:00Z','validUntil','2026-11-27T00:00:00Z','fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','transfer-confirmed','eventType','TRANSFER_CONFIRMED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-confirmed','proofHash',repeat('3',64),'observedAt','2026-11-26T10:02:00Z','validUntil','2026-11-27T00:00:00Z','fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','buyer-control','eventType','BUYER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','buyer-control','proofHash',repeat('4',64),'observedAt','2026-11-26T10:03:00Z','validUntil','2026-11-27T00:00:00Z','currentOwnerIdentity',v_buyer::text)
+      )
+    )
+  );
+  insert into public.w3m_acquisition_evidence(
+    report_id,evidence_type,source_record_id,source_version,evidence_hash,
+    result,mandatory,observed_at,valid_until,details
+  ) values (
+    '86000000-0000-4000-8000-000000000006','ASSET_TRANSFER',
+    'github-record','provider-v1',repeat('f',64),'PASS',true,
+    '2026-11-26T10:03:00Z','2026-11-27T00:00:00Z',
+    jsonb_build_object(
+      'assetId','repo-main','assetKind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,
+      'buyerControlVerified',true,'transferConfirmed',true,
+      'sourceEventId','buyer-control','transferSequenceHash',repeat('f',64),
+      'portfolioEngineStatus','BUYER_CONTROL_VERIFIED',
+      'eventSequence',jsonb_build_array(
+        jsonb_build_object('eventId','seller-control','eventType','SELLER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','seller-control','proofHash',repeat('1',64),'observedAt','2026-11-26T10:00:00Z','validUntil','2026-11-27T00:00:00Z','currentOwnerIdentity',v_seller::text),
+        jsonb_build_object('eventId','transfer-request','eventType','TRANSFER_REQUESTED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-request','proofHash',repeat('2',64),'observedAt','2026-11-26T10:01:00Z','validUntil','2026-11-27T00:00:00Z','fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','transfer-confirmed','eventType','TRANSFER_CONFIRMED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-confirmed','proofHash',repeat('3',64),'observedAt','2026-11-26T10:02:00Z','validUntil','2026-11-27T00:00:00Z','fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','buyer-control','eventType','BUYER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','buyer-control','proofHash',repeat('4',64),'observedAt','2026-11-26T10:03:00Z','validUntil','2026-11-27T00:00:00Z','currentOwnerIdentity',v_buyer::text)
+      )
     )
   );
   execute 'set constraints w3m_acquisition_report_requires_signed_deal_terms immediate';
