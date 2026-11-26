@@ -36,8 +36,9 @@
  function updateDocument(){
   const seller=state?.signatures?.find(x=>x.party_role==="seller")?.signer_name||state?.seller_name||"[SELLER FULL NAME]";
   const buyer=state?.signatures?.find(x=>x.party_role==="buyer")?.signer_name||state?.buyer_name||"[BUYER FULL NAME]";
-  if($("sellerName"))$("sellerName").value=seller;
-  if($("buyerName"))$("buyerName").value=buyer;
+  if($("sellerName")){$("sellerName").value=seller;$("sellerName").readOnly=true}
+  if($("buyerName")){$("buyerName").value=buyer;$("buyerName").readOnly=true}
+  if($("agreementDate")&&state?.agreement_date){$("agreementDate").value=state.agreement_date;$("agreementDate").readOnly=true}
   if($("sigSellerName"))$("sigSellerName").textContent=seller;
   if($("sigBuyerName"))$("sigBuyerName").textContent=buyer;
   if(state?.agreement_date&&$("agreementDate"))$("agreementDate").value=state.agreement_date;
