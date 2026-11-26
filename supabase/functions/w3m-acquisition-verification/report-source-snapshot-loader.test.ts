@@ -19,7 +19,7 @@ function fixtures() {
     profiles: [{ id: BUYER }, { id: SELLER }],
     w3m_deal_terms_versions: [{
       id: TERMS, deal_id: DEAL, project_id: PROJECT, buyer_id: BUYER, seller_id: SELLER,
-      terms_hash: "terms-hash", canonical_terms: { assets: [] }, terms_version: 1,
+      terms_hash: "terms-hash", canonical_terms: { assets: [], codeAudit: { auditId: AUDIT, repositoryOwner: "seller", repositoryName: "project", repositoryUrl: "https://github.com/seller/project", commitSha: "c".repeat(40), auditType: "complete", completedAt: "2026-11-20T10:00:00.000Z", auditEvidenceHash: "a".repeat(64) } }, terms_version: 1,
     }],
     w3m_deal_agreement_acceptances: [
       { deal_id: DEAL, terms_version_id: TERMS, party_role: "BUYER", party_id: BUYER, terms_hash: "terms-hash", wallet_address: WALLET_B, typed_data_digest: HASH, signature: SIGNATURE },
@@ -28,6 +28,8 @@ function fixtures() {
     w3m_deal_code_audit_snapshots: [{
       deal_id: DEAL, project_id: PROJECT, audit_id: AUDIT,
       manifest_version: "w3m-audit-manifest-v1", manifest_hash: "a".repeat(64), snapshot_version: 1,
+      commit_sha: "c".repeat(40), repository_owner: "seller", repository_name: "project", repository_url: "https://github.com/seller/project",
+      completed_at: "2026-11-20T10:00:00.000Z", audit_type: "complete",
     }],
     deal_disputes: [],
     w3m_deal_dispute_decisions: [],
