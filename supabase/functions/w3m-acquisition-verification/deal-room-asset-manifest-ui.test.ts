@@ -3,6 +3,7 @@ import { assert, assertStringIncludes } from "jsr:@std/assert@1.0.14";
 Deno.test("Deal Room loads the server-held signed asset manifest panel", async () => {
   const ui = await Deno.readTextFile("js/w3m-deal-asset-manifest-ui.js");
   const html = await Deno.readTextFile("deal-room.html");
+  const issuer = await Deno.readTextFile("supabase/functions/w3m-acquisition-verification/verified-report-issuance.ts");
   assertStringIncludes(html, "js/w3m-deal-asset-manifest-ui.js");
   assertStringIncludes(ui, 'mode: "read"');
   assertStringIncludes(ui, 'mode: "save"');
@@ -17,6 +18,9 @@ Deno.test("Deal Room loads the server-held signed asset manifest panel", async (
   assertStringIncludes(ui, "OWNERSHIP_CONTROL");
   assertStringIncludes(ui, "ASSET_TRANSFER");
   assertStringIncludes(ui, "evidenceHash");
+  assertStringIncludes(issuer, "sellerIdentity: state.definition.sellerIdentity");
+  assertStringIncludes(issuer, "buyerIdentity: state.definition.buyerIdentity");
+  assertStringIncludes(issuer, "transferSequenceHash: sequenceHash");
   assertStringIncludes(ui, "The settlement gate rechecks report freshness");
   assert(!ui.includes(".from('w3m_acquisition_evidence').insert"));
   assert(!ui.includes(".from('w3m_deal_asset_manifest_drafts').upsert"));
