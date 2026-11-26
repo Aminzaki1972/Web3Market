@@ -135,4 +135,5 @@
  if($("ndaSigner")&&profile.display_name)$("ndaSigner").value=profile.display_name;
  if($("ndaSigner"))$("ndaSigner").value=profile.display_name||"";
  await refresh().catch(e=>say(e.message||"Unable to load NDA status.","error"));
+ setInterval(()=>refresh().catch(e=>console.warn("NDA status refresh",e)),10000);
 })();
