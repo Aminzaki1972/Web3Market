@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { canonicalizeSignedAssetManifest } from "./signed-asset-manifest.ts";
+import { buildAssetTransferDefinitions, canonicalizeSignedAssetManifest } from "./signed-asset-manifest.ts";
 
 const parties = { sellerId: "seller-1", buyerId: "buyer-1" };
 const asset = (overrides: Record<string, unknown> = {}) => ({
@@ -85,4 +85,26 @@ Deno.test("signed asset manifest excludes mutable status, secrets and unapproved
     schemaVersion: 1, assets: [asset()],
     verified: true,
   }, parties));
+});
+
+
+Deno.test("signed manifest maps each entry to the existing per-asset transfer engine", () => {
+  const manifest = canonicalizeSignedAssetManifest({
+    schemaVersion: 1,
+    assets: [asset(), asset({
+      assetId: "domain-primary",
+      kind: "DOMAIN",
+      provider: "cloudflare",
+      providerAssetRef: "example.com",
+      mandatory: false,
+    })],
+  }, parties);
+  const definitions = buildAssetTransferDefinitions(manifest, {
+    dealId: "deal-1",
+    projectId: "project-1",
+  });
+  assertEquals(definitions.map((item) => item.assetId), ["domain-primary", "repo-main"]);
+  assertEquals(definitions[1].sourceProvider, "github");
+  assertEquals(definitions[1].sourceAssetRef, "https://github.com/example/project");
+  assertEquals(definitions.every((item) => item.dealId === "deal-1" && item.projectId === "project-1"), true);
 });
