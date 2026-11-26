@@ -134,12 +134,17 @@ export async function loadSafeExecutionDatabaseSnapshot(
   if (text(manifestRow.deal_id, "manifest deal ID") !== dealId) {
     throw new Error("Current signed asset manifest is bound to another deal.");
   }
-  const currentAssetManifest = canonicalizeSignedAssetManifest(manifestRow.asset_manifest, {
-    sellerId: text(manifestRow.seller_id, "manifest seller ID"),
-    buyerId: text(manifestRow.buyer_id, "manifest buyer ID"),
-  });
   const root = object(data, "response");
   const deal = object(root.deal, "deal");
+  if (text(manifestRow.project_id, "manifest project ID") !== text(deal.project_id, "deal project ID") ||
+      text(manifestRow.seller_id, "manifest seller ID") !== text(deal.seller_id, "deal seller ID") ||
+      text(manifestRow.buyer_id, "manifest buyer ID") !== text(deal.buyer_id, "deal buyer ID")) {
+    throw new Error("Current signed asset manifest is bound to another project or party set.");
+  }
+  const currentAssetManifest = canonicalizeSignedAssetManifest(manifestRow.asset_manifest, {
+    sellerId: text(deal.seller_id, "deal seller ID"),
+    buyerId: text(deal.buyer_id, "deal buyer ID"),
+  });
   const policy = object(root.policy, "policy");
   const project = object(root.project, "project");
   const buyerProfile = object(root.buyer_profile, "buyer profile");
