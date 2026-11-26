@@ -503,6 +503,10 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/deal-agreement-request-handler.test.ts
       - name: Test authenticated seller asset manifest request boundary
         run: deno test supabase/functions/w3m-acquisition-verification/asset-manifest-request-handler.test.ts
+      - name: Type-check authenticated Asset Manifest Edge Function
+        run: deno check supabase/functions/w3m-protocol-v1-asset-manifest/index.ts
+      - name: Test Deal Room signed Asset Manifest UI integration
+        run: deno test --allow-read=js/w3m-deal-asset-manifest-ui.js,deal-room.html supabase/functions/w3m-acquisition-verification/deal-room-asset-manifest-ui.test.ts
       - name: Test authenticated W3M report issuance request boundary
         run: deno test supabase/functions/w3m-acquisition-verification/report-issue-request-handler.test.ts
       - name: Test read-only authoritative W3M acquisition source snapshot loader
