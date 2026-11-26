@@ -46,6 +46,7 @@ on:
       - "supabase/migrations/20261107130100_w3m_v1_acceptance_ledger.sql"
       - "supabase/migrations/20261117084120_harden_buyer_refund_registry_trigger_function_execute.sql"
       - "supabase/migrations/20261117085142_harden_acquisition_event_trigger_search_path.sql"
+      - "supabase/migrations/20261126010000_w3m_v1_signed_asset_manifest.sql"
       - "supabase/migrations/20261107140000_w3m_protocol_v1_finalization_acquisition_revalidation.sql"
       - "supabase/migrations/20261107150000_w3m_protocol_v1_report_signer_lock.sql"
       - "supabase/migrations/20261107160000_w3m_protocol_v1_atomic_project_ownership_transfer.sql"
@@ -657,6 +658,7 @@ jobs:
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261116060000_w3m_protocol_v1_buyer_refund_request_snapshot.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261117084120_harden_buyer_refund_registry_trigger_function_execute.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261117085142_harden_acquisition_event_trigger_search_path.sql
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261126010000_w3m_v1_signed_asset_manifest.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107060000_w3m_protocol_v1_prepare_policy_reader.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107070000_w3m_protocol_v1_atomic_safe_prepare.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107080000_w3m_protocol_v1_atomic_safe_sign.sql
