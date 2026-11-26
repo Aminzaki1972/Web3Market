@@ -277,12 +277,15 @@ jobs:
             supabase/functions/w3m-acquisition-verification/deal-agreement-service.test.ts \
             supabase/functions/w3m-acquisition-verification/deal-agreement-request-handler.ts \
             supabase/functions/w3m-acquisition-verification/deal-agreement-request-handler.test.ts \
+            supabase/functions/w3m-acquisition-verification/asset-manifest-request-handler.ts \
+            supabase/functions/w3m-acquisition-verification/asset-manifest-request-handler.test.ts \
             supabase/functions/w3m-acquisition-verification/report-issue-request-handler.ts \
             supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.ts \
             supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.test.ts \
             supabase/functions/w3m-acquisition-verification/verified-report-issuance.ts \
             supabase/functions/w3m-acquisition-verification/report-issue-request-handler.test.ts \
             supabase/functions/w3m-protocol-v1-deal-agreement/index.ts \
+            supabase/functions/w3m-protocol-v1-asset-manifest/index.ts \
             supabase/functions/w3m-acquisition-verification/deal-agreement-client.test.ts \
             supabase/functions/w3m-acquisition-verification/ethereum-signature-adapter.test.ts \
             supabase/functions/w3m-acquisition-verification/safe-signature-set-validator.ts \
@@ -495,6 +498,8 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/deal-agreement-service.test.ts
       - name: Test authenticated deal agreement request boundary
         run: deno test supabase/functions/w3m-acquisition-verification/deal-agreement-request-handler.test.ts
+      - name: Test authenticated seller asset manifest request boundary
+        run: deno test supabase/functions/w3m-acquisition-verification/asset-manifest-request-handler.test.ts
       - name: Test authenticated W3M report issuance request boundary
         run: deno test supabase/functions/w3m-acquisition-verification/report-issue-request-handler.test.ts
       - name: Test read-only authoritative W3M acquisition source snapshot loader
