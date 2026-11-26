@@ -56,6 +56,12 @@
  async function refresh(){
   state=await invoke("status");
   updateDocument();
+  const offerNote=$("ndaOfferNote"),offerNoteText=$("ndaOfferNoteText");
+  if(offerNote&&offerNoteText){
+    const note=String(state.offer_message||"").trim();
+    offerNote.hidden=!note;
+    offerNoteText.textContent=note;
+  }
   const accepted=state.seller_accepted===true;
   const buyerSigned=state.buyer_signed===true;
   const sellerSigned=state.seller_signed===true;
