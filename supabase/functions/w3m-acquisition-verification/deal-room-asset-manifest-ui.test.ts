@@ -9,6 +9,9 @@ Deno.test("Deal Room loads the server-held signed asset manifest panel", async (
   assertStringIncludes(ui, 'w3m-protocol-v1-asset-manifest');
   assertStringIncludes(ui, "W3M Asset Manifest");
   assertStringIncludes(ui, "sellerIdentity: deal.seller_id");
+  assertStringIncludes(ui, "readResult.actorRole");
+  assert(!ui.includes('.from("deals")'));
+  assert(!ui.includes('.from("profiles")'));
   assertStringIncludes(ui, "buyerIdentity: deal.buyer_id");
   assertStringIncludes(ui, "asset.mandatory");
   assertStringIncludes(ui, "OWNERSHIP_CONTROL");
