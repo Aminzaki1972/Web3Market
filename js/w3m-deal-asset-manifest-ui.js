@@ -154,7 +154,7 @@
     const verifiedMandatory = mandatory.filter((asset) => assetVerification(asset).verified);
     addStat("assets", String(assets.length));
     addStat("mandatory", String(mandatory.length));
-    addStat("mandatory assets verified", verifiedMandatory.length + " / " + mandatory.length);
+    addStat("mandatory assets with PASS evidence", verifiedMandatory.length + " / " + mandatory.length);
     const report = readResult?.report;
     const reportText = report
       ? "Latest acquisition report: " + report.status + " · version " + report.reportVersion +
@@ -180,7 +180,7 @@
       const state = document.createElement("div");
       state.className = "w3m-asset-status" + (verification.verified ? " ok" : "");
       state.textContent = verification.verified
-        ? "Verified in current PASS report"
+        ? "Verified in latest unexpired PASS report"
         : "Not yet fully verified";
       const evidence = document.createElement("div");
       evidence.className = "w3m-asset-evidence";
@@ -226,7 +226,7 @@
       const ref = document.createElement("input");
       ref.maxLength = 512; ref.placeholder = "Public stable provider reference (no query or credentials)";
       ref.value = value.providerAssetRef || "";
-      const mandatoryLabel = document.createElement("label");
+      const mandatoryLabel = document.createElement("div");
       const mandatory = document.createElement("input");
       mandatory.type = "checkbox"; mandatory.checked = value.mandatory !== false;
       mandatoryLabel.style.cssText = "display:flex;align-items:center;gap:8px";
@@ -276,7 +276,7 @@
         if (response.error || response.data?.ok !== true) {
           throw new Error(response.data?.error || response.error?.message || "Asset inventory save was blocked.");
         }
-        status.textContent = "Asset inventory saved. The next EIP-712 agreement preparation will bind this exact list into a new terms version.";
+        status.textContent = "Asset inventory saved. The next EIP-712 agreement preparation will bind this exact list into a new terms version. Any previous report is rechecked against the latest signed terms before settlement.";
         await loadAndRender();
       } catch (error) {
         status.textContent = "Asset inventory was not saved: " + String(error?.message || error).slice(0, 220);
@@ -305,7 +305,7 @@
       if (!manifest?.assets?.length) renderEditor([]);
     }
     status.textContent = manifest?.assets?.length
-      ? "Server-held manifest loaded. This list is included in the canonical agreement when prepared and signed."
+      ? "Server-held manifest loaded. This list is included in the canonical agreement when prepared and signed. The settlement gate rechecks report freshness against the signed terms."
       : role === "seller"
         ? "The seller must save the complete asset inventory before either party signs the agreement."
         : "Waiting for the seller to save the complete asset inventory.";
