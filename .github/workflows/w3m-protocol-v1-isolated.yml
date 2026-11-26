@@ -290,6 +290,8 @@ jobs:
             supabase/functions/w3m-acquisition-verification/verified-report-issuance.ts \
             supabase/functions/w3m-acquisition-verification/report-issue-request-handler.test.ts \
             supabase/functions/w3m-acquisition-verification/signing-request-persistence-adapter.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-challenge.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-challenge.test.ts \
             supabase/functions/w3m-acquisition-verification/signing-request-persistence-adapter.test.ts \
             supabase/functions/w3m-protocol-v1-deal-agreement/index.ts \
             supabase/functions/w3m-protocol-v1-asset-manifest/index.ts \
@@ -495,6 +497,8 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/hardware-signer-interface.test.ts
       - name: Test W3M signing request lifecycle policy
         run: deno test supabase/functions/w3m-acquisition-verification/signing-request-lifecycle.test.ts
+      - name: Test W3M hardware signing challenge binding
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-challenge.test.ts
       - name: Test atomic W3M signing request persistence adapter
         run: deno test supabase/functions/w3m-acquisition-verification/signing-request-persistence-adapter.test.ts
       - name: Test admin AAL2 signing request boundary
