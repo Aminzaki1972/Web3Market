@@ -70,7 +70,7 @@ export async function loadFreshSafeWalletPackageContext(
     safeAddress: requiredText(deal.safe_address, "deal Safe"),
     tokenContract: requiredText(deal.token_contract, "deal token"),
     codeAudit: fresh.codeAudit,
-    assetManifest: databaseSnapshot.termsVersion?.canonicalTerms.assetManifest,
+    assetManifest: databaseSnapshot.assetManifest,
     policy: {
       dealAmount: exactDecimal(policy.deal_amount, "policy deal amount"),
       feePercent: exactDecimal(policy.fee_percent, "policy fee percent"),
