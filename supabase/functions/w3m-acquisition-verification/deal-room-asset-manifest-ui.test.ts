@@ -32,5 +32,7 @@ Deno.test("Deal Room never labels an asset verified from a browser-supplied flag
   assertStringIncludes(verification, "transfer?.result === \"PASS\"");
   assertStringIncludes(verification, "sellerControlVerified === true");
   assertStringIncludes(verification, "buyerControlVerified === true");
+  assertStringIncludes(verification, "evidenceCurrent(ownership)");
+  assertStringIncludes(verification, "evidenceCurrent(transfer)");
   assertStringIncludes(verification, "isCurrentPassReport()");
 });
