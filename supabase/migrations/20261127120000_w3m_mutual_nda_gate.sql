@@ -5,6 +5,21 @@
 -- Existing deals remain accessible; the NDA requirement applies to new offers.
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS nda_required boolean NOT NULL DEFAULT true;
 UPDATE public.deals SET nda_required = false;
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS offer_message text;
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'deals_offer_message_length_check'
+      AND conrelid = 'public.deals'::regclass
+  ) THEN
+    ALTER TABLE public.deals
+      ADD CONSTRAINT deals_offer_message_length_check
+      CHECK (offer_message IS NULL OR length(btrim(offer_message)) <= 2000) NOT VALID;
+  END IF;
+END;
+$;
+ALTER TABLE public.deals VALIDATE CONSTRAINT deals_offer_message_length_check;
 
 create table if not exists public.w3m_nda_offer_acceptances (
   deal_id uuid primary key references public.deals(id) on delete restrict,
@@ -262,6 +277,7 @@ with check (
   and funded_at is null
   and completed_at is null
   and nda_required is true
+  and (offer_message is null or length(btrim(offer_message)) <= 2000)
   and exists (
     select 1 from public.projects p
     where p.id = deals.project_id and p.owner_id = deals.seller_id
