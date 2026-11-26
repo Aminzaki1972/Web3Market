@@ -4,6 +4,7 @@ import { buildFreshBnbDealPaymentContext } from "../w3m-acquisition-verification
 import { verifyBnbDealPaymentReceipt } from "../w3m-acquisition-verification/bnb-deal-payment-receipt-verifier.ts";
 import { finalizeVerifiedDealPayment } from "../w3m-acquisition-verification/deal-payment-finalization-rpc-adapter.ts";
 import { readCanonicalBnbSafeConfigurationFacts } from "../w3m-acquisition-verification/bnb-safe-configuration-facts-reader.ts";
+import { readCanonicalSafeDeploymentBlock } from "../w3m-acquisition-verification/safe-deployment-receipt.ts";
 
 const TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const PLATFORM="0x2B15cC63eE3b833F502C065767695Fa2B584f8c9";
@@ -71,7 +72,10 @@ Deno.serve(async req=>{
    await safeCheck(p,d.safe_address,b.wallet_address,s.wallet_address);
    if(String(d.token_contract||"").toLowerCase()!=="0x55d398326f99059ff775485246999027b3197955")throw Error("Deal token is not the approved BNB USDT contract");
    const dec=18,expected=units(String(d.expected_amount??d.amount),dec);
-   const dep=String(d.safe_deployment_tx_hash||"");const dr=await rpc(p,"eth_getTransactionReceipt",[dep]);const depBlock=dr?.blockNumber?Number(bi(dr.blockNumber)):latest-10000;
+   const paymentRpc={async request<T>(method:string,params:unknown[]=[]):Promise<T>{return await rpc(p,method,params) as T}};
+   const depBlock=await readCanonicalSafeDeploymentBlock(
+    paymentRpc,String(d.safe_deployment_tx_hash||""),latest
+   );
    const cursor=d.payment_scan_last_block==null?depBlock:Number(d.payment_scan_last_block);
    const from=Math.max(depBlock,cursor+1),to=Math.min(latest,from+199);
    const found=await scanTransferLogs(rpcUrls,d.token_contract,b.wallet_address,d.safe_address,expected,from,to);
@@ -80,8 +84,7 @@ Deno.serve(async req=>{
    for(const h of found){
     try{
      const context=buildFreshBnbDealPaymentContext({actorUserId:d.buyer_id,deal:d,buyer:b,seller:s,transactionHash:h,minConfirmations:3});
-     const receiptRpc={async request<T>(method:string,params:unknown[]=[]):Promise<T>{return await rpc(p,method,params) as T}};
-     const verifiedReceipt=await verifyBnbDealPaymentReceipt(receiptRpc,context.expectation);
+     const verifiedReceipt=await verifyBnbDealPaymentReceipt(paymentRpc,context.expectation);
      const finalized=await finalizeVerifiedDealPayment({async rpc(functionName,args){const {data,error}=await db.rpc(functionName,args);return {data,error}}},{dealId:context.dealId,actorId:d.buyer_id,receipt:verifiedReceipt});
      confirmed=true;results.push({deal_id:d.id,verified:true,tx_hash:h,confirmations:verifiedReceipt.confirmations,idempotent:finalized.idempotent});break;
     }catch(candidateError){
