@@ -133,11 +133,17 @@ export async function buildUnsignedRegistryBatch(
   if (!Array.isArray(input.evidence) || input.evidence.length !== input.decision.evidenceCount) {
     throw new Error("Evidence list does not match the evaluated decision count.");
   }
-  if (input.evidenceRowIds.length !== input.evidence.length ||
-      input.eventRowIds.length !== input.evidence.length + 1) {
+  const evidenceRowIds = input.evidenceRowIds.length === 0
+    ? input.evidence.map(() => crypto.randomUUID())
+    : input.evidenceRowIds;
+  const eventRowIds = input.eventRowIds.length === 0
+    ? Array.from({ length: input.evidence.length + 1 }, () => crypto.randomUUID())
+    : input.eventRowIds;
+  if (evidenceRowIds.length !== input.evidence.length ||
+      eventRowIds.length !== input.evidence.length + 1) {
     throw new Error("Registry row ID counts do not match the evidence batch.");
   }
-  const allIds = [input.reportId, ...input.evidenceRowIds, ...input.eventRowIds];
+  const allIds = [input.reportId, ...evidenceRowIds, ...eventRowIds];
   if (allIds.some((id) => !UUID.test(id)) || new Set(allIds).size !== allIds.length) {
     throw new Error("All registry row IDs must be unique UUIDs.");
   }
@@ -201,7 +207,7 @@ export async function buildUnsignedRegistryBatch(
   };
 
   const evidenceRows: RegistryEvidenceRow[] = input.evidence.map((item, index) => ({
-    id: input.evidenceRowIds[index],
+    id: evidenceRowIds[index],
     report_id: input.reportId,
     evidence_type: item.type,
     source_table: item.type === "CODE_AUDIT" ? "code_audits" : null,
@@ -222,12 +228,12 @@ export async function buildUnsignedRegistryBatch(
 
   const eventDrafts = [
     {
-      id: input.eventRowIds[0],
+      id: eventRowIds[0],
       event_type: "REPORT_CREATED" as const,
       metadata: { status: input.decision.status, reportHash: digestToSign, reportVersion: input.reportVersion },
     },
     ...evidenceRows.map((row, index) => ({
-      id: input.eventRowIds[index + 1],
+      id: eventRowIds[index + 1],
       event_type: "EVIDENCE_ATTACHED" as const,
       metadata: { evidenceRowId: row.id, evidenceType: row.evidence_type, evidenceHash: row.evidence_hash },
     })),
