@@ -1,6 +1,7 @@
 // W3M Protocol V1 — private server-side pending signing-request loader.
 // This RPC must be executable only by the trusted server role and must never
 // return the raw nonce. It returns the immutable unsigned batch for verification.
+import { canonicalJson } from "./decision-engine.ts";
 import type { UnsignedRegistryBatch } from "./report-registry-batch.ts";
 import type { W3MRpcClient } from "./supabase-rpc-adapter.ts";
 
@@ -66,8 +67,15 @@ export async function loadPendingW3MSigningRequest(
       report.report_hash !== requestReportHash || report.evidence_hash !== row.evidence_root ||
       report.report_payload === null || typeof report.report_payload !== "object" ||
       (report.report_payload as Record<string, unknown>).signingNonceHash !== row.nonce_hash ||
+      (report.report_payload as Record<string, unknown>).reportId !== row.report_id ||
+      (report.report_payload as Record<string, unknown>).dealId !== row.deal_id ||
+      (report.report_payload as Record<string, unknown>).reportVersion !== report.report_version ||
+      (report.report_payload as Record<string, unknown>).evidenceHash !== report.evidence_hash ||
+      canonicalJson(report.report_payload) !== canonicalJson(unsigned.canonicalEnvelope) ||
       (unsigned.canonicalEnvelope as Record<string, unknown>).signingNonceHash !== row.nonce_hash ||
       unsigned.digestToSign !== requestReportHash ||
+      unsigned.evidence.some((item) => item.report_id !== row.report_id) ||
+      unsigned.events.some((item) => item.report_id !== row.report_id || item.deal_id !== row.deal_id) ||
       "report_signature" in report || "signer_key_id" in report) {
     throw new Error("W3M pending signing request is expired or its immutable report bindings do not match.");
   }
