@@ -93,6 +93,8 @@ export async function issuePersistAndVerifyW3MReport(
       assetKind: state.definition.kind,
       provider: state.definition.sourceProvider,
       providerAssetRef: state.definition.sourceAssetRef,
+      sellerIdentity: state.definition.sellerIdentity,
+      buyerIdentity: state.definition.buyerIdentity,
       eventSequence,
       portfolioEngineStatus: state.status,
     };
