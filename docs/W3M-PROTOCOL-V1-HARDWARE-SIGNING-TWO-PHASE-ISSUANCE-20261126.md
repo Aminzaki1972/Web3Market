@@ -105,7 +105,7 @@ The isolated branch currently contains:
 - AAL2 + active-admin HTTP boundary contract;
 - server-only nonce-commitment generation; only its SHA-256 commitment enters the canonical report envelope;
 - separate unsigned registry-batch and unsigned acquisition-orchestrator preparation functions;
-- a protocol-service preparation path that loads the current report sequence, generates the nonce commitment, and constructs the unsigned batch without signing or persisting it;
+- a protocol-service preparation path that loads the current report sequence, generates the nonce commitment and report UUID server-side, allocates evidence/event UUIDs server-side, and constructs the unsigned batch without signing or persisting it;
 - an RPC adapter contract that submits the exact unsigned report/evidence/event batch with the pending signing request, and requires the returned signing digest to equal the canonical report hash;
 - a private pending-request loader bound to the authenticated actor, which returns only the immutable unsigned batch and nonce commitment;
 - an RPC adapter contract for signature consumption that accepts only a server-verified raw-digest signature and expects the database to append the signed batch and consume the request atomically;
