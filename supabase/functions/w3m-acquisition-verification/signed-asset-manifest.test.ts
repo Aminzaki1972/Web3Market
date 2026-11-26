@@ -67,6 +67,9 @@ Deno.test("signed asset manifest rejects unsupported kinds, providers and schema
   await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset({ provider: "GitHub" })],
   }, parties));
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
+    schemaVersion: 1, assets: [asset({ provider: "unlisted-provider" })],
+  }, parties));
 });
 
 Deno.test("signed asset manifest excludes mutable status, secrets and unapproved fields", async () => {
