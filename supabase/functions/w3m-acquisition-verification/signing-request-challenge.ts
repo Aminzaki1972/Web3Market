@@ -42,7 +42,9 @@ export async function createW3MSigningChallenge(
     throw new Error("W3M_SIGNING_CHALLENGE_RANDOMNESS_INVALID");
   }
 
-  const nonceHashBytes = new Uint8Array(await crypto.subtle.digest("SHA-256", nonce));
+  const nonceForHash = new Uint8Array(nonce);
+  const nonceHashBytes = new Uint8Array(await crypto.subtle.digest("SHA-256", nonceForHash.buffer as ArrayBuffer));
+  nonceForHash.fill(0);
   const envelope = {
     domain: "W3M_SECURE_SIGNING_STATION",
     version: 1,
