@@ -96,6 +96,6 @@ Deno.test("rejects acceptance created before immutable terms or before wallet ve
   beforeWalletVerification.buyerProfile.wallet_verified_at = "2026-11-25T10:00:01.000Z";
   assertThrows(() => verifySnapshotDealAgreement({ ...beforeWalletVerification, now: NOW }));
   const missingWalletVerificationTime = fixture();
-  delete missingWalletVerificationTime.sellerProfile.wallet_verified_at;
+  Reflect.deleteProperty(missingWalletVerificationTime.sellerProfile, "wallet_verified_at");
   assertThrows(() => verifySnapshotDealAgreement({ ...missingWalletVerificationTime, now: NOW }));
 });
