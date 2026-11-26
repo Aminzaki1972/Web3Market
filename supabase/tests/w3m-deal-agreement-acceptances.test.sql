@@ -281,7 +281,7 @@ begin
     '86000000-0000-4000-8000-000000000006',v_deal::text,v_project::text,1,
     v_buyer::text,v_seller::text,'PASS','w3m-acquisition-verification-1.0.0',
     repeat('b',64),repeat('d',64),
-    jsonb_build_object('dealId',v_deal::text,'projectId',v_project::text,
+    jsonb_build_object('status','PASS','dealId',v_deal::text,'projectId',v_project::text,
       'buyerId',v_buyer::text,'sellerId',v_seller::text,'dealTermsHash',v_hash,
       'auditId','87000000-0000-4000-8000-000000000007','expectedCommitSha',repeat('a',40)),
     'test-signer-v1','0x' || repeat('d',130),now(),now()+interval '1 day'
