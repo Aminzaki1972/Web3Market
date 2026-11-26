@@ -11,6 +11,8 @@ import {
 } from "./protocol-orchestrator.ts";
 import type { RegistrySigner, UnsignedRegistryBatch } from "./report-registry-batch.ts";
 import { createW3MSigningNonceCommitment } from "./signing-request-challenge.ts";
+import { mapTrustedSignerRegistryRows } from "./trusted-signer-registry-adapter.ts";
+import { createW3MSigningRequestAtomically } from "./signing-request-persistence-adapter.ts";
 import {
   persistAcquisitionRegistryBatch,
   type RegistryPersistenceResult,
@@ -117,6 +119,64 @@ export async function prepareUnsignedAcquisitionReport(
     signingNonceHash,
     registryBatch: prepared.registryBatch,
     aggregation: prepared.aggregation,
+    settlementAuthorized: false,
+    executionEnabled: false,
+  };
+}
+
+
+export interface CreateAcquisitionSigningRequestResult {
+  requestId: string;
+  expiresAt: string;
+  status: "PENDING";
+  challengeDigest: string;
+  reportId: string;
+  reportVersion: number;
+  settlementAuthorized: false;
+  executionEnabled: false;
+}
+
+/**
+ * Phase 1 server orchestration: rebuild evidence, bind a fresh nonce commitment,
+ * verify the selected trusted signer is currently active, then atomically submit
+ * the unsigned batch and signing request to the private RPC contract.
+ *
+ * The Edge Function must pass actorId from a validated AAL2 session and active
+ * admin membership; never take it from the request body.
+ */
+export async function createAcquisitionSigningRequest(
+  input: ProtocolOrchestratorInput,
+  actorId: string,
+  signerKeyId: string,
+  rpcClient: W3MRpcClient & W3MRegistryReadClient,
+): Promise<CreateAcquisitionSigningRequestResult> {
+  const prepared = await prepareUnsignedAcquisitionReport(input, rpcClient);
+  const signerRegistry = mapTrustedSignerRegistryRows(input.trustedSignerRegistryRows);
+  if (!signerRegistry.ok) {
+    throw new Error("Trusted signer registry is invalid: " + signerRegistry.reason);
+  }
+  const signer = signerRegistry.keys.find((key) => key.keyId === signerKeyId);
+  const issuedAt = Date.parse(input.issuedAt);
+  if (!signer || signer.status !== "ACTIVE" || signer.revokedAt !== null ||
+      !Number.isFinite(issuedAt) || Date.parse(signer.validFrom) > issuedAt ||
+      (signer.validUntil !== null && Date.parse(signer.validUntil) <= issuedAt)) {
+    throw new Error("Selected hardware signer is not active and valid for this report.");
+  }
+
+  const request = await createW3MSigningRequestAtomically(rpcClient, {
+    actorId,
+    signerKeyId,
+    nonceHash: prepared.signingNonceHash,
+    evidenceRoot: prepared.registryBatch.report.evidence_hash,
+    unsignedBatch: prepared.registryBatch,
+  });
+  return {
+    requestId: request.requestId,
+    expiresAt: request.expiresAt,
+    status: request.status,
+    challengeDigest: request.challengeDigest,
+    reportId: prepared.reportId,
+    reportVersion: prepared.reportVersion,
     settlementAuthorized: false,
     executionEnabled: false,
   };
