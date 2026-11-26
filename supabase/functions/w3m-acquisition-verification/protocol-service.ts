@@ -5,9 +5,12 @@
 
 import {
   prepareAcquisitionProtocolBatch,
+  prepareUnsignedAcquisitionProtocolBatch,
   type ProtocolOrchestratorInput,
+  type UnsignedProtocolOrchestratorResult,
 } from "./protocol-orchestrator.ts";
-import type { RegistrySigner } from "./report-registry-batch.ts";
+import type { RegistrySigner, UnsignedRegistryBatch } from "./report-registry-batch.ts";
+import { createW3MSigningNonceCommitment } from "./signing-request-challenge.ts";
 import {
   persistAcquisitionRegistryBatch,
   type RegistryPersistenceResult,
@@ -63,6 +66,57 @@ export async function issueAndPersistAcquisitionReport(
     reportVersion: prepared.registryBatch.report.report_version,
     decisionStatus: prepared.registryBatch.report.status,
     persistence,
+    settlementAuthorized: false,
+    executionEnabled: false,
+  };
+}
+
+
+export interface PreparedUnsignedAcquisitionReportResult {
+  reportId: string;
+  reportVersion: number;
+  signingNonceHash: string;
+  registryBatch: UnsignedRegistryBatch;
+  aggregation: UnsignedProtocolOrchestratorResult["aggregation"];
+  settlementAuthorized: false;
+  executionEnabled: false;
+}
+
+/**
+ * Phase 1 preparation only. Generates the nonce commitment server-side,
+ * rebuilds the authoritative evidence snapshot, and returns an unsigned batch.
+ * This function deliberately performs no report persistence and no signing.
+ */
+export async function prepareUnsignedAcquisitionReport(
+  input: ProtocolOrchestratorInput,
+  rpcClient: W3MRpcClient & W3MRegistryReadClient,
+): Promise<PreparedUnsignedAcquisitionReportResult> {
+  const latestBundle = await loadCurrentW3MReportBundle(rpcClient, input.acquisition.dealId);
+  let latest: { id: string; deal_id: string; report_version: number } | null = null;
+  if (latestBundle.reportRow) {
+    const row = latestBundle.reportRow;
+    if (typeof row.id !== "string" || typeof row.deal_id !== "string" ||
+        row.deal_id !== input.acquisition.dealId ||
+        typeof row.report_version !== "number" || !Number.isSafeInteger(row.report_version)) {
+      throw new Error("Latest persisted W3M report sequence is malformed or belongs to another deal.");
+    }
+    latest = { id: row.id, deal_id: row.deal_id, report_version: row.report_version };
+  }
+  const sequence = resolveNextW3MReportSequence(input.acquisition.dealId, latest);
+  const signingNonceHash = await createW3MSigningNonceCommitment();
+  const preparedInput: ProtocolOrchestratorInput = {
+    ...input,
+    reportVersion: sequence.reportVersion,
+    supersedesReportId: sequence.supersedesReportId,
+    signingNonceHash,
+  };
+  const prepared = await prepareUnsignedAcquisitionProtocolBatch(preparedInput);
+  return {
+    reportId: prepared.registryBatch.report.id,
+    reportVersion: prepared.registryBatch.report.report_version,
+    signingNonceHash,
+    registryBatch: prepared.registryBatch,
+    aggregation: prepared.aggregation,
     settlementAuthorized: false,
     executionEnabled: false,
   };
