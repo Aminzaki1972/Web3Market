@@ -42,6 +42,8 @@ export interface ProtocolOrchestratorInput {
   };
   issuedAt: string;
   expiresAt: string;
+  /** Server-generated nonce commitment for the future two-phase hardware-signing path. */
+  signingNonceHash?: string;
   actorType: "SYSTEM" | "VERIFIER";
   actorRef?: string | null;
   /** Raw rows from the service-role-only w3m_trusted_signer_key_status view. */
@@ -112,6 +114,7 @@ export async function prepareAcquisitionProtocolBatch(
     sellerId: input.acquisition.sellerIdentity,
     issuedAt: input.issuedAt,
     expiresAt: input.expiresAt,
+    signingNonceHash: input.signingNonceHash,
     dealTermsHash: input.dealTermsHash,
     auditId: input.auditId,
     expectedCommitSha: input.acquisition.expectedCommitSha,
