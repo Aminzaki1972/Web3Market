@@ -73,7 +73,7 @@ begin
     report_signature, expires_at
   ) values (
     'test-deal-001', 'test-project-001', 1, 'PASS', 'test-engine',
-    repeat('a', 64), repeat('b', 64), '{}'::jsonb, 'test-key-v1',
+    repeat('a', 64), repeat('b', 64), jsonb_build_object('status', 'PASS'), 'test-key-v1',
     '0x' || repeat('c', 130), now() + interval '1 day'
   ) returning id into v_report_id;
 
