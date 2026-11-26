@@ -26,3 +26,20 @@ Deno.test("nonce commitment helper rejects invalid randomness", async () => {
     if (!rejected) throw new Error("Invalid nonce randomness must be rejected.");
   }
 });
+
+
+Deno.test("nonce commitment clears its target when secure randomness throws", async () => {
+  const captured: Uint8Array[] = [];
+  let rejected = false;
+  try {
+    await createW3MSigningNonceCommitment((target) => {
+      captured.push(target);
+      throw new Error("randomness unavailable");
+    });
+  } catch {
+    rejected = true;
+  }
+  if (!rejected || captured.length !== 1 || captured[0].some((byte) => byte !== 0)) {
+    throw new Error("Randomness failure must clear the target and fail closed.");
+  }
+});
