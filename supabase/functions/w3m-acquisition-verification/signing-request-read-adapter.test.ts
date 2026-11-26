@@ -10,9 +10,14 @@ const NONCE_HASH = "b".repeat(64);
 const NOW = Date.parse("2026-11-26T20:00:00.000Z");
 
 function payload(overrides: Record<string, unknown> = {}) {
+  const canonicalEnvelope = {
+    reportId: REPORT, dealId: DEAL, reportVersion: 1,
+    evidenceHash: HASH, signingNonceHash: NONCE_HASH,
+  };
   const report = {
-    id: REPORT, deal_id: DEAL, report_hash: HASH, evidence_hash: HASH,
-    report_payload: { signingNonceHash: NONCE_HASH },
+    id: REPORT, deal_id: DEAL, report_version: 1,
+    report_hash: HASH, evidence_hash: HASH,
+    report_payload: canonicalEnvelope,
   };
   return {
     request_id: REQUEST, actor_id: ACTOR, deal_id: DEAL, report_id: REPORT,
@@ -21,7 +26,7 @@ function payload(overrides: Record<string, unknown> = {}) {
     status: "PENDING",
     unsigned_batch: {
       report, evidence: [], events: [],
-      canonicalEnvelope: { reportId: REPORT, dealId: DEAL, signingNonceHash: NONCE_HASH },
+      canonicalEnvelope,
       digestToSign: HASH,
     },
     ...overrides,
