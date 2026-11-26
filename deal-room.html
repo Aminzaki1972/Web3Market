@@ -17,6 +17,10 @@
   function step(n,state){const e=document.querySelector('[data-step="'+n+'"]');if(!e)return;e.classList.remove('done','current');if(state)e.classList.add(state)}
   async function render(){
     const sb=await client();if(!sb)return;
+    try{
+      const gate=await sb.functions.invoke('w3m-mutual-nda',{body:{action:'status',deal_id:id}});
+      if(gate.error||!gate.data?.ok||gate.data.unlocked!==true){location.replace('nda.html?deal='+encodeURIComponent(id));return;}
+    }catch(e){console.warn('NDA pre-room verification unavailable',e);return;}
     const q=await sb.from('deals').select('id,status,payment_status,payment_tx_hash,delivery_status,buyer_approved_at,release_tx_hash,amount,currency,platform_fee_amount,platform_fee_percent,seller_net_amount,completed_at,safe_address').eq('id',id).maybeSingle();
     if(q.error||!q.data)return;
     const d=q.data;
