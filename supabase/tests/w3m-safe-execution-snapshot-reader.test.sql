@@ -58,6 +58,18 @@ begin
     'USDT',7,now(),now()
   );
 
+  insert into public.w3m_deal_asset_manifest_drafts(
+    deal_id,manifest,revision,created_by,updated_by
+  ) values (
+    v_deal,
+    jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+      'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+    ))),
+    1,v_seller,v_seller
+  );
+
   insert into public.deal_multisig_transactions(
     id,deal_id,action,status,safe_tx_hash,chain_id,safe_address,safe_nonce,
     amount,token_symbol,required_signatures,confirmations_count,to_address,data,
@@ -109,7 +121,9 @@ begin
      or v_snapshot->'policy'->>'safe_nonce' <> '7'
      or v_snapshot->'buyer_profile'->>'wallet_verified' <> 'true'
      or v_snapshot->'seller_profile'->>'wallet_address' <> '0x4444444444444444444444444444444444444444'
-     or v_snapshot->>'agreement_binding_supported' <> 'false' then
+     or v_snapshot->>'agreement_binding_supported' <> 'false'
+     or v_snapshot->'asset_manifest'->>'schemaVersion' <> '1'
+     or v_snapshot->'asset_manifest'->'assets'->0->>'assetId' <> 'repo-main' then
     raise exception 'Safe execution snapshot did not preserve expected deal/policy/profile fields';
   end if;
 
