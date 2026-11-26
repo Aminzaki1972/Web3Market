@@ -111,10 +111,10 @@ Deno.test("signed manifest maps each entry to the existing per-asset transfer en
 });
 
 
-function transferEvents(assetId: string): AssetTransferEvent[] {
+function transferEvents(assetId: string, sourceProvider = "github"): AssetTransferEvent[] {
   const base = {
     assetId, dealId: "deal-1", projectId: "project-1",
-    sourceProvider: "github", sourceRecordId: "provider-record-" + assetId,
+    sourceProvider, sourceRecordId: "provider-record-" + assetId,
     sourceVersion: "provider-version-1", proofHash: "a".repeat(64),
     validUntil: "2026-11-27T00:00:00.000Z", authoritative: true,
   };
@@ -158,7 +158,7 @@ Deno.test("portfolio passes only when every mandatory signed asset reaches buyer
   const now = "2026-11-26T11:00:00.000Z";
   const complete = evaluateSignedAssetManifestPortfolio({
     manifest, dealId: "deal-1", projectId: "project-1",
-    events: [...transferEvents("repo-main"), ...transferEvents("contract-main")],
+    events: [...transferEvents("repo-main"), ...transferEvents("contract-main", "bnb-chain")],
     now,
   });
   assertEquals(complete.decision.status, "PASS");
