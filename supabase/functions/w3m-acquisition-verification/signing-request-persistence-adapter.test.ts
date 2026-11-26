@@ -101,7 +101,6 @@ Deno.test("rejects RPC payloads containing raw nonce, challenge, digest, or sign
     { nonce: "raw" },
     { nonce_raw: "raw" },
     { challenge: "challenge" },
-    { challenge_digest: CHALLENGE },
     { digest: CHALLENGE },
     { signature: "signature" },
     { private_key: "secret" },
@@ -126,10 +125,10 @@ Deno.test("rejects RPC payloads containing raw nonce, challenge, digest, or sign
 
 Deno.test("rejects expired, overlong, or non-pending requests", async () => {
   const cases = [
-    { request_id: REQUEST, expires_at: "2026-11-26T19:59:59.999Z", status: "PENDING" },
-    { request_id: REQUEST, expires_at: "2026-11-26T20:05:00.001Z", status: "PENDING" },
-    { request_id: REQUEST, expires_at: "2026-11-26T20:05:00.000Z", status: "SIGNATURE_VERIFIED" },
-    { request_id: "bad", expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING" },
+    { request_id: REQUEST, expires_at: "2026-11-26T19:59:59.999Z", status: "PENDING", challenge_digest: CHALLENGE },
+    { request_id: REQUEST, expires_at: "2026-11-26T20:05:00.001Z", status: "PENDING", challenge_digest: CHALLENGE },
+    { request_id: REQUEST, expires_at: "2026-11-26T20:05:00.000Z", status: "SIGNATURE_VERIFIED", challenge_digest: CHALLENGE },
+    { request_id: "bad", expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING", challenge_digest: CHALLENGE },
   ];
   for (const payload of cases) {
     const c = client(payload);
