@@ -136,7 +136,9 @@ export async function issuePersistAndVerifyW3MReport(
   if (assetPortfolioEvidence.length !== assetPortfolio.decision.requiredAssetCount * 2) {
     throw new Error("Signed asset portfolio evidence count does not match mandatory manifest assets.");
   }
-  const expectedEvidenceRows = input.acquisition.baseEvidence.length +
+  // The orchestrator adds exactly one server-selected Code Audit record after
+  // this boundary; revenue evidence is appended by the unified aggregator.
+  const expectedEvidenceRows = input.acquisition.baseEvidence.length + 1 +
     assetPortfolioEvidence.length + (input.acquisition.revenueEvidence ? 1 : 0);
   if (input.evidenceRowIds.length !== expectedEvidenceRows ||
       input.eventRowIds.length !== expectedEvidenceRows + 1) {
