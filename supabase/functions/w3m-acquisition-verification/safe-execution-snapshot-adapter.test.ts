@@ -99,15 +99,15 @@ const snapshot = {
   dispute: null,
   dispute_decision: null,
   agreement_binding_supported: false,
+  asset_manifest: currentAssetManifest,
 };
 
-function client(data: unknown, error: unknown = null, manifestRow: unknown = currentManifestRow): W3MRpcClient {
+function client(data: unknown, error: unknown = null): W3MRpcClient {
   return {
     async rpc(name: string, args: Record<string, unknown>) {
+      assertEquals(name, "w3m_read_safe_execution_snapshot");
       assertEquals(args.p_deal_id, dealId);
-      if (name === "w3m_read_safe_execution_snapshot") return { data, error };
-      if (name === "w3m_read_dealroom_terms_snapshot") return { data: [manifestRow], error: null };
-      throw new Error("Unexpected RPC " + name);
+      return { data, error };
     },
   };
 }
@@ -402,7 +402,7 @@ Deno.test("SIGN snapshot permits an awaiting-signatures transaction without weak
 Deno.test("Safe execution rejects a draft asset manifest changed after both parties signed", async () => {
   const data = await snapshotWithSignedAgreements();
   const changedManifest = {
-    ...currentManifestRow,
+    ...data,
     asset_manifest: {
       schemaVersion: 1,
       assets: [{
@@ -411,5 +411,5 @@ Deno.test("Safe execution rejects a draft asset manifest changed after both part
       }],
     },
   };
-  await assertRejects(() => loadSafeExecutionDatabaseSnapshot(client(data, null, changedManifest), dealId));
+  await assertRejects(() => loadSafeExecutionDatabaseSnapshot(client(changedManifest), dealId));
 });
