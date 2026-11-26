@@ -222,6 +222,34 @@ grant execute on function public.w3m_nda_accept_offer(uuid,uuid) to service_role
 grant execute on function public.w3m_nda_record_signature(uuid,uuid,text,text,text,text,text,text,text,timestamptz) to service_role;
 grant execute on function public.w3m_nda_is_unlocked(uuid) to authenticated, service_role;
 
+-- A buyer cannot opt out of the NDA requirement when creating a new offer.
+drop policy if exists deals_restrictive_buyer_insert_integrity on public.deals;
+create policy deals_restrictive_buyer_insert_integrity on public.deals
+as restrictive for insert to authenticated
+with check (
+  buyer_id = (select auth.uid())
+  and buyer_id <> seller_id
+  and amount > 0
+  and platform_fee_percent = 7.5
+  and multisig_required_signatures = 2
+  and multisig_mode = '2-of-3'
+  and payment_status = 'pending'
+  and chain_id is null
+  and safe_address is null
+  and token_contract is null
+  and token_symbol is null
+  and expected_amount is null
+  and payment_tx_hash is null
+  and release_tx_hash is null
+  and funded_at is null
+  and completed_at is null
+  and nda_required is true
+  and exists (
+    select 1 from public.projects p
+    where p.id = deals.project_id and p.owner_id = deals.seller_id
+  )
+);
+
 drop policy if exists deal_messages_select_authenticated on public.deal_messages;
 create policy deal_messages_select_authenticated on public.deal_messages
 for select to authenticated
