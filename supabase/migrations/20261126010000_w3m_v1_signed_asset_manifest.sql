@@ -404,7 +404,11 @@ declare
   v_confirmed_event_count integer;
   v_buyer_event_count integer;
 begin
-  if new.report_payload->>'status' is distinct from 'PASS' then
+  if new.status is distinct from new.report_payload->>'status' then
+    raise exception 'W3M report status column and signed payload status must match'
+      using errcode = '23514';
+  end if;
+  if new.status is distinct from 'PASS' then
     return new;
   end if;
   if new.deal_id is null or new.deal_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
@@ -414,11 +418,15 @@ begin
   v_deal_id := new.deal_id::uuid;
   select * into v_terms from public.w3m_deal_terms_versions t
     where t.deal_id = v_deal_id order by t.terms_version desc limit 1;
-  -- Legacy/non-protocol fixture rows without immutable signed terms are handled
-  -- by the existing signed-terms guard. Every real V1 PASS report has both a
-  -- latest terms version and assetManifest because terms registration requires it.
-  if not found or jsonb_typeof(v_terms.canonical_terms->'assetManifest'->'assets') is distinct from 'array' then
+  -- A report without any terms version is left to the existing signed-terms
+  -- guard. But a legacy terms version without a signed asset inventory must
+  -- never authorize a new PASS report after this manifest gate is installed.
+  if not found then
     return new;
+  end if;
+  if jsonb_typeof(v_terms.canonical_terms->'assetManifest'->'assets') is distinct from 'array' then
+    raise exception 'W3M PASS report cannot use legacy deal terms without a signed asset manifest'
+      using errcode = '23514';
   end if;
 
   for v_asset in
@@ -521,7 +529,7 @@ revoke all on function public.w3m_guard_report_signed_asset_manifest_evidence()
   from public, anon, authenticated, service_role;
 drop trigger if exists w3m_report_signed_asset_manifest_evidence on public.w3m_acquisition_reports;
 create constraint trigger w3m_report_signed_asset_manifest_evidence
-after insert on public.w3m_acquisition_reports
+after insert or update on public.w3m_acquisition_reports
 deferrable initially deferred
 for each row execute function public.w3m_guard_report_signed_asset_manifest_evidence();
 
