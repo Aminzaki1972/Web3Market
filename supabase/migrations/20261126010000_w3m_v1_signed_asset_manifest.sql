@@ -46,7 +46,7 @@ begin
      or jsonb_typeof(p_manifest->'assets') <> 'array' then
     raise exception 'Invalid W3M signed asset manifest envelope' using errcode = '22023';
   end if;
-  if exists (select 1 from jsonb_object_keys(p_manifest) k where k not in ('schemaVersion','assets')) then
+  if exists (select 1 from jsonb_object_keys(p_manifest) as keys(key) where key not in ('schemaVersion','assets')) then
     raise exception 'Unsupported W3M signed asset manifest root field' using errcode = '22023';
   end if;
   select * into v_deal from public.deals d where d.id = p_deal_id;
@@ -64,8 +64,8 @@ begin
   loop
     if jsonb_typeof(v_asset) <> 'object'
        or exists (
-         select 1 from jsonb_object_keys(v_asset) k
-         where k not in ('assetId','kind','provider','providerAssetRef','sellerIdentity','buyerIdentity','mandatory')
+         select 1 from jsonb_object_keys(v_asset) as keys(key)
+         where key not in ('assetId','kind','provider','providerAssetRef','sellerIdentity','buyerIdentity','mandatory')
        )
        or (select count(*) from jsonb_object_keys(v_asset)) <> 7 then
       raise exception 'W3M asset manifest entry has missing or unsupported fields' using errcode = '22023';
@@ -79,8 +79,8 @@ begin
     v_buyer := v_asset->>'buyerIdentity';
 
     if v_asset_id is null or length(v_asset_id) > 120 or v_asset_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]*$'
-       or v_kind not in ('GITHUB_REPOSITORY','DOMAIN','BLOCKCHAIN_WALLET','SMART_CONTRACT','HOSTING_ACCOUNT','CLOUD_RESOURCE','OTHER')
-       or v_provider not in ('github','cloudflare','namecheap','godaddy','porkbun','aws','vercel','netlify','bnb-chain','other')
+       or v_kind is null or v_kind not in ('GITHUB_REPOSITORY','DOMAIN','BLOCKCHAIN_WALLET','SMART_CONTRACT','HOSTING_ACCOUNT','CLOUD_RESOURCE','OTHER')
+       or v_provider is null or v_provider not in ('github','cloudflare','namecheap','godaddy','porkbun','aws','vercel','netlify','bnb-chain','other')
        or v_provider_ref is null or length(v_provider_ref) > 512
        or v_provider_ref <> btrim(v_provider_ref)
        or v_provider_ref ~ '[[:space:]?#]'
