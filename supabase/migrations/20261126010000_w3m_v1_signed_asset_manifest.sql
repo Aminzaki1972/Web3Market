@@ -368,4 +368,149 @@ revoke all on function public.w3m_register_deal_terms_version(uuid,text,jsonb)
   from public, anon, authenticated, service_role;
 grant execute on function public.w3m_register_deal_terms_version(uuid,text,jsonb) to service_role;
 
+
+-- A settlement-candidate PASS report must persist exactly one seller-control
+-- and one buyer-control evidence row for every mandatory signed manifest asset.
+create or replace function public.w3m_guard_report_signed_asset_manifest_evidence()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $asset_evidence$
+declare
+  v_deal_id uuid;
+  v_terms public.w3m_deal_terms_versions%rowtype;
+  v_asset jsonb;
+  v_required_count integer := 0;
+  v_ownership_count integer;
+  v_transfer_count integer;
+  v_actual_ownership integer;
+  v_actual_transfer integer;
+  v_seller_event_count integer;
+  v_request_event_count integer;
+  v_confirmed_event_count integer;
+  v_buyer_event_count integer;
+begin
+  if new.report_payload->>'status' is distinct from 'PASS' then
+    return new;
+  end if;
+  if new.deal_id is null or new.deal_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+ then
+    raise exception 'W3M PASS report must reference a UUID deal for signed asset validation'
+      using errcode = '23514';
+  end if;
+  v_deal_id := new.deal_id::uuid;
+  select * into v_terms from public.w3m_deal_terms_versions t
+    where t.deal_id = v_deal_id order by t.terms_version desc limit 1;
+  if not found or jsonb_typeof(v_terms.canonical_terms->'assetManifest'->'assets') is distinct from 'array' then
+    raise exception 'W3M PASS report requires a signed asset manifest in the latest immutable deal terms'
+      using errcode = '23514';
+  end if;
+
+  for v_asset in
+    select value from jsonb_array_elements(v_terms.canonical_terms->'assetManifest'->'assets')
+    where value->'mandatory' = 'true'::jsonb
+  loop
+    v_required_count := v_required_count + 1;
+    select count(*) into v_ownership_count
+      from public.w3m_acquisition_evidence e
+     where e.report_id = new.id
+       and e.evidence_type = 'OWNERSHIP_CONTROL'
+       and e.result = 'PASS' and e.mandatory is true
+       and e.details->>'assetId' = v_asset->>'assetId'
+       and e.details->>'provider' = v_asset->>'provider'
+       and e.details->>'providerAssetRef' = v_asset->>'providerAssetRef'
+       and e.details->>'sellerIdentity' = v_asset->>'sellerIdentity'
+       and e.details->>'buyerIdentity' = v_asset->>'buyerIdentity'
+       and e.details->>'sellerControlVerified' = 'true'
+       and jsonb_typeof(e.details->'eventSequence') = 'array';
+    select count(*) into v_transfer_count
+      from public.w3m_acquisition_evidence e
+     where e.report_id = new.id
+       and e.evidence_type = 'ASSET_TRANSFER'
+       and e.result = 'PASS' and e.mandatory is true
+       and e.details->>'assetId' = v_asset->>'assetId'
+       and e.details->>'provider' = v_asset->>'provider'
+       and e.details->>'providerAssetRef' = v_asset->>'providerAssetRef'
+       and e.details->>'sellerIdentity' = v_asset->>'sellerIdentity'
+       and e.details->>'buyerIdentity' = v_asset->>'buyerIdentity'
+       and e.details->>'buyerControlVerified' = 'true'
+       and e.details->>'transferSequenceHash' = e.evidence_hash
+       and jsonb_typeof(e.details->'eventSequence') = 'array';
+    if v_ownership_count <> 1 or v_transfer_count <> 1 then
+      raise exception 'W3M PASS report must contain exactly one verified seller and buyer evidence row for each mandatory signed asset'
+        using errcode = '23514';
+    end if;
+
+    select count(*) into v_seller_event_count
+      from public.w3m_acquisition_evidence e,
+           jsonb_array_elements(e.details->'eventSequence') ev
+     where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
+       and e.details->>'assetId' = v_asset->>'assetId'
+       and ev->>'eventType' = 'SELLER_CONTROL_VERIFIED'
+       and ev->>'currentOwnerIdentity' = v_asset->>'sellerIdentity'
+       and ev->>'sourceProvider' = v_asset->>'provider'
+       and ev->>'proofHash' ~ '^[0-9a-f]{64}
+;
+    select count(*) into v_request_event_count
+      from public.w3m_acquisition_evidence e,
+           jsonb_array_elements(e.details->'eventSequence') ev
+     where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
+       and e.details->>'assetId' = v_asset->>'assetId'
+       and ev->>'eventType' = 'TRANSFER_REQUESTED'
+       and ev->>'fromIdentity' = v_asset->>'sellerIdentity'
+       and ev->>'toIdentity' = v_asset->>'buyerIdentity';
+    select count(*) into v_confirmed_event_count
+      from public.w3m_acquisition_evidence e,
+           jsonb_array_elements(e.details->'eventSequence') ev
+     where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
+       and e.details->>'assetId' = v_asset->>'assetId'
+       and ev->>'eventType' = 'TRANSFER_CONFIRMED'
+       and ev->>'fromIdentity' = v_asset->>'sellerIdentity'
+       and ev->>'toIdentity' = v_asset->>'buyerIdentity';
+    select count(*) into v_buyer_event_count
+      from public.w3m_acquisition_evidence e,
+           jsonb_array_elements(e.details->'eventSequence') ev
+     where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
+       and e.details->>'assetId' = v_asset->>'assetId'
+       and ev->>'eventType' = 'BUYER_CONTROL_VERIFIED'
+       and ev->>'currentOwnerIdentity' = v_asset->>'buyerIdentity'
+       and ev->>'sourceProvider' = v_asset->>'provider'
+       and ev->>'proofHash' ~ '^[0-9a-f]{64}
+;
+    if v_seller_event_count < 1 or v_request_event_count < 1
+       or v_confirmed_event_count < 1 or v_buyer_event_count < 1 then
+      raise exception 'W3M PASS report asset evidence lacks the full transfer and independent buyer-control event sequence'
+        using errcode = '23514';
+    end if;
+  end loop;
+
+  if v_required_count < 1 then
+    raise exception 'W3M PASS report cannot use an empty mandatory signed asset manifest'
+      using errcode = '23514';
+  end if;
+  select count(*) into v_actual_ownership
+    from public.w3m_acquisition_evidence e
+   where e.report_id = new.id and e.evidence_type = 'OWNERSHIP_CONTROL'
+     and e.mandatory is true and e.result = 'PASS';
+  select count(*) into v_actual_transfer
+    from public.w3m_acquisition_evidence e
+   where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
+     and e.mandatory is true and e.result = 'PASS';
+  if v_actual_ownership <> v_required_count or v_actual_transfer <> v_required_count then
+    raise exception 'W3M PASS report contains missing or unexpected mandatory asset evidence rows'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$asset_evidence$;
+
+revoke all on function public.w3m_guard_report_signed_asset_manifest_evidence()
+  from public, anon, authenticated, service_role;
+drop trigger if exists w3m_report_signed_asset_manifest_evidence on public.w3m_acquisition_reports;
+create constraint trigger w3m_report_signed_asset_manifest_evidence
+after insert on public.w3m_acquisition_reports
+deferrable initially deferred
+for each row execute function public.w3m_guard_report_signed_asset_manifest_evidence();
+
 commit;
