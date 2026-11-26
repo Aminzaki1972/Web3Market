@@ -28,12 +28,18 @@ const pending = {
   nonce_hash: NONCE_HASH, expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING",
   unsigned_batch: {
     report: {
-      id: REPORT, deal_id: DEAL, project_id: PROJECT,
+      id: REPORT, deal_id: DEAL, project_id: PROJECT, report_version: 1,
       report_hash: HASH, evidence_hash: HASH,
-      report_payload: { signingNonceHash: NONCE_HASH },
+      report_payload: {
+        reportId: REPORT, dealId: DEAL, reportVersion: 1,
+        evidenceHash: HASH, signingNonceHash: NONCE_HASH,
+      },
     },
     evidence: [], events: [],
-    canonicalEnvelope: { reportId: REPORT, dealId: DEAL, signingNonceHash: NONCE_HASH },
+    canonicalEnvelope: {
+      reportId: REPORT, dealId: DEAL, reportVersion: 1,
+      evidenceHash: HASH, signingNonceHash: NONCE_HASH,
+    },
     digestToSign: HASH,
   },
 };
