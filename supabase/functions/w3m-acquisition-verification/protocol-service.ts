@@ -13,6 +13,9 @@ import type { RegistrySigner, UnsignedRegistryBatch } from "./report-registry-ba
 import { createW3MSigningNonceCommitment } from "./signing-request-challenge.ts";
 import { mapTrustedSignerRegistryRows } from "./trusted-signer-registry-adapter.ts";
 import { createW3MSigningRequestAtomically } from "./signing-request-persistence-adapter.ts";
+import { loadPendingW3MSigningRequest } from "./signing-request-read-adapter.ts";
+import { consumeW3MSigningRequestAtomically } from "./signing-request-consume-persistence-adapter.ts";
+import { verifyTrustedEthereumReportSignature } from "./signature-verifier.ts";
 import {
   persistAcquisitionRegistryBatch,
   type RegistryPersistenceResult,
@@ -180,6 +183,71 @@ export async function createAcquisitionSigningRequest(
     challengeDigest: request.challengeDigest,
     reportId: prepared.reportId,
     reportVersion: prepared.reportVersion,
+    settlementAuthorized: false,
+    executionEnabled: false,
+  };
+}
+
+
+export interface CompleteAcquisitionSigningRequestResult {
+  requestId: string;
+  reportId: string;
+  reportVersion: number;
+  reportHash: string;
+  status: "CONSUMED";
+  atomic: true;
+  idempotentReplay: boolean;
+  settlementAuthorized: false;
+  executionEnabled: false;
+}
+
+/**
+ * Phase 2 server orchestration. The pending request and unsigned batch are
+ * loaded by actor-bound private RPC, the exact canonical report hash is
+ * cryptographically verified against the active signer registry, and the
+ * database consume RPC must atomically append the signed batch and consume
+ * the one-use request.
+ */
+export async function completeAcquisitionSigningRequest(
+  requestId: string,
+  actorId: string,
+  signature: string,
+  trustedSignerRegistryRows: unknown,
+  rpcClient: W3MRpcClient,
+  now: () => string = () => new Date().toISOString(),
+): Promise<CompleteAcquisitionSigningRequestResult> {
+  const pending = await loadPendingW3MSigningRequest(
+    rpcClient,
+    requestId,
+    actorId,
+    () => Date.parse(now()),
+  );
+  const signerRegistry = mapTrustedSignerRegistryRows(trustedSignerRegistryRows);
+  if (!signerRegistry.ok) {
+    throw new Error("Trusted signer registry is invalid: " + signerRegistry.reason);
+  }
+  const checkedAt = now();
+  const verification = await verifyTrustedEthereumReportSignature({
+    digestHex: pending.reportHash,
+    signature,
+    signerKeyId: pending.signerKeyId,
+    checkedAt,
+    purpose: "SETTLEMENT",
+  }, signerRegistry.keys);
+  if (!verification.valid) {
+    throw new Error("Trusted report signature verification failed: " + verification.code);
+  }
+  const consumed = await consumeW3MSigningRequestAtomically(rpcClient, {
+    actorId,
+    requestId: pending.requestId,
+    reportId: pending.reportId,
+    reportHash: pending.reportHash,
+    signerKeyId: pending.signerKeyId,
+    signature,
+    verification,
+  });
+  return {
+    ...consumed,
     settlementAuthorized: false,
     executionEnabled: false,
   };
