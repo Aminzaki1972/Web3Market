@@ -14,7 +14,13 @@ export async function createW3MSigningNonceCommitment(
   randomBytes: (target: Uint8Array) => Uint8Array = (target) => crypto.getRandomValues(target),
 ): Promise<string> {
   const target = new Uint8Array(32);
-  const nonce = randomBytes(target);
+  let nonce: Uint8Array;
+  try {
+    nonce = randomBytes(target);
+  } catch {
+    target.fill(0);
+    throw new Error("W3M_SIGNING_NONCE_RANDOMNESS_INVALID");
+  }
   if (nonce !== target || nonce.length !== 32 || nonce.every((byte) => byte === 0)) {
     target.fill(0);
     if (nonce instanceof Uint8Array) nonce.fill(0);
