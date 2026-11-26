@@ -208,3 +208,51 @@ Deno.test("deal requiring revenue verification remains incomplete when no revenu
   const result = await aggregateAcquisitionEvidence(input({ requireRevenueVerification: true }));
   if (result.decision.status !== "INCOMPLETE") throw new Error("Missing revenue proof must remain incomplete.");
 });
+
+
+Deno.test("aggregator persists server-built evidence for each signed mandatory asset", async () => {
+  const portfolioEvidence: AcquisitionEvidence[] = [
+    {
+      id: "asset:repo-1:seller", type: "OWNERSHIP_CONTROL", result: "PASS",
+      mandatory: true, dealId: DEAL, projectId: PROJECT, contentHash: HASH,
+      observedAt: "2026-11-05T19:00:00.000Z", validUntil: EXPIRY,
+      sourceRecordId: "github-record", sourceVersion: "github-v1",
+      metadata: { assetId: "repo-1", provider: "github", sellerControlVerified: true },
+    },
+    {
+      id: "asset:repo-1:buyer", type: "ASSET_TRANSFER", result: "PASS",
+      mandatory: true, dealId: DEAL, projectId: PROJECT, contentHash: "b".repeat(64),
+      observedAt: "2026-11-05T19:01:00.000Z", validUntil: EXPIRY,
+      sourceRecordId: "github-record", sourceVersion: "github-v1",
+      metadata: { assetId: "repo-1", provider: "github", buyerControlVerified: true },
+    },
+  ];
+  const result = await aggregateAcquisitionEvidence(input({
+    assetPortfolioEvidence: portfolioEvidence,
+  }));
+  if (result.decision.status !== "PASS") throw new Error(JSON.stringify(result.decision.issues));
+  if (result.evidence.filter((item) => item.type === "ASSET_TRANSFER").length !== 1 ||
+      result.evidence.filter((item) => item.type === "OWNERSHIP_CONTROL").length !== 1 ||
+      result.sourceSummary.providerEvidenceCount !== 2) {
+    throw new Error("Signed asset portfolio evidence was not preserved in the report evidence set.");
+  }
+});
+
+Deno.test("aggregator rejects caller-supplied asset ownership evidence when a signed portfolio is provided", async () => {
+  let rejected = false;
+  try {
+    await aggregateAcquisitionEvidence(input({
+      baseEvidence: [...baseEvidence(), {
+        id: "forged-asset", type: "ASSET_TRANSFER", result: "PASS",
+        mandatory: true, dealId: DEAL, projectId: PROJECT, contentHash: HASH,
+        observedAt: "2026-11-05T19:00:00.000Z", validUntil: EXPIRY,
+      }],
+      assetPortfolioEvidence: [{
+        id: "asset:repo-1:buyer", type: "ASSET_TRANSFER", result: "PASS",
+        mandatory: true, dealId: DEAL, projectId: PROJECT, contentHash: HASH,
+        observedAt: "2026-11-05T19:00:00.000Z", validUntil: EXPIRY,
+      }],
+    }));
+  } catch { rejected = true; }
+  if (!rejected) throw new Error("Caller-supplied asset evidence must not be mixed with signed portfolio evidence.");
+});
