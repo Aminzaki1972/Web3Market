@@ -252,7 +252,6 @@ declare
   v_code_audit jsonb;
   v_buyer_profile jsonb;
   v_seller_profile jsonb;
-  v_code_audit jsonb;
   v_asset_manifest jsonb;
 begin
   if p_deal_id is null then raise exception 'Deal ID is required' using errcode = '22023'; end if;
@@ -269,7 +268,6 @@ begin
   select jsonb_build_object('id',p.id::text,'wallet_address',p.wallet_address,
     'wallet_verified',p.wallet_verified,'wallet_verified_at',p.wallet_verified_at::text)
     into v_seller_profile from public.profiles p where p.id = v_deal.seller_id;
-  v_code_audit := public.w3m_current_deal_code_audit_json(v_deal.id);
   select draft.manifest into v_asset_manifest
     from public.w3m_deal_asset_manifest_drafts draft where draft.deal_id = v_deal.id;
   return jsonb_build_object(
@@ -288,7 +286,6 @@ begin
       'status',v_policy.status,'updated_at',v_policy.updated_at::text),
     'project',v_project,'code_audit',v_code_audit,
     'buyer_profile',v_buyer_profile,'seller_profile',v_seller_profile,
-    'code_audit',v_code_audit,
     'asset_manifest',v_asset_manifest
   );
 end;
@@ -660,6 +657,7 @@ declare
   v_deal public.deals%rowtype;
   v_policy public.deal_release_policies%rowtype;
   v_project jsonb;
+  v_code_audit jsonb;
   v_buyer_profile jsonb;
   v_seller_profile jsonb;
   v_transactions jsonb;
@@ -683,6 +681,7 @@ begin
   select jsonb_build_object('id',p.id::text,'owner_id',p.owner_id::text,
     'status',p.status,'updated_at',p.updated_at::text)
     into v_project from public.projects p where p.id = v_deal.project_id;
+  v_code_audit := public.w3m_current_deal_code_audit_json(v_deal.id);
   select jsonb_build_object('id',p.id::text,'wallet_address',p.wallet_address,
     'wallet_verified',p.wallet_verified,'wallet_verified_at',p.wallet_verified_at::text)
     into v_buyer_profile from public.profiles p where p.id = v_deal.buyer_id;
@@ -821,7 +820,8 @@ begin
       'locked_at',v_policy.locked_at::text,'released_at',v_policy.released_at::text,
       'release_tx_hash',v_policy.release_tx_hash,'updated_at',v_policy.updated_at::text
     ) end,
-    'project',v_project,'buyer_profile',v_buyer_profile,'seller_profile',v_seller_profile,
+    'project',v_project,'code_audit',v_code_audit,
+    'buyer_profile',v_buyer_profile,'seller_profile',v_seller_profile,
     'release_transactions',v_transactions,'refund_transactions',v_refund_transactions,'signers',v_signers,
     'party_agreements',v_legacy_agreements,'dispute',v_dispute,
     'dispute_decision',v_dispute_decision,
