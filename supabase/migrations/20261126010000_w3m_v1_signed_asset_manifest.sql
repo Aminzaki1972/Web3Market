@@ -210,7 +210,12 @@ as $current$
     'chainId', 56,
     'safeAddress', lower(d.safe_address),
     'tokenContract', lower(d.token_contract),
-    'codeAudit', public.w3m_current_deal_code_audit_json(d.id),
+    'agreementDocument', jsonb_build_object(
+      'documentId', 'W3M-AGREEMENT',
+      'version', '1.0',
+      'locale', 'ar',
+      'sha256', '721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'
+    ),
     'assetManifest', (
       select draft.manifest
       from public.w3m_deal_asset_manifest_drafts draft
