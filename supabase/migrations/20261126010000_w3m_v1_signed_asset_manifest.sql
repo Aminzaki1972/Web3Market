@@ -210,6 +210,7 @@ as $current$
     'chainId', 56,
     'safeAddress', lower(d.safe_address),
     'tokenContract', lower(d.token_contract),
+    'codeAudit', public.w3m_current_deal_code_audit_json(d.id),
     'agreementDocument', jsonb_build_object(
       'documentId', 'W3M-AGREEMENT',
       'version', '1.0',
