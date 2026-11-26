@@ -66,6 +66,18 @@
  };
 
  if(!await loadDeal()){if(!deal){root.innerHTML='<div class="status">Deal information is unavailable.</div>';return}}
+ // NDA is a pre-room access gate. The server verifies the seller's offer acceptance and both wallet signatures.
+ try{
+  const ndaGate=await sb.functions.invoke('w3m-mutual-nda',{body:{action:'status',deal_id:dealId}});
+  if(ndaGate.error||!ndaGate.data?.ok||ndaGate.data.unlocked!==true){
+   location.replace('nda.html?deal='+encodeURIComponent(dealId));
+   return;
+  }
+ }catch(error){
+  console.error('W3M NDA access gate unavailable',error);
+  root.innerHTML='<div class="status warn">NDA verification is temporarily unavailable. Deal Room access remains locked; please retry shortly.</div>';
+  return;
+ }
  function renderDealWalletState(){
   const status=document.querySelector('#dealWalletStatus'),btn=document.querySelector('#dealConnectWallet');
   if(!status||!btn)return;
