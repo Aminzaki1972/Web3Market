@@ -58,6 +58,28 @@ Do not ship a flow where the device signs `challengeDigest` while the registry v
    - A repeated consume for the same report may be idempotent; a different report/request binding must fail as replay.
    - Record the admin actor and signing lifecycle result in the audit ledger.
 
+## Concrete private-RPC transaction contract
+
+The existing `w3m_acquisition_reports` table requires a signature for PASS rows, and its append-only/version/signer triggers must remain authoritative. Do not weaken those constraints to accommodate a pending signature.
+
+Use a separate private pending store, e.g. `w3m_pending_signing_requests`, with one row per request and the following immutable bindings:
+- `request_id`, `actor_id`, `deal_id`, `report_id`, `report_version`, `supersedes_report_id`;
+- `report_hash`, `evidence_root`, `signer_key_id`, `nonce_hash`;
+- `unsigned_report`, `evidence_rows`, `event_rows` as JSONB snapshots;
+- `status`, `created_at`, `expires_at`, `signature_hash`, `verified_at`, `consumed_at`.
+
+The raw nonce is never a column. The unsigned report JSON must contain `signingNonceHash`, and its canonical SHA-256 hash must equal `report_hash`. The signing digest returned to the device is exactly that same `report_hash`.
+
+The three private RPC contracts used by the adapters are:
+
+1. `w3m_create_signing_request`: accept actor/deal/report bindings, signer key ID, nonce hash, report hash, evidence root, and the unsigned report/evidence/event arrays. Under the same per-deal advisory lock used by report-version append/finalization, re-read latest report version, validate the active signer row, validate every child row's report/deal binding, and insert the pending row with a maximum five-minute expiry. Return only request ID, expiry, PENDING, and the same report hash as `challenge_digest`.
+2. `w3m_get_pending_signing_request`: require the same actor ID that created the request; return only an unexpired PENDING request and its exact immutable unsigned batch. Never return raw nonce, private material, or a signature.
+3. `w3m_consume_signing_request`: lock the request and deal; require PENDING, matching actor/report/hash/signer, non-expiry, latest report version, and currently active signer key. Require the server-verified recovered address to match the locked trusted signer registry row. Attach the 65-byte signature and signer key ID to the stored unsigned report, call the existing atomic `w3m_insert_acquisition_registry_batch` inside the same transaction, then mark the request CONSUMED with signature hash and verification/consumption timestamps. Any failure rolls back both the report append and request transition.
+
+All three functions must be in a non-client execution path, have RLS/privileges reviewed, and have EXECUTE revoked from PUBLIC, `anon`, and `authenticated`; grant only the minimum server role. Keep the existing report append-only triggers, per-deal version lock, and active-signer lock. Do not grant direct client access to the pending table.
+
+**Migration gate:** the schema and RPCs above are a design contract only. Do not hand-author a migration filename or apply SQL to the connected Supabase project. Create a migration only through the supported Supabase CLI migration workflow, then test it on disposable PostgreSQL and run security advisors before any staging or production action.
+
 ## Database contract requirements
 
 The eventual migration must create a server-only signing-request/pending-batch store with:
