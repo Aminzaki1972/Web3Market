@@ -345,6 +345,8 @@ begin
       )
     )
   );
+  execute 'set constraints w3m_report_signed_asset_manifest_evidence immediate';
+  execute 'set constraints w3m_report_signed_asset_manifest_evidence deferred';
   execute 'set constraints w3m_acquisition_report_requires_signed_deal_terms immediate';
   if (select count(*) from public.w3m_acquisition_reports where id='86000000-0000-4000-8000-000000000006') <> 1 then
     raise exception 'PASS report was not accepted after both agreement signatures';
