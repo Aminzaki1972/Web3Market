@@ -111,6 +111,10 @@ export async function prepareUnsignedAcquisitionReport(
   const signingNonceHash = await createW3MSigningNonceCommitment();
   const preparedInput: ProtocolOrchestratorInput = {
     ...input,
+    // Report and child row identities are server-generated, never browser-selected.
+    reportId: crypto.randomUUID(),
+    evidenceRowIds: [],
+    eventRowIds: [],
     reportVersion: sequence.reportVersion,
     supersedesReportId: sequence.supersedesReportId,
     signingNonceHash,
