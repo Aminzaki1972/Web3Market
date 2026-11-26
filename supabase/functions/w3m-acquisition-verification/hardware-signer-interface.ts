@@ -1,6 +1,8 @@
 // W3M Protocol V1 — vendor-neutral protected signer boundary.
 // This module contains no key material, device driver, network listener, or
 // production transport. The default adapter is deliberately unavailable.
+// A validated response is only transport-shape validation; callers must still
+// run the server-side cryptographic verifier against the trusted signer registry.
 import type { RegistrySigner } from "./report-registry-batch.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,6 +34,9 @@ export interface W3MHardwareSignerResult extends RegistrySigner {
   publicAddress: string;
   deviceModel: string;
   firmwareVersion: string;
+  // Advisory transport metadata only. Never treat this boolean as proof of
+  // physical confirmation or authorization; the device UX and recovered
+  // cryptographic signature are the security boundary.
   userConfirmed: true;
 }
 
@@ -108,6 +113,6 @@ export const unavailableW3MHardwareSigner: W3MProtectedSigner = Object.freeze({
   },
 });
 
-// Deliberately no private-key, seed, PIN, or recovery-material fields exist in
-// these contracts. Cryptographic address recovery remains the responsibility
-// of signature-verifier.ts after this transport-level validation.
+// Deliberately no private-key, seed, PIN, or recovery fields exist in these
+// contracts. Cryptographic address recovery remains the responsibility of
+// signature-verifier.ts after transport-level validation.
