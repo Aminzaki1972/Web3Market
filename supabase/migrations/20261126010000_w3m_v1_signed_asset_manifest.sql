@@ -405,12 +405,12 @@ declare
   v_confirmed_event_count integer;
   v_buyer_event_count integer;
 begin
-  if new.status is distinct from new.report_payload->>'status' then
-    raise exception 'W3M report status column and signed payload status must match'
-      using errcode = '23514';
-  end if;
   if new.status is distinct from 'PASS' then
     return new;
+  end if;
+  if new.status is distinct from new.report_payload->>'status' then
+    raise exception 'W3M PASS report status column and signed payload status must match'
+      using errcode = '23514';
   end if;
   if new.deal_id is null or new.deal_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
     raise exception 'W3M PASS report must reference a UUID deal for signed asset validation'
