@@ -24,6 +24,7 @@ export interface DealRoomTermsSnapshotRow {
   policy_safe_address: unknown; policy_token_contract: unknown; policy_seller_wallet: unknown;
   policy_platform_wallet: unknown; policy_safe_nonce: unknown; policy_status: unknown;
   code_audit: unknown;
+  asset_manifest: unknown;
 }
 
 export interface DealRoomTermsRpcClient {
@@ -162,6 +163,7 @@ export async function evaluateDealRoomTermsSnapshotRow(
     payment_status: row.payment_status, payment_tx_hash: row.payment_tx_hash,
     delivery_status: row.delivery_status, buyer_approved_at: row.buyer_approved_at,
     dispute_status: row.dispute_status, release_tx_hash: row.release_tx_hash,
+    asset_manifest: row.asset_manifest,
   };
   const policy: DealRoomPolicyRow = {
     deal_id: row.policy_deal_id, deal_amount: row.policy_deal_amount,
