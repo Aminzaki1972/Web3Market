@@ -84,12 +84,13 @@ This helper also maps canonical entries to the existing `AssetTransferDefinition
 - Draft writes and terms registration both lock the deal row first. Terms registration then locks the draft row and refuses to create a terms version without a manifest. This serializes edits against signing.
 - `w3m_current_deal_terms_json` now includes `assetManifest`; the signing snapshot returns the same draft. TypeScript canonical terms hashing independently canonicalizes the same manifest and includes it in the EIP-712 terms hash.
 - Report source loading reads the immutable manifest from the latest `w3m_deal_terms_versions.canonical_terms`, not from mutable project metadata.
-- The report issuance boundary now replays trusted per-asset events through the existing state machine and fails closed unless every mandatory asset reaches `BUYER_CONTROL_VERIFIED`.
+- The report issuance boundary now replays trusted per-asset events through the existing state machine and fails closed unless every mandatory asset reaches `BUYER_CONTROL_VERIFIED`. It creates separate seller-control and buyer-transfer evidence rows per mandatory asset, with a hash over the full event sequence.
+- A deferred SQL constraint trigger now rejects any `PASS` report that does not persist exactly one mandatory `OWNERSHIP_CONTROL` and one mandatory `ASSET_TRANSFER` evidence row for every mandatory asset in the latest signed manifest. It checks seller/buyer identities, provider/reference binding, the required transfer event types, independent current-owner observations, and the transfer-sequence hash.
 - Focused tests cover hash changes, EIP-712 digest changes, authenticated seller save boundary, immutable source loading, full portfolio pass, missing asset, and rejection of `TRANSFER_CONFIRMED` without buyer ownership verification.
 
 ## Remaining integration gaps
 
-The migration has not been applied to production. The Edge Function has not been deployed. The report issuer still needs its complete runtime entrypoint and server-side provider adapters to populate `assetTransferEvents`; this is an intentional fail-closed boundary. The existing report aggregation schema/evidence persistence must also be verified to ensure every per-asset proof is represented in the persisted report, not merely checked before issuance. Until these are completed and CI passes, this is not a complete end-to-end Acquisition Verification implementation.
+The migration has not been applied to production. The Edge Function has not been deployed. The report issuer still needs its complete runtime entrypoint and server-side provider adapters to populate `assetTransferEvents`; this is an intentional fail-closed boundary. The pure event replay and persistence checks do not themselves authenticate GitHub or registrar APIs. The existing report aggregation schema/evidence persistence must also be verified to ensure every per-asset proof is represented in the persisted report, not merely checked before issuance. Until these are completed and CI passes, this is not a complete end-to-end Acquisition Verification implementation.
 
 ## Acquisition Verification requirements
 
