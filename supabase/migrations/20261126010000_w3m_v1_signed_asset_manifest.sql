@@ -407,8 +407,9 @@ declare
 begin
   -- Older non-UUID deal references belong to the legacy reporting path. The
   -- signed-asset gate applies to the UUID-backed W3M Protocol V1 deal registry.
-  if new.deal_id is null or new.deal_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
   if new.deal_id is null or new.deal_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+    return new;
+  end if;
     raise exception 'W3M PASS report must reference a UUID deal for signed asset validation'
       using errcode = '23514';
   end if;
