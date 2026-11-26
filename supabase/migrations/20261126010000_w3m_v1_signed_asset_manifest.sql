@@ -1,0 +1,367 @@
+begin;
+
+-- Dedicated mutable draft boundary. The signed copy is frozen inside
+-- w3m_deal_terms_versions.canonical_terms.assetManifest.
+create table if not exists public.w3m_deal_asset_manifest_drafts (
+  deal_id uuid primary key references public.deals(id) on delete cascade,
+  manifest jsonb not null,
+  revision bigint not null default 1 check (revision > 0),
+  created_by uuid not null references public.profiles(id),
+  updated_by uuid not null references public.profiles(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint w3m_deal_asset_manifest_drafts_manifest_object
+    check (jsonb_typeof(manifest) = 'object')
+);
+
+alter table public.w3m_deal_asset_manifest_drafts enable row level security;
+revoke all on table public.w3m_deal_asset_manifest_drafts from public, anon, authenticated, service_role;
+
+create or replace function public.w3m_canonicalize_deal_asset_manifest(
+  p_deal_id uuid,
+  p_manifest jsonb
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $canonical$
+declare
+  v_deal public.deals%rowtype;
+  v_count integer;
+  v_mandatory_count integer;
+  v_asset jsonb;
+  v_asset_id text;
+  v_provider text;
+  v_provider_ref text;
+  v_kind text;
+  v_seller text;
+  v_buyer text;
+  v_ids text[] := array[]::text[];
+  v_refs text[] := array[]::text[];
+  v_assets jsonb;
+begin
+  if p_deal_id is null or p_manifest is null or jsonb_typeof(p_manifest) <> 'object'
+     or p_manifest->'schemaVersion' <> '1'::jsonb
+     or jsonb_typeof(p_manifest->'assets') <> 'array' then
+    raise exception 'Invalid W3M signed asset manifest envelope' using errcode = '22023';
+  end if;
+  if exists (select 1 from jsonb_object_keys(p_manifest) k where k not in ('schemaVersion','assets')) then
+    raise exception 'Unsupported W3M signed asset manifest root field' using errcode = '22023';
+  end if;
+  select * into v_deal from public.deals d where d.id = p_deal_id;
+  if not found or v_deal.buyer_id is null or v_deal.seller_id is null
+     or v_deal.buyer_id = v_deal.seller_id then
+    raise exception 'W3M deal parties are invalid' using errcode = '23514';
+  end if;
+
+  v_count := jsonb_array_length(p_manifest->'assets');
+  if v_count < 1 or v_count > 100 then
+    raise exception 'W3M asset manifest must contain between 1 and 100 assets' using errcode = '23514';
+  end if;
+
+  for v_asset in select value from jsonb_array_elements(p_manifest->'assets')
+  loop
+    if jsonb_typeof(v_asset) <> 'object'
+       or exists (
+         select 1 from jsonb_object_keys(v_asset) k
+         where k not in ('assetId','kind','provider','providerAssetRef','sellerIdentity','buyerIdentity','mandatory')
+       )
+       or (select count(*) from jsonb_object_keys(v_asset)) <> 7 then
+      raise exception 'W3M asset manifest entry has missing or unsupported fields' using errcode = '22023';
+    end if;
+
+    v_asset_id := v_asset->>'assetId';
+    v_kind := v_asset->>'kind';
+    v_provider := v_asset->>'provider';
+    v_provider_ref := v_asset->>'providerAssetRef';
+    v_seller := v_asset->>'sellerIdentity';
+    v_buyer := v_asset->>'buyerIdentity';
+
+    if v_asset_id is null or length(v_asset_id) > 120 or v_asset_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]*$'
+       or v_kind not in ('GITHUB_REPOSITORY','DOMAIN','BLOCKCHAIN_WALLET','SMART_CONTRACT','HOSTING_ACCOUNT','CLOUD_RESOURCE','OTHER')
+       or v_provider not in ('github','cloudflare','namecheap','godaddy','porkbun','aws','vercel','netlify','bnb-chain','other')
+       or v_provider_ref is null or length(v_provider_ref) > 512
+       or v_provider_ref <> btrim(v_provider_ref)
+       or v_provider_ref ~ '[[:space:]?#]'
+       or v_provider_ref ~* '://[^/]*@'
+       or v_provider_ref ~* '(access[_-]?token|api[_-]?key|secret|password)='
+       or v_seller is distinct from v_deal.seller_id::text
+       or v_buyer is distinct from v_deal.buyer_id::text
+       or jsonb_typeof(v_asset->'mandatory') <> 'boolean' then
+      raise exception 'W3M asset manifest entry failed validation' using errcode = '23514';
+    end if;
+
+    if v_asset_id = any(v_ids) then
+      raise exception 'Duplicate W3M asset ID' using errcode = '23514';
+    end if;
+    if (v_provider || ':' || lower(v_provider_ref)) = any(v_refs) then
+      raise exception 'Duplicate W3M provider asset reference' using errcode = '23514';
+    end if;
+    v_ids := array_append(v_ids, v_asset_id);
+    v_refs := array_append(v_refs, v_provider || ':' || lower(v_provider_ref));
+  end loop;
+
+  select count(*) into v_mandatory_count
+  from jsonb_array_elements(p_manifest->'assets') a
+  where a->'mandatory' = 'true'::jsonb;
+  if v_mandatory_count < 1 then
+    raise exception 'W3M asset manifest requires at least one mandatory asset' using errcode = '23514';
+  end if;
+
+  select jsonb_agg(
+    jsonb_build_object(
+      'assetId', a->>'assetId',
+      'kind', a->>'kind',
+      'provider', a->>'provider',
+      'providerAssetRef', a->>'providerAssetRef',
+      'sellerIdentity', a->>'sellerIdentity',
+      'buyerIdentity', a->>'buyerIdentity',
+      'mandatory', (a->>'mandatory')::boolean
+    ) order by (a->>'assetId') collate "C"
+  ) into v_assets
+  from jsonb_array_elements(p_manifest->'assets') a;
+
+  return jsonb_build_object('schemaVersion', 1, 'assets', v_assets);
+end;
+$canonical$;
+
+revoke all on function public.w3m_canonicalize_deal_asset_manifest(uuid,jsonb)
+  from public, anon, authenticated, service_role;
+
+create or replace function public.w3m_set_deal_asset_manifest_draft(
+  p_deal_id uuid,
+  p_actor_id uuid,
+  p_manifest jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $set_manifest$
+declare
+  v_deal public.deals%rowtype;
+  v_project public.projects%rowtype;
+  v_manifest jsonb;
+  v_result public.w3m_deal_asset_manifest_drafts%rowtype;
+begin
+  if p_deal_id is null or p_actor_id is null then
+    raise exception 'Deal and authenticated actor are required' using errcode = '22023';
+  end if;
+  -- Lock order is always deal first, then manifest draft, matching terms registration.
+  select * into v_deal from public.deals d where d.id = p_deal_id for update;
+  if not found then raise exception 'Deal not found' using errcode = 'P0002'; end if;
+  select * into v_project from public.projects p where p.id = v_deal.project_id;
+  if not found or v_deal.seller_id <> p_actor_id or v_project.owner_id <> p_actor_id then
+    raise exception 'Only the current verified deal seller may edit the asset manifest' using errcode = '42501';
+  end if;
+
+  v_manifest := public.w3m_canonicalize_deal_asset_manifest(p_deal_id, p_manifest);
+  insert into public.w3m_deal_asset_manifest_drafts(
+    deal_id, manifest, revision, created_by, updated_by, created_at, updated_at
+  ) values (p_deal_id, v_manifest, 1, p_actor_id, p_actor_id, now(), now())
+  on conflict (deal_id) do update
+    set manifest = excluded.manifest,
+        revision = public.w3m_deal_asset_manifest_drafts.revision + 1,
+        updated_by = excluded.updated_by,
+        updated_at = now()
+  returning * into v_result;
+
+  return jsonb_build_object(
+    'deal_id', v_result.deal_id::text,
+    'revision', v_result.revision,
+    'manifest', v_result.manifest,
+    'updated_at', v_result.updated_at
+  );
+end;
+$set_manifest$;
+
+revoke all on function public.w3m_set_deal_asset_manifest_draft(uuid,uuid,jsonb)
+  from public, anon, authenticated, service_role;
+grant execute on function public.w3m_set_deal_asset_manifest_draft(uuid,uuid,jsonb) to service_role;
+
+-- Rebuild canonical terms from locked deal rows and the current server-held
+-- manifest draft. A missing draft is represented as null and is rejected by
+-- the terms registration RPC below.
+create or replace function public.w3m_current_deal_terms_json(p_deal_id uuid)
+returns jsonb language sql stable security definer set search_path = ''
+as $current$
+  select jsonb_build_object(
+    'protocol', 'W3M Protocol V1',
+    'dealId', d.id::text,
+    'projectId', d.project_id::text,
+    'buyerId', d.buyer_id::text,
+    'sellerId', d.seller_id::text,
+    'amount', public.w3m_normalize_numeric_text(d.amount),
+    'currency', upper(btrim(d.currency)),
+    'expectedAmount', case when d.expected_amount is null then null
+      else public.w3m_normalize_numeric_text(d.expected_amount) end,
+    'chainId', 56,
+    'safeAddress', lower(d.safe_address),
+    'tokenContract', lower(d.token_contract),
+    'codeAudit', public.w3m_current_deal_code_audit_json(d.id),
+    'assetManifest', (
+      select draft.manifest
+      from public.w3m_deal_asset_manifest_drafts draft
+      where draft.deal_id = d.id
+    ),
+    'releasePolicy', jsonb_build_object(
+      'dealAmount', public.w3m_normalize_numeric_text(p.deal_amount),
+      'feePercent', public.w3m_normalize_numeric_text(p.fee_percent),
+      'feeAmount', public.w3m_normalize_numeric_text(p.fee_amount),
+      'sellerNetAmount', public.w3m_normalize_numeric_text(p.seller_net_amount),
+      'chainId', 56,
+      'safeAddress', lower(p.safe_address),
+      'tokenContract', lower(p.token_contract),
+      'sellerWallet', lower(p.seller_wallet),
+      'platformWallet', lower(p.platform_wallet),
+      'safeNonce', p.safe_nonce::text,
+      'status', p.status
+    )
+  )
+  from public.deals d
+  join public.deal_release_policies p on p.deal_id = d.id
+  where d.id = p_deal_id;
+$current$;
+
+-- The signing snapshot now carries the same database-authoritative draft.
+create or replace function public.w3m_read_deal_agreement_signing_snapshot(p_deal_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $read$
+declare
+  v_deal public.deals%rowtype;
+  v_policy public.deal_release_policies%rowtype;
+  v_project jsonb;
+  v_buyer_profile jsonb;
+  v_seller_profile jsonb;
+  v_code_audit jsonb;
+  v_asset_manifest jsonb;
+begin
+  if p_deal_id is null then raise exception 'Deal ID is required' using errcode = '22023'; end if;
+  select * into v_deal from public.deals where id = p_deal_id;
+  if not found then return null; end if;
+  select * into v_policy from public.deal_release_policies where deal_id = p_deal_id;
+  if not found then return null; end if;
+  select jsonb_build_object('id',p.id::text,'owner_id',p.owner_id::text,'status',p.status)
+    into v_project from public.projects p where p.id = v_deal.project_id;
+  select jsonb_build_object('id',p.id::text,'wallet_address',p.wallet_address,
+    'wallet_verified',p.wallet_verified,'wallet_verified_at',p.wallet_verified_at::text)
+    into v_buyer_profile from public.profiles p where p.id = v_deal.buyer_id;
+  select jsonb_build_object('id',p.id::text,'wallet_address',p.wallet_address,
+    'wallet_verified',p.wallet_verified,'wallet_verified_at',p.wallet_verified_at::text)
+    into v_seller_profile from public.profiles p where p.id = v_deal.seller_id;
+  v_code_audit := public.w3m_current_deal_code_audit_json(v_deal.id);
+  select draft.manifest into v_asset_manifest
+    from public.w3m_deal_asset_manifest_drafts draft where draft.deal_id = v_deal.id;
+  return jsonb_build_object(
+    'deal',jsonb_build_object('id',v_deal.id::text,'project_id',v_deal.project_id::text,
+      'buyer_id',v_deal.buyer_id::text,'seller_id',v_deal.seller_id::text,
+      'amount',v_deal.amount::text,'currency',v_deal.currency,
+      'expected_amount',v_deal.expected_amount::text,'chain_id',v_deal.chain_id::text,
+      'safe_address',v_deal.safe_address,'token_contract',v_deal.token_contract,
+      'updated_at',v_deal.updated_at::text),
+    'policy',jsonb_build_object('deal_id',v_policy.deal_id::text,
+      'deal_amount',v_policy.deal_amount::text,'fee_percent',v_policy.fee_percent::text,
+      'fee_amount',v_policy.fee_amount::text,'seller_net_amount',v_policy.seller_net_amount::text,
+      'chain_id',v_policy.chain_id::text,'safe_address',v_policy.safe_address,
+      'token_contract',v_policy.token_contract,'seller_wallet',v_policy.seller_wallet,
+      'platform_wallet',v_policy.platform_wallet,'safe_nonce',v_policy.safe_nonce::text,
+      'status',v_policy.status,'updated_at',v_policy.updated_at::text),
+    'project',v_project,'buyer_profile',v_buyer_profile,'seller_profile',v_seller_profile,
+    'code_audit',v_code_audit,
+    'asset_manifest',v_asset_manifest
+  );
+end;
+$read$;
+
+revoke all on function public.w3m_read_deal_agreement_signing_snapshot(uuid)
+  from public, anon, authenticated;
+grant execute on function public.w3m_read_deal_agreement_signing_snapshot(uuid) to service_role;
+
+-- Fail closed if a caller attempts to register terms before a manifest exists.
+create or replace function public.w3m_register_deal_terms_version(
+  p_deal_id uuid, p_terms_hash text, p_canonical_terms jsonb
+)
+returns jsonb language plpgsql security definer set search_path = ''
+as $register$
+declare
+  v_deal public.deals%rowtype;
+  v_policy public.deal_release_policies%rowtype;
+  v_project public.projects%rowtype;
+  v_buyer public.profiles%rowtype;
+  v_seller public.profiles%rowtype;
+  v_current_terms jsonb;
+  v_latest public.w3m_deal_terms_versions%rowtype;
+  v_version public.w3m_deal_terms_versions%rowtype;
+  v_next_version bigint;
+  v_manifest public.w3m_deal_asset_manifest_drafts%rowtype;
+begin
+  if p_deal_id is null or p_terms_hash is null or length(p_terms_hash) <> 64
+     or p_terms_hash !~ '^[0-9a-f]+$' or p_canonical_terms is null
+     or jsonb_typeof(p_canonical_terms) <> 'object' then
+    raise exception 'Invalid deal terms registration request' using errcode = '22023';
+  end if;
+  select * into v_deal from public.deals where id = p_deal_id for update;
+  if not found then raise exception 'Deal not found' using errcode = 'P0002'; end if;
+  select * into v_policy from public.deal_release_policies where deal_id = p_deal_id for update;
+  if not found then raise exception 'Locked release policy not found' using errcode = 'P0002'; end if;
+  select * into v_manifest from public.w3m_deal_asset_manifest_drafts where deal_id = p_deal_id for update;
+  if not found then
+    raise exception 'A seller-defined signed asset manifest is required before agreement signing' using errcode = '23514';
+  end if;
+  select * into v_project from public.projects where id = v_deal.project_id;
+  select * into v_buyer from public.profiles where id = v_deal.buyer_id;
+  select * into v_seller from public.profiles where id = v_deal.seller_id;
+
+  if v_deal.buyer_id = v_deal.seller_id or v_deal.chain_id <> 56 or v_policy.chain_id <> 56
+     or lower(v_deal.safe_address) <> lower(v_policy.safe_address)
+     or lower(v_deal.token_contract) <> lower(v_policy.token_contract)
+     or v_policy.status not in ('locked','ready')
+     or v_project.owner_id <> v_deal.seller_id
+     or v_buyer.wallet_verified is distinct from true
+     or v_seller.wallet_verified is distinct from true
+     or v_buyer.wallet_address is null or v_seller.wallet_address is null
+     or lower(v_buyer.wallet_address) = lower(v_seller.wallet_address)
+     or v_buyer.wallet_verified_at is null or v_seller.wallet_verified_at is null
+     or v_buyer.wallet_verified_at > now() or v_seller.wallet_verified_at > now()
+     or lower(v_policy.seller_wallet) <> lower(v_seller.wallet_address) then
+    raise exception 'Deal is not eligible for immutable agreement signing' using errcode = '23514';
+  end if;
+
+  v_current_terms := public.w3m_current_deal_terms_json(p_deal_id);
+  if v_current_terms->'assetManifest' is null
+     or v_current_terms->'assetManifest' = 'null'::jsonb
+     or v_current_terms->'assetManifest' is distinct from v_manifest.manifest then
+    raise exception 'Current signed asset manifest is missing or inconsistent' using errcode = '23514';
+  end if;
+  if v_current_terms->'codeAudit' is null or v_current_terms->'codeAudit' = 'null'::jsonb then
+    raise exception 'A current complete Code Audit manifest is required before agreement signing' using errcode = '23514';
+  end if;
+  if p_canonical_terms is distinct from v_current_terms then
+    raise exception 'Submitted canonical terms do not match current locked database terms' using errcode = '23514';
+  end if;
+
+  select * into v_latest from public.w3m_deal_terms_versions
+   where deal_id = p_deal_id order by terms_version desc limit 1;
+  if found and v_latest.terms_hash = p_terms_hash
+     and v_latest.canonical_terms = v_current_terms then
+    return jsonb_build_object('deal_id',p_deal_id,'terms_version',v_latest.terms_version,
+      'terms_version_id',v_latest.id,'terms_hash',v_latest.terms_hash,'idempotent_replay',true);
+  end if;
+
+  v_next_version := coalesce(v_latest.terms_version,0) + 1;
+  insert into public.w3m_deal_terms_versions(
+    deal_id,terms_version,project_id,buyer_id,seller_id,chain_id,safe_address,terms_hash,canonical_terms
+  ) values (
+    p_deal_id,v_next_version,v_deal.project_id,v_deal.buyer_id,v_deal.seller_id,
+    56,v_deal.safe_address,p_terms_hash,v_current_terms
+  ) returning * into v_version;
+  return jsonb_build_object('deal_id',p_deal_id,'terms_version',v_version.terms_version,
+    'terms_version_id',v_version.id,'terms_hash',v_version.terms_hash,'idempotent_replay',false);
+end;
+$register$;
+
+revoke all on function public.w3m_register_deal_terms_version(uuid,text,jsonb)
+  from public, anon, authenticated, service_role;
+grant execute on function public.w3m_register_deal_terms_version(uuid,text,jsonb) to service_role;
+
+commit;
