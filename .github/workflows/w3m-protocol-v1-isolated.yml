@@ -493,6 +493,8 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/hardware-signer-interface.test.ts
       - name: Test W3M signing request lifecycle policy
         run: deno test supabase/functions/w3m-acquisition-verification/signing-request-lifecycle.test.ts
+      - name: Test admin AAL2 signing request boundary
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-request-handler.test.ts
       - name: Test Ethereum secp256k1 signature recovery
         run: deno test supabase/functions/w3m-acquisition-verification/ethereum-signature-adapter.test.ts
       - name: Test EIP-712 buyer and seller deal agreement signatures
