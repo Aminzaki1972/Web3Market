@@ -74,6 +74,8 @@ The read-only deployed source for both entrypoints matches the current `main` re
 
 One monitor limitation remains visible in its source: if the Safe deployment receipt is unavailable, the initial scan cursor falls back to `latest - 10000`. This can miss older funding transfers and should be replaced by a trusted deployment block or an explicit fail-closed state. The monitor should not be treated as exhaustive historical reconciliation until this is addressed.
 
+An isolated candidate fix was added on `w3m-v1-continuation-20261126`: the monitor now requires a successful deployment receipt, exact transaction-hash binding, and a canonical block-hash match before choosing its scan start. If any fact is unavailable, the monitor fails closed instead of guessing `latest - 10000`. A dedicated Deno test suite covers missing/failed/mismatched/non-canonical receipts and out-of-range heights. This candidate is not deployed to production; the active production monitor remains v49 until a separate approved rollout.
+
 ## Important deployment/source observation
 The active V1 Edge Function entrypoint contents were retrieved read-only. Their deployed imports reference immutable raw GitHub commit URLs rather than local relative paths; this is a deployment packaging pattern. The deployed entrypoint logic and the current repository entrypoint are not byte-for-byte identical because those import paths are rewritten/pinned. This inventory did not fully resolve every pinned dependency commit against the current main tree. A complete dependency-manifest reconciliation is still required before claiming exact deployment/source parity.
 
