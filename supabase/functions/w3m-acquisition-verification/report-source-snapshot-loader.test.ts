@@ -76,7 +76,7 @@ Deno.test("report source loader rejects missing or duplicate party acceptances",
   try { await loadW3MAcquisitionSourceSnapshot(mockClient(data), DEAL); } catch { rejected = true; }
   if (!rejected) throw new Error("missing seller acceptance was accepted");
   const duplicate = fixtures();
-  duplicate.w3m_deal_agreement_acceptances.push({ ...duplicate.w3m_deal_agreement_acceptances[0] });
+  duplicate.w3m_deal_agreement_acceptances.push({ deal_id: DEAL, terms_version_id: TERMS, party_role: "BUYER", party_id: BUYER, terms_hash: "terms-hash", wallet_address: WALLET_B, typed_data_digest: HASH, signature: SIGNATURE });
   rejected = false;
   try { await loadW3MAcquisitionSourceSnapshot(mockClient(duplicate), DEAL); } catch { rejected = true; }
   if (!rejected) throw new Error("duplicate party acceptance was accepted");
