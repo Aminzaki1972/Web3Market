@@ -23,6 +23,7 @@ export interface CreatedW3MSigningRequest {
   requestId: string;
   expiresAt: string;
   status: "PENDING";
+  challengeDigest: string;
 }
 
 export async function createW3MSigningRequestAtomically(
@@ -69,10 +70,11 @@ export async function createW3MSigningRequestAtomically(
 
   if (typeof requestId !== "string" || !UUID.test(requestId) ||
       typeof expiresAt !== "string" || !Number.isFinite(expiryMs) ||
+      typeof result.challenge_digest !== "string" || !SHA256.test(result.challenge_digest) ||
       status !== "PENDING" || expiryMs <= currentMs ||
       expiryMs > currentMs + MAX_LIFETIME_MS) {
     throw new Error("W3M signing request RPC returned an invalid or overlong request.");
   }
 
-  return { requestId, expiresAt, status: "PENDING" };
+  return { requestId, expiresAt, status: "PENDING", challengeDigest: result.challenge_digest.toLowerCase() };
 }
