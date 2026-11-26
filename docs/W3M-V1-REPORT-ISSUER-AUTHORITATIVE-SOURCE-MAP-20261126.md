@@ -1,0 +1,75 @@
+# W3M Protocol V1 — Report Issuer Authoritative Source Map
+Date: 2026-11-26
+Branch: `w3m-v1-continuation-20261126`
+Production project: `web3market` (`hzhqlexnhtukfljcvnyd`)
+Scope: read-only schema/source mapping for a future server-side issuer. No production writes or deployment.
+
+## 1. Current issuer boundary
+
+The repository contains an authenticated `handleW3MReportIssueRequest` handler and the pure issuance pipeline (`protocol-orchestrator.ts`, `verified-report-issuance.ts`, `protocol-service.ts`, and registry batch/persistence adapters). The handler accepts exactly one caller-controlled field: `deal_id`.
+
+The production Edge Function inventory contains no W3M report-issuer endpoint. Therefore, there is no live composition that currently connects the HTTP boundary to all authoritative source reads, provider verification, protected signing, atomic persistence, and read-back verification.
+
+The endpoint must not accept browser-supplied evidence, audit IDs, commit SHAs, user identities, wallets, terms hashes, payment statuses, asset events, signer IDs, signatures, or settlement flags.
+
+## 2. Read-only verified production source map
+
+The following column mappings were read from `information_schema.columns` in production on 2026-11-26. They establish that the source fields exist; they do not prove that a future loader already reads them correctly.
+
+| Evidence requirement | Candidate authoritative records | Required server-side validation |
+|---|---|---|
+| Deal and parties | `deals`, `projects`, `profiles` | Bind deal UUID, project UUID, buyer UUID, seller UUID, current status, project owner, and verified wallet identities. Never use browser values as authority. |
+| Canonical terms | `w3m_deal_terms_versions`, `w3m_deal_agreement_acceptances` | Load the latest immutable terms version for the deal; verify project/buyer/seller/chain/Safe binding and both parties' accepted terms hash, typed-data digest, signature, and wallet. |
+| Exact Code Audit | `w3m_deal_code_audit_snapshots`, `code_audits`, `code_audit_files`, `code_audit_findings` | Use the deal-pinned audit ID and exact commit SHA; require completed audit; rebuild the complete deterministic manifest from paginated file/finding rows; compare manifest version/hash/counts with the immutable deal snapshot. |
+| Payment | `deals`, `blockchain_transactions` plus BNB Chain RPC | Treat database rows as bindings/cursors, not proof. Re-read the exact BNB transaction receipt, canonical block, chain ID 56, approved token, buyer-to-Safe Transfer, exact amount, confirmations, and Safe configuration. |
+| Delivery and buyer acceptance | `deals.delivery_status`, `delivery_submitted_at`, `delivery_data`, `delivery_accepted_at`, `delivery_rejected_at` | Require the exact agreed delivery state and explicit buyer acceptance. A timestamp alone is insufficient if the V1 acceptance flow requires a signed/recorded action. |
+| Dispute state | `deal_disputes`, `w3m_deal_dispute_decisions`, `deals.dispute_status` | A currently open or ambiguous dispute blocks PASS. Load the immutable decision and bind its deal, dispute, terms version/hash, outcome, and refund allocation where resolved. |
+| GitHub repository control | `projects.github_url`, `w3m_github_app_installations`, `w3m_github_app_installation_repositories` plus GitHub API | Resolve immutable GitHub repository/account IDs from trusted installation data; authenticate server-side; verify seller control and, after transfer, separately verify buyer control. Textual repository URL alone is not ownership evidence. |
+| Domain control | `projects.website_url`, `projects.domain_ownership`, `projects.domain_verification` plus NiceNIC API | Bind the exact agreed domain and registrar account; verify complete account-domain listing and active state. Registrar account membership is not necessarily registrant/legal ownership. Buyer control must be independently re-read after transfer. |
+| Optional on-chain revenue | Signed `w3m_deal_terms_versions.canonical_terms` scope plus BNB RPC evidence | Only require revenue verification if the immutable signed terms explicitly require it. Pin chain, token, recipient set, block window, and amount definition in those terms; do not infer the scope from mutable project financial fields. |
+| Report persistence and signer trust | `w3m_acquisition_reports`, `w3m_acquisition_evidence`, `w3m_acquisition_report_events`, `w3m_trusted_signer_key_status` | Persist one atomic immutable report/evidence/event batch, bind signer key ID to the trusted status view, then reload and verify the exact persisted report digest and latest version. |
+
+### Relevant observed table details
+
+- `deals` includes `safe_address`, `token_contract`, `expected_amount`, `payment_tx_hash`, `payment_status`, `delivery_status`, `delivery_data`, `delivery_accepted_at`, `dispute_status`, and `safe_deployment_tx_hash`.
+- `w3m_deal_terms_versions` includes `terms_version`, `project_id`, `buyer_id`, `seller_id`, `chain_id`, `safe_address`, `terms_hash`, and `canonical_terms`.
+- `w3m_deal_agreement_acceptances` includes `party_role`, `party_id`, `wallet_address`, `chain_id`, `safe_address`, `terms_hash`, `typed_data_digest`, `signature`, and `accepted_at`.
+- `w3m_deal_code_audit_snapshots` includes `audit_id`, `commit_sha`, `manifest_version`, `manifest_hash`, `file_count`, and `finding_count`.
+- `w3m_trusted_signer_key_status` exposes `key_id`, `algorithm`, `public_address`, validity interval, status, and revocation time.
+- Both legacy `acquisition_reports/evidence/events` and newer `w3m_acquisition_reports/evidence/events` tables exist. The W3M issuer must use the latter registry consistently; never mix row contracts across the two registries.
+
+## 3. Provider adapters: capability limits
+
+### GitHub
+The current `github-repository-adapter.ts` is read-only for ownership verification. It can fetch repository metadata and authenticated account identity, verify exact repository ID and personal-user owner ID, and require administrator permission. It deliberately does not perform the repository transfer. Organization-owned repositories return review-required because organization authority verification is not implemented in this adapter.
+
+The current adapter therefore does not, by itself, complete the seller-to-buyer transfer lifecycle. The runtime must not fabricate a buyer-control event from seller control or a pending transfer intent.
+
+### NiceNIC
+The current `nicenic-domain-adapter.ts` is read-only. It can verify registrar account membership through paginated domain listing and inspect domain status/hold/registrant-contact presence. It does not change registrant data, transfer a domain, change DNS, or initiate paid operations. Account membership is not conclusive legal registrant ownership; the issuer must preserve this limitation and fail closed where the agreed evidence standard is not met.
+
+### BNB
+The revenue adapter is read-only and checks ERC-20 Transfer evidence. It does not prove off-chain revenue or commercial purpose. The runtime must use only a revenue scope explicitly captured in the signed deal terms and must not convert a seller-entered revenue number into PASS without independent chain evidence.
+
+## 4. Important source gaps before runtime composition
+
+1. **Asset inventory binding:** `projects.assets` is JSONB and contains project-side asset metadata. The runtime still needs a typed mapping from the immutable signed `canonical_terms` to the exact mandatory asset IDs and provider identities. Do not treat mutable project JSON as the final deal asset list.
+2. **Revenue requirement:** no dedicated `require_revenue_verification` column was observed on `deals`. The requirement and its wallet/token/block scope must be derived from the immutable signed terms, or remain disabled.
+3. **GitHub transfer completion:** current repository adapter verifies ownership but deliberately does not execute transfer. A separate authorized transfer workflow and independent buyer-side verification are required before the aggregator can receive a valid buyer-control event.
+4. **Domain transfer completion:** current NiceNIC adapter is read-only and does not establish a completed buyer transfer. Do not treat seller account membership as buyer acceptance.
+5. **Payment provenance:** a row in `blockchain_transactions` is not sufficient by itself; the canonical BNB receipt and exact Transfer facts must be independently verified.
+6. **Key custody:** `w3m_trusted_signer_key_status` stores public trust metadata, not a protected signing key service. No private key may be placed in source, browser code, logs, or ordinary Edge Function configuration.
+7. **Operational ownership:** no key-custody service or operational owner has been selected. Until that explicit security gate is closed, the signer adapter remains disabled and no live issuer is deployed.
+
+## 5. Safe implementation sequence
+
+1. Implement and test a read-only server-side deal/terms/audit/payment/dispute snapshot loader with strict schema mapping and consistent deal/project/party bindings.
+2. Implement provider evidence composition only for capabilities that the existing adapters can actually prove; represent unsupported transfer states as INCOMPLETE or REVIEW_REQUIRED.
+3. Add a server-only issuer Edge Function entrypoint around the existing authenticated request handler, but keep report signing unavailable until a protected signer service and operational owner are explicitly established.
+4. Test fake DB/provider/signer boundaries, stale evidence, cross-deal evidence, wrong commit, payment mismatch, dispute open, incomplete asset transfer, and registry read-back mismatch.
+5. Perform a non-production BNB testnet lifecycle only after the isolated CI suite passes and key custody is resolved.
+6. Keep production deployment, secrets, database writes, Safe operations, and funds outside this work until a separately approved release.
+
+## 6. Non-actions
+
+This document did not read or expose secrets, create signing keys, select a key-custody vendor, write production data, apply migrations, deploy Edge Functions, change GitHub App permissions, call registrar transfer APIs, sign transactions, or move funds.
