@@ -117,6 +117,36 @@ Deno.test("aggregator rejects transfer confirmation without independent buyer ow
   if (!rejected) throw new Error("Transfer confirmation alone must not prove buyer ownership.");
 });
 
+Deno.test("aggregator rejects buyer identity inferred only from transfer destination", async () => {
+  let rejected = false;
+  try {
+    await aggregateAcquisitionEvidence(input({
+      buyerControlEvent: providerEvent("github", "BUYER", {
+        currentOwnerIdentity: undefined,
+        toIdentity: BUYER,
+      }),
+    }));
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) throw new Error("Transfer destination identity must not substitute for current owner observation.");
+});
+
+Deno.test("aggregator rejects seller identity inferred only from transfer destination", async () => {
+  let rejected = false;
+  try {
+    await aggregateAcquisitionEvidence(input({
+      sellerControlEvent: providerEvent("github", "SELLER", {
+        currentOwnerIdentity: undefined,
+        toIdentity: SELLER,
+      }),
+    }));
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) throw new Error("Transfer destination identity must not substitute for seller ownership observation.");
+});
+
 Deno.test("aggregator rejects provider evidence bound to another deal", async () => {
   let rejected = false;
   try {
