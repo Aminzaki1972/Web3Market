@@ -25,6 +25,7 @@ on:
       - "supabase/tests/w3m-protocol-v1-dispute-decisions.test.sql"
       - "docs/legal/**"
       - "supabase/migrations/20261115010000_w3m_protocol_v1_bind_legal_agreement_document.sql"
+      - "supabase/migrations/20261126010000_w3m_v1_signed_asset_manifest.sql"
       - "supabase/functions/w3m-protocol-v1-finalize-safe-release/**"
       - "supabase/functions/w3m-protocol-v1-deal-agreement/**"
       - "supabase/functions/w3m-protocol-v1-prepare-deal-release/**"
