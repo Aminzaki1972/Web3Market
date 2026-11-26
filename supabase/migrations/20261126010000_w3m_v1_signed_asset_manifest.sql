@@ -446,7 +446,7 @@ begin
 
     select count(*) into v_seller_event_count
       from public.w3m_acquisition_evidence e,
-           jsonb_array_elements(e.details->'eventSequence') ev
+           jsonb_array_elements(e.details->'eventSequence') as seq(ev)
      where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
        and e.details->>'assetId' = v_asset->>'assetId'
        and ev->>'eventType' = 'SELLER_CONTROL_VERIFIED'
@@ -456,7 +456,7 @@ begin
 ;
     select count(*) into v_request_event_count
       from public.w3m_acquisition_evidence e,
-           jsonb_array_elements(e.details->'eventSequence') ev
+           jsonb_array_elements(e.details->'eventSequence') as seq(ev)
      where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
        and e.details->>'assetId' = v_asset->>'assetId'
        and ev->>'eventType' = 'TRANSFER_REQUESTED'
@@ -464,7 +464,7 @@ begin
        and ev->>'toIdentity' = v_asset->>'buyerIdentity';
     select count(*) into v_confirmed_event_count
       from public.w3m_acquisition_evidence e,
-           jsonb_array_elements(e.details->'eventSequence') ev
+           jsonb_array_elements(e.details->'eventSequence') as seq(ev)
      where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
        and e.details->>'assetId' = v_asset->>'assetId'
        and ev->>'eventType' = 'TRANSFER_CONFIRMED'
@@ -472,7 +472,7 @@ begin
        and ev->>'toIdentity' = v_asset->>'buyerIdentity';
     select count(*) into v_buyer_event_count
       from public.w3m_acquisition_evidence e,
-           jsonb_array_elements(e.details->'eventSequence') ev
+           jsonb_array_elements(e.details->'eventSequence') as seq(ev)
      where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
        and e.details->>'assetId' = v_asset->>'assetId'
        and ev->>'eventType' = 'BUYER_CONTROL_VERIFIED'
