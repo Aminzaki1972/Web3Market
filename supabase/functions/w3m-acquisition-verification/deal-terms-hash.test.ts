@@ -144,13 +144,14 @@ Deno.test("deal terms hash changes when a signed mandatory asset changes", async
 
 Deno.test("deal terms hash rejects missing, optional-only, or party-mismatched asset manifests", async () => {
   const base = snapshot();
+  const manifest = base.assetManifest as { schemaVersion: 1; assets: Array<Record<string, unknown>> };
   await assertRejects(() => computeDealTermsHash({ ...base, assetManifest: null }));
   await assertRejects(() => computeDealTermsHash({
     ...base,
-    assetManifest: { schemaVersion: 1, assets: [{ ...base.assetManifest.assets[0], mandatory: false }] },
+    assetManifest: { schemaVersion: 1, assets: [{ ...manifest.assets[0], mandatory: false }] },
   }));
   await assertRejects(() => computeDealTermsHash({
     ...base,
-    assetManifest: { schemaVersion: 1, assets: [{ ...base.assetManifest.assets[0], sellerIdentity: "attacker" }] },
+    assetManifest: { schemaVersion: 1, assets: [{ ...manifest.assets[0], sellerIdentity: "attacker" }] },
   }));
 });
