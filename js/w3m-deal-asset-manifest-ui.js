@@ -110,7 +110,7 @@
       item.assetId === assetId && item.evidenceType === type
     ) || null;
   }
-  function isCurrentPassReport() {
+  function isLatestUnexpiredPassReport() {
     const report = readResult?.report;
     return report?.status === "PASS" &&
       typeof report.expiresAt === "string" &&
@@ -121,7 +121,7 @@
     const transfer = evidenceFor(asset.assetId, "ASSET_TRANSFER");
     const evidenceCurrent = (item) => typeof item?.validUntil === "string" &&
       Date.parse(item.validUntil) > Date.now();
-    const verified = isCurrentPassReport() &&
+    const verified = isLatestUnexpiredPassReport() &&
       ownership?.result === "PASS" && ownership.sellerControlVerified === true &&
       transfer?.result === "PASS" && transfer.buyerControlVerified === true &&
       evidenceCurrent(ownership) && evidenceCurrent(transfer) &&
@@ -166,7 +166,7 @@
     const report = readResult?.report;
     const reportText = report
       ? "Latest acquisition report: " + report.status + " · version " + report.reportVersion +
-        (isCurrentPassReport() ? " · current" : " · not current")
+        (isLatestUnexpiredPassReport() ? " · current" : " · not current")
       : "No acquisition report has been issued for this asset inventory yet.";
     const reportNote = document.createElement("div");
     reportNote.className = "info";
