@@ -189,7 +189,8 @@ export async function loadW3MAcquisitionSourceSnapshot(
   }
 
   return {
-    deal, project, buyerProfile, sellerProfile, termsVersion, acceptances,
+    deal, project, buyerProfile, sellerProfile, termsVersion,
+    assetManifest, assetTransferDefinitions, acceptances,
     auditSnapshot, disputes, disputeDecisions, paymentTransactions,
     sourcePolicy: {
       databaseRowsAreBindingsNotProof: true,
