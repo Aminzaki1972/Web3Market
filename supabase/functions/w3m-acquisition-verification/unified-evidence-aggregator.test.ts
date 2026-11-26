@@ -96,9 +96,25 @@ Deno.test("aggregator joins trusted GitHub evidence with the acquisition decisio
 Deno.test("aggregator accepts registrar seller and buyer control evidence", async () => {
   const result = await aggregateAcquisitionEvidence(input({
     sellerControlEvent: providerEvent("nicenic", "SELLER"),
-    buyerControlEvent: providerEvent("nicenic", "BUYER", { eventType: "TRANSFER_CONFIRMED" }),
+    buyerControlEvent: providerEvent("nicenic", "BUYER"),
   }));
   if (result.decision.status !== "PASS") throw new Error("Expected registrar evidence to pass.");
+});
+
+Deno.test("aggregator rejects transfer confirmation without independent buyer ownership observation", async () => {
+  let rejected = false;
+  try {
+    await aggregateAcquisitionEvidence(input({
+      buyerControlEvent: providerEvent("nicenic", "BUYER", {
+        eventType: "TRANSFER_CONFIRMED",
+        currentOwnerIdentity: undefined,
+        toIdentity: BUYER,
+      }),
+    }));
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) throw new Error("Transfer confirmation alone must not prove buyer ownership.");
 });
 
 Deno.test("aggregator rejects provider evidence bound to another deal", async () => {
