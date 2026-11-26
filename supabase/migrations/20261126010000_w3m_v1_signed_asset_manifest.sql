@@ -62,8 +62,10 @@ begin
 
   for v_asset in select value from jsonb_array_elements(p_manifest->'assets')
   loop
-    if jsonb_typeof(v_asset) <> 'object'
-       or exists (
+    if jsonb_typeof(v_asset) <> 'object' then
+      raise exception 'W3M asset manifest entry must be an object' using errcode = '22023';
+    end if;
+    if exists (
          select 1 from jsonb_object_keys(v_asset) as keys(key)
          where key not in ('assetId','kind','provider','providerAssetRef','sellerIdentity','buyerIdentity','mandatory')
        )
