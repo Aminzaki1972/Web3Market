@@ -97,6 +97,8 @@ export async function loadW3MAcquisitionSourceSnapshot(
   const termsVersion = row(termsResult.data, "latest immutable deal terms");
   const termsVersionId = text(termsVersion.id, "terms version ID");
   const termsHash = text(termsVersion.terms_hash, "terms hash");
+  const canonicalTerms = row(termsVersion.canonical_terms, "canonical deal terms");
+  const canonicalAudit = row(canonicalTerms.codeAudit, "canonical Code Audit binding");
   if (!UUID.test(termsVersionId) ||
       text(termsVersion.deal_id, "terms deal ID") !== dealId ||
       text(termsVersion.project_id, "terms project ID") !== projectId ||
@@ -140,7 +142,15 @@ export async function loadW3MAcquisitionSourceSnapshot(
           text(snapshot.project_id, "audit snapshot project ID") !== projectId ||
           !UUID.test(text(snapshot.audit_id, "audit snapshot audit ID")) ||
           text(snapshot.manifest_version, "audit manifest version") !== "w3m-audit-manifest-v1" ||
-          !/^[0-9a-f]{64}$/i.test(text(snapshot.manifest_hash, "audit manifest hash"))) {
+          !/^[0-9a-f]{64}$/i.test(text(snapshot.manifest_hash, "audit manifest hash")) ||
+          text(snapshot.audit_id, "snapshot audit ID") !== text(canonicalAudit.auditId, "terms audit ID") ||
+          text(snapshot.commit_sha, "snapshot commit SHA").toLowerCase() !== text(canonicalAudit.commitSha, "terms audit commit SHA").toLowerCase() ||
+          text(snapshot.manifest_hash, "snapshot manifest hash").toLowerCase() !== text(canonicalAudit.auditEvidenceHash, "terms audit manifest hash").toLowerCase() ||
+          text(snapshot.repository_owner, "snapshot repository owner").toLowerCase() !== text(canonicalAudit.repositoryOwner, "terms repository owner").toLowerCase() ||
+          text(snapshot.repository_name, "snapshot repository name").toLowerCase() !== text(canonicalAudit.repositoryName, "terms repository name").toLowerCase() ||
+          text(snapshot.repository_url, "snapshot repository URL").toLowerCase() !== text(canonicalAudit.repositoryUrl, "terms repository URL").toLowerCase() ||
+          Date.parse(text(snapshot.completed_at, "snapshot audit completion time")) !== Date.parse(text(canonicalAudit.completedAt, "terms audit completion time")) ||
+          text(snapshot.audit_type, "snapshot audit type") !== text(canonicalAudit.auditType, "terms audit type")) {
         throw new Error("W3M Code Audit snapshot is not bound to this deal/project or has an invalid manifest.");
       }
       return snapshot;
