@@ -155,7 +155,7 @@ begin
   select * into v_deal from public.deals d where d.id = p_deal_id for update;
   if not found then raise exception 'Deal not found' using errcode = 'P0002'; end if;
   select * into v_project from public.projects p where p.id = v_deal.project_id;
-  if not found or v_deal.seller_id <> p_actor_id or v_project.owner_id <> p_actor_id then
+  if not found or v_deal.seller_id is distinct from p_actor_id or v_project.owner_id is distinct from p_actor_id then
     raise exception 'Only the current verified deal seller may edit the asset manifest' using errcode = '42501';
   end if;
 
