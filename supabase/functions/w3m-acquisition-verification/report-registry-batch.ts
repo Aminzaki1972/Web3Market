@@ -74,6 +74,16 @@ export interface RegistryBatch {
   digestToSign: string;
 }
 
+export type UnsignedRegistryReportRow = Omit<RegistryReportRow, "signer_key_id" | "report_signature">;
+
+export interface UnsignedRegistryBatch {
+  report: UnsignedRegistryReportRow;
+  evidence: RegistryEvidenceRow[];
+  events: RegistryEventRow[];
+  canonicalEnvelope: Record<string, unknown>;
+  digestToSign: string;
+}
+
 export interface RegistryBatchInput {
   reportId: string;
   evidenceRowIds: string[];
@@ -105,10 +115,9 @@ function validDate(value: string, label: string): number {
   return parsed;
 }
 
-export async function buildSignedRegistryBatch(
+export async function buildUnsignedRegistryBatch(
   input: RegistryBatchInput,
-  signDigest: (digestHex: string) => Promise<RegistrySigner>,
-): Promise<RegistryBatch> {
+): Promise<UnsignedRegistryBatch> {
   requireText(input.reportId, "Report ID");
   if (!UUID.test(input.reportId)) throw new Error("Report ID must be a UUID.");
   if (!Number.isSafeInteger(input.reportVersion) || input.reportVersion < 1) {
@@ -174,13 +183,7 @@ export async function buildSignedRegistryBatch(
   const envelope = builtEnvelope.envelope as unknown as Record<string, unknown>;
 
   const digestToSign = builtEnvelope.reportHash;
-  const signer = await signDigest(digestToSign);
-  requireText(signer.signerKeyId, "Signer key ID");
-  if (!SIGNATURE_65_BYTE.test(signer.signature)) {
-    throw new Error("Signer must return a 65-byte ECDSA signature in 0x-prefixed hex.");
-  }
-
-  const report: RegistryReportRow = {
+  const report: UnsignedRegistryReportRow = {
     id: input.reportId,
     deal_id: input.decision.dealId,
     project_id: input.decision.projectId,
@@ -193,8 +196,6 @@ export async function buildSignedRegistryBatch(
     evidence_hash: input.decision.evidenceHash,
     report_hash: digestToSign,
     report_payload: envelope,
-    signer_key_id: signer.signerKeyId,
-    report_signature: signer.signature,
     issued_at: input.issuedAt,
     expires_at: input.expiresAt,
   };
@@ -261,5 +262,25 @@ export async function buildSignedRegistryBatch(
     events,
     canonicalEnvelope: envelope,
     digestToSign,
+  };
+}
+
+export async function buildSignedRegistryBatch(
+  input: RegistryBatchInput,
+  signDigest: (digestHex: string) => Promise<RegistrySigner>,
+): Promise<RegistryBatch> {
+  const unsigned = await buildUnsignedRegistryBatch(input);
+  const signer = await signDigest(unsigned.digestToSign);
+  requireText(signer.signerKeyId, "Signer key ID");
+  if (!SIGNATURE_65_BYTE.test(signer.signature)) {
+    throw new Error("Signer must return a 65-byte ECDSA signature in 0x-prefixed hex.");
+  }
+  return {
+    ...unsigned,
+    report: {
+      ...unsigned.report,
+      signer_key_id: signer.signerKeyId,
+      report_signature: signer.signature,
+    },
   };
 }
