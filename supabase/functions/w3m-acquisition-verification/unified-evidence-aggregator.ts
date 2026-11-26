@@ -62,9 +62,12 @@ function eventToEvidence(
     throw new Error(expected.phase + " provider control event is required.");
   }
 
+  // A transfer request/confirmation proves workflow progress, not current buyer ownership.
+  // Only a separate authoritative provider observation of the buyer as current owner
+  // may satisfy the acquisition ownership gate.
   const expectedEventTypeValid = expected.phase === "SELLER"
     ? event.eventType === "SELLER_CONTROL_VERIFIED"
-    : event.eventType === "BUYER_CONTROL_VERIFIED" || event.eventType === "TRANSFER_CONFIRMED";
+    : event.eventType === "BUYER_CONTROL_VERIFIED";
 
   if (
     event.dealId !== expected.dealId ||
@@ -87,7 +90,7 @@ function eventToEvidence(
     throw new Error(expected.phase + " provider event is invalid, stale, or bound to another deal/project/asset.");
   }
 
-  const verifiedOwnerIdentity = event.currentOwnerIdentity ?? event.toIdentity;
+  const verifiedOwnerIdentity = event.currentOwnerIdentity;
   if (verifiedOwnerIdentity !== expected.identity) {
     throw new Error(expected.phase + " provider event does not prove the expected account identity.");
   }
