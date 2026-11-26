@@ -44,6 +44,7 @@ function snapshot(overrides:Record<string,unknown>={}) {
   deal_safe_address:SAFE,deal_token_contract:"0x55d398326f99059ff775485246999027b3197955",
   payment_status:"confirmed",payment_tx_hash:"0x"+"b".repeat(64),delivery_status:"accepted",
   buyer_approved_at:"2026-11-05T00:00:00Z",dispute_status:"none",release_tx_hash:null,
+  asset_manifest:{schemaVersion:1,assets:[{assetId:"repo-main",kind:"GITHUB_REPOSITORY",provider:"github",providerAssetRef:"https://github.com/Aminzaki1972/Web3Market",sellerIdentity:"74000000-0000-4000-8000-000000000004",buyerIdentity:"73000000-0000-4000-8000-000000000003",mandatory:true}]},
   code_audit:{auditId:AUDIT,repositoryOwner:"Aminzaki1972",
    repositoryName:"Web3Market",repositoryUrl:"https://github.com/Aminzaki1972/Web3Market",
    commitSha:COMMIT,auditType:"complete",completedAt:"2026-11-05T00:00:00Z",auditEvidenceHash:auditManifest.digest},
