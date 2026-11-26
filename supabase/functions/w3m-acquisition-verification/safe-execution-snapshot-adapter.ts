@@ -4,6 +4,7 @@ import type { W3MRpcClient } from "./supabase-rpc-adapter.ts";
 import { canonicalJson } from "./decision-engine.ts";
 import { computeDealTermsHash } from "./deal-terms-hash.ts";
 import type { DealCodeAuditBinding } from "./deal-code-audit-binding.ts";
+import { canonicalizeSignedAssetManifest, type CanonicalSignedAssetManifest } from "./signed-asset-manifest.ts";
 import {
   verifyDealTermsAcceptanceSignature,
   type DealAgreementPartyRole,
@@ -69,6 +70,7 @@ export interface SafeExecutionDatabaseSnapshot {
   termsVersion: SafeExecutionSnapshotTermsVersion | null;
   agreementAcceptances: SafeExecutionSnapshotAgreementAcceptance[];
   codeAudit: DealCodeAuditBinding;
+  assetManifest: CanonicalSignedAssetManifest;
   dispute: Record<string, unknown> | null;
   disputeDecision: Record<string, unknown> | null;
   blockers: string[];
@@ -119,11 +121,25 @@ export async function loadSafeExecutionDatabaseSnapshot(
   phase: "SIGN" | "EXECUTE" = "EXECUTE",
 ): Promise<SafeExecutionDatabaseSnapshot> {
   if (!UUID.test(dealId)) throw new Error("A valid deal UUID is required.");
-  const { data, error } = await client.rpc("w3m_read_safe_execution_snapshot", {
-    p_deal_id: dealId,
-  });
+  const [snapshotResult, manifestResult] = await Promise.all([
+    client.rpc("w3m_read_safe_execution_snapshot", { p_deal_id: dealId }),
+    client.rpc("w3m_read_dealroom_terms_snapshot", { p_deal_id: dealId }),
+  ]);
+  const { data, error } = snapshotResult;
   if (error) throw new Error("Safe execution snapshot RPC failed.");
   if (data === null) throw new Error("Deal was not found.");
+  if (manifestResult.error || !Array.isArray(manifestResult.data) ||
+      manifestResult.data.length !== 1) {
+    throw new Error("Current signed asset manifest snapshot is missing or ambiguous.");
+  }
+  const manifestRow = object(manifestResult.data[0], "current signed asset manifest row");
+  if (text(manifestRow.deal_id, "manifest deal ID") !== dealId) {
+    throw new Error("Current signed asset manifest is bound to another deal.");
+  }
+  const currentAssetManifest = canonicalizeSignedAssetManifest(manifestRow.asset_manifest, {
+    sellerId: text(manifestRow.seller_id, "manifest seller ID"),
+    buyerId: text(manifestRow.buyer_id, "manifest buyer ID"),
+  });
   const root = object(data, "response");
   const deal = object(root.deal, "deal");
   const policy = object(root.policy, "policy");
@@ -284,6 +300,13 @@ export async function loadSafeExecutionDatabaseSnapshot(
     }
     const canonicalTerms = object(row.canonical_terms, "canonical terms");
     const agreementDocument = object(canonicalTerms.agreementDocument, "pinned legal agreement document");
+    const signedAssetManifest = canonicalizeSignedAssetManifest(canonicalTerms.assetManifest, {
+      sellerId: text(deal.seller_id, "deal seller ID"),
+      buyerId: text(deal.buyer_id, "deal buyer ID"),
+    });
+    if (canonicalJson(signedAssetManifest) !== canonicalJson(currentAssetManifest)) {
+      throw new Error("Current asset manifest changed after signing; both parties must accept a new terms version.");
+    }
     if (agreementDocument.documentId !== "W3M-AGREEMENT" || agreementDocument.version !== "1.0" ||
         agreementDocument.locale !== "ar" || agreementDocument.sha256 !== "721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531") {
       throw new Error("Canonical terms do not contain the exact approved W3M V1 legal agreement.");
@@ -325,7 +348,7 @@ export async function loadSafeExecutionDatabaseSnapshot(
       safeAddress: text(deal.safe_address, "deal Safe address"),
       tokenContract: text(deal.token_contract, "deal token contract"),
       codeAudit,
-      assetManifest: canonicalTerms.assetManifest,
+      assetManifest: currentAssetManifest,
       policy: {
         dealAmount: exactDecimal(policy.deal_amount, "policy deal amount"),
         feePercent: exactDecimal(policy.fee_percent, "policy fee percent"),
@@ -482,6 +505,7 @@ export async function loadSafeExecutionDatabaseSnapshot(
     termsVersion,
     agreementAcceptances,
     codeAudit,
+    assetManifest: currentAssetManifest,
     dispute,
     disputeDecision,
     blockers: [...new Set(blockers)],
