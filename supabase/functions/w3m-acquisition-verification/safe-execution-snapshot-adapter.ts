@@ -325,6 +325,7 @@ export async function loadSafeExecutionDatabaseSnapshot(
       safeAddress: text(deal.safe_address, "deal Safe address"),
       tokenContract: text(deal.token_contract, "deal token contract"),
       codeAudit,
+      assetManifest: canonicalTerms.assetManifest,
       policy: {
         dealAmount: exactDecimal(policy.deal_amount, "policy deal amount"),
         feePercent: exactDecimal(policy.fee_percent, "policy fee percent"),
