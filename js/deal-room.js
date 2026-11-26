@@ -65,8 +65,7 @@
   return true;
  };
 
- if(!await loadDeal()){if(!deal){root.innerHTML='<div class="status">Deal information is unavailable.</div>';return}}
- // NDA is a pre-room access gate. The server verifies the seller's offer acceptance and both wallet signatures.
+ // NDA is checked before loading deal details, messages, assets, or actions.
  try{
   const ndaGate=await sb.functions.invoke('w3m-mutual-nda',{body:{action:'status',deal_id:dealId}});
   if(ndaGate.error||!ndaGate.data?.ok||ndaGate.data.unlocked!==true){
@@ -78,6 +77,7 @@
   root.innerHTML='<div class="status warn">NDA verification is temporarily unavailable. Deal Room access remains locked; please retry shortly.</div>';
   return;
  }
+ if(!await loadDeal()){if(!deal){root.innerHTML='<div class="status">Deal information is unavailable.</div>';return}}
  function renderDealWalletState(){
   const status=document.querySelector('#dealWalletStatus'),btn=document.querySelector('#dealConnectWallet');
   if(!status||!btn)return;
