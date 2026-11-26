@@ -407,8 +407,7 @@ begin
   if new.report_payload->>'status' is distinct from 'PASS' then
     return new;
   end if;
-  if new.deal_id is null or new.deal_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
- then
+  if new.deal_id is null or new.deal_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
     raise exception 'W3M PASS report must reference a UUID deal for signed asset validation'
       using errcode = '23514';
   end if;
@@ -465,8 +464,7 @@ begin
        and ev->>'eventType' = 'SELLER_CONTROL_VERIFIED'
        and ev->>'currentOwnerIdentity' = v_asset->>'sellerIdentity'
        and ev->>'sourceProvider' = v_asset->>'provider'
-       and ev->>'proofHash' ~ '^[0-9a-f]{64}
-;
+       and ev->>'proofHash' ~ '^[0-9a-f]{64}$';
     select count(*) into v_request_event_count
       from public.w3m_acquisition_evidence e,
            jsonb_array_elements(e.details->'eventSequence') as seq(ev)
@@ -491,8 +489,7 @@ begin
        and ev->>'eventType' = 'BUYER_CONTROL_VERIFIED'
        and ev->>'currentOwnerIdentity' = v_asset->>'buyerIdentity'
        and ev->>'sourceProvider' = v_asset->>'provider'
-       and ev->>'proofHash' ~ '^[0-9a-f]{64}
-;
+       and ev->>'proofHash' ~ '^[0-9a-f]{64}$';
     if v_seller_event_count < 1 or v_request_event_count < 1
        or v_confirmed_event_count < 1 or v_buyer_event_count < 1 then
       raise exception 'W3M PASS report asset evidence lacks the full transfer and independent buyer-control event sequence'
