@@ -198,12 +198,17 @@ security definer
 set search_path = ''
 as $$
   select exists (
-    select 1 from public.w3m_nda_offer_acceptances a
-    where a.deal_id = p_deal_id
-  ) and (
-    select count(*) from public.w3m_nda_signatures s
-    where s.deal_id = p_deal_id
-  ) = 2;
+    select 1 from public.deals d
+    where d.id = p_deal_id and d.nda_required is false
+  ) or (
+    exists (
+      select 1 from public.w3m_nda_offer_acceptances a
+      where a.deal_id = p_deal_id
+    ) and (
+      select count(*) from public.w3m_nda_signatures s
+      where s.deal_id = p_deal_id
+    ) = 2
+  );
 $$;
 
 revoke all on function public.w3m_nda_accept_offer(uuid,uuid) from public, anon, authenticated;
