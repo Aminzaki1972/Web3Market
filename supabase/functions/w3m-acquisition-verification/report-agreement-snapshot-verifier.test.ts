@@ -33,12 +33,12 @@ function fixture() {
     dealId: DEAL, projectId: PROJECT, buyerId: BUYER, sellerId: SELLER, safeAddress: SAFE,
     termsHash: TERMS_HASH, agreementDocumentVersion: "1.0", agreementDocumentHash: DOC_HASH,
     termsVersion: "4", partyRole: "buyer",
-  }), 1);
+  }).slice(2), 1);
   const seller = sign(computeDealTermsAcceptanceDigest({
     dealId: DEAL, projectId: PROJECT, buyerId: BUYER, sellerId: SELLER, safeAddress: SAFE,
     termsHash: TERMS_HASH, agreementDocumentVersion: "1.0", agreementDocumentHash: DOC_HASH,
     termsVersion: "4", partyRole: "seller",
-  }), 2);
+  }).slice(2), 2);
   const acceptances = [
     { id: "76000000-0000-4000-8000-000000000006", deal_id: DEAL, terms_version_id: TERMS, terms_version: 4, party_role: "BUYER", party_id: BUYER, chain_id: 56, safe_address: SAFE, terms_hash: TERMS_HASH, wallet_address: buyer.wallet, typed_data_digest: computeDealTermsAcceptanceDigest({ dealId: DEAL, projectId: PROJECT, buyerId: BUYER, sellerId: SELLER, safeAddress: SAFE, termsHash: TERMS_HASH, agreementDocumentVersion: "1.0", agreementDocumentHash: DOC_HASH, termsVersion: "4", partyRole: "buyer" }), signature: buyer.signature, accepted_at: "2026-11-25T10:00:00.000Z" },
     { id: "77000000-0000-4000-8000-000000000007", deal_id: DEAL, terms_version_id: TERMS, terms_version: 4, party_role: "SELLER", party_id: SELLER, chain_id: 56, safe_address: SAFE, terms_hash: TERMS_HASH, wallet_address: seller.wallet, typed_data_digest: computeDealTermsAcceptanceDigest({ dealId: DEAL, projectId: PROJECT, buyerId: BUYER, sellerId: SELLER, safeAddress: SAFE, termsHash: TERMS_HASH, agreementDocumentVersion: "1.0", agreementDocumentHash: DOC_HASH, termsVersion: "4", partyRole: "seller" }), signature: seller.signature, accepted_at: "2026-11-25T11:00:00.000Z" },
