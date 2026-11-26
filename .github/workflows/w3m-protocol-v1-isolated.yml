@@ -317,6 +317,8 @@ jobs:
             supabase/functions/w3m-acquisition-verification/persisted-report-guard.test.ts \
             supabase/functions/w3m-acquisition-verification/deal-terms-hash.ts \
             supabase/functions/w3m-acquisition-verification/deal-terms-hash.test.ts \
+            supabase/functions/w3m-acquisition-verification/signed-asset-manifest.ts \
+            supabase/functions/w3m-acquisition-verification/signed-asset-manifest.test.ts \
             supabase/functions/w3m-acquisition-verification/deal-code-audit-binding.ts \
             supabase/functions/w3m-acquisition-verification/deal-code-audit-binding.test.ts \
             supabase/functions/w3m-acquisition-verification/code-audit-evidence-selector.ts \
@@ -521,6 +523,8 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/persisted-report-guard.test.ts
       - name: Test canonical deal terms hashing
         run: deno test supabase/functions/w3m-acquisition-verification/deal-terms-hash.test.ts
+      - name: Test signed asset manifest canonicalization
+        run: deno test supabase/functions/w3m-acquisition-verification/signed-asset-manifest.test.ts
       - name: Test immutable deal Code Audit binding boundary
         run: deno test supabase/functions/w3m-acquisition-verification/deal-code-audit-binding.test.ts
       - name: Test manifest-backed Code Audit evidence selection
