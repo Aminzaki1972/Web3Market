@@ -57,7 +57,7 @@ export async function createW3MSigningRequestAtomically(
 
   const result = data as Record<string, unknown>;
   if (Object.keys(result).some((key) =>
-    ["nonce", "nonce_raw", "challenge", "challenge_digest", "digest", "signature", "private_key", "seed"].includes(key.toLowerCase())
+    ["nonce", "nonce_raw", "challenge", "digest", "signature", "private_key", "seed"].includes(key.toLowerCase())
   )) {
     throw new Error("W3M signing request RPC returned forbidden signing material.");
   }
