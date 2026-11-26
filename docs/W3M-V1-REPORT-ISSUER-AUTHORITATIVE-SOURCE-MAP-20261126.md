@@ -73,3 +73,24 @@ The revenue adapter is read-only and checks ERC-20 Transfer evidence. It does no
 ## 6. Non-actions
 
 This document did not read or expose secrets, create signing keys, select a key-custody vendor, write production data, apply migrations, deploy Edge Functions, change GitHub App permissions, call registrar transfer APIs, sign transactions, or move funds.
+
+
+## 6. Read-only source snapshot loader added on the isolated continuation branch
+
+Added:
+- `supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.ts`
+- `supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.test.ts`
+
+The loader accepts only a deal UUID and reads the authoritative deal, project, buyer/seller profiles, latest immutable terms version, both party acceptances, latest independent Code Audit snapshot, dispute rows/decisions, and deal-bound blockchain transaction rows.
+
+It rejects missing/ambiguous source rows, cross-deal/project/party bindings, duplicate or missing buyer/seller acceptances, acceptance records for a different terms hash, and malformed audit snapshot identities.
+
+Important boundary:
+- This is a read-only source-row loader, not a complete evidence verifier.
+- Database payment rows remain lookup/binding material; canonical BNB Chain receipts must still be independently checked.
+- EIP-712 acceptances must still undergo cryptographic recovery against the current verified profile wallets and the immutable terms digest.
+- GitHub/NiceNIC seller and buyer control events must still be fetched and independently verified by provider adapters.
+- The loader does not derive a PASS decision, invoke the signer, persist a report, or authorize settlement.
+- It is not yet wired into a deployed Edge Function. No production schema, function, key, Safe, or funds were changed.
+
+The isolated workflow now type-checks this loader and includes its dedicated Deno test step. The final CI conclusion for the latest code commit must be read from GitHub Actions before marking this component validated.
