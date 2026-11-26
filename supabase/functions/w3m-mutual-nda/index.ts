@@ -63,7 +63,7 @@ Deno.serve(async (request) => {
   }
 
   const { data: deal, error: dealError } = await admin.from("deals")
-    .select("id,buyer_id,seller_id,status").eq("id", dealId).maybeSingle();
+    .select("id,buyer_id,seller_id,status,nda_required").eq("id", dealId).maybeSingle();
   if (dealError || !deal) return response({ ok: false, error: "deal_not_found" }, 404, origin);
   const partyRole = String(deal.buyer_id) === actorId ? "buyer"
     : String(deal.seller_id) === actorId ? "seller" : null;
@@ -76,8 +76,15 @@ Deno.serve(async (request) => {
     ]);
     if (acceptedError || signaturesError) return response({ ok: false, error: "nda_status_unavailable" }, 500, origin);
     const rows = signatures ?? [];
+    const [{ data: sellerProfile }, { data: buyerProfile }] = await Promise.all([
+      admin.from("profiles").select("display_name").eq("id", deal.seller_id).maybeSingle(),
+      admin.from("profiles").select("display_name").eq("id", deal.buyer_id).maybeSingle(),
+    ]);
+    const legacyUnlocked = deal.nda_required === false;
     return response({
       ok: true, deal_status: deal.status, party_role: partyRole,
+      seller_name: sellerProfile?.display_name ?? "",
+      buyer_name: buyerProfile?.display_name ?? "",
       seller_accepted: Boolean(accepted),
       agreement_date: accepted?.agreement_date ?? null,
       buyer_signed: rows.some((row) => row.party_role === "buyer"),
@@ -88,7 +95,8 @@ Deno.serve(async (request) => {
         document_version: row.document_version, document_hash: row.document_hash,
         jurisdiction: row.jurisdiction,
       })),
-      unlocked: Boolean(accepted) && rows.length === 2,
+      legacy_unlocked: legacyUnlocked,
+      unlocked: legacyUnlocked || (Boolean(accepted) && rows.length === 2),
     }, 200, origin);
   }
 
