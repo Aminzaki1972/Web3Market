@@ -136,6 +136,12 @@ export async function issuePersistAndVerifyW3MReport(
   if (assetPortfolioEvidence.length !== assetPortfolio.decision.requiredAssetCount * 2) {
     throw new Error("Signed asset portfolio evidence count does not match mandatory manifest assets.");
   }
+  const expectedEvidenceRows = input.acquisition.baseEvidence.length +
+    assetPortfolioEvidence.length + (input.acquisition.revenueEvidence ? 1 : 0);
+  if (input.evidenceRowIds.length !== expectedEvidenceRows ||
+      input.eventRowIds.length !== expectedEvidenceRows + 1) {
+    throw new Error("Report registry row ID allocation does not match the signed multi-asset evidence count.");
+  }
   const agreement = verifySnapshotDealAgreement({
     deal: source.deal,
     buyerProfile: source.buyerProfile,
