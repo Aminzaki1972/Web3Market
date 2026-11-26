@@ -33,6 +33,62 @@ Deno.serve(async (request) => {
       if (error) throw error;
       return data;
     },
+    readManifest: async ({ dealId, actorId }) => {
+      const { data: deal, error: dealError } = await supabase
+        .from("deals").select("buyer_id,seller_id").eq("id", dealId).maybeSingle();
+      if (dealError || !deal ||
+          (actorId !== deal.buyer_id && actorId !== deal.seller_id)) {
+        throw new Error("Deal participant access is required.");
+      }
+      const { data: snapshotRows, error: snapshotError } = await supabase.rpc(
+        "w3m_read_dealroom_terms_snapshot", { p_deal_id: dealId },
+      );
+      if (snapshotError) throw snapshotError;
+      const snapshot = Array.isArray(snapshotRows) ? snapshotRows[0] : snapshotRows;
+      if (!snapshot) throw new Error("Deal terms snapshot is unavailable.");
+
+      const { data: report, error: reportError } = await supabase
+        .from("w3m_acquisition_reports")
+        .select("id,status,report_version,issued_at,expires_at")
+        .eq("deal_id", dealId)
+        .order("report_version", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (reportError) throw reportError;
+
+      let evidence: Array<Record<string, unknown>> = [];
+      if (report?.id) {
+        const { data: rows, error: evidenceError } = await supabase
+          .from("w3m_acquisition_evidence")
+          .select("evidence_type,result,evidence_hash,observed_at,valid_until,details")
+          .eq("report_id", report.id)
+          .in("evidence_type", ["OWNERSHIP_CONTROL", "ASSET_TRANSFER"]);
+        if (evidenceError) throw evidenceError;
+        evidence = (rows ?? []).map((row) => ({
+          evidenceType: row.evidence_type,
+          result: row.result,
+          evidenceHash: row.evidence_hash,
+          observedAt: row.observed_at,
+          validUntil: row.valid_until,
+          assetId: typeof row.details?.assetId === "string" ? row.details.assetId : null,
+          provider: typeof row.details?.provider === "string" ? row.details.provider : null,
+          providerAssetRef: typeof row.details?.providerAssetRef === "string" ? row.details.providerAssetRef : null,
+          sellerControlVerified: row.details?.sellerControlVerified === true,
+          buyerControlVerified: row.details?.buyerControlVerified === true,
+        }));
+      }
+      return {
+        dealId,
+        manifest: snapshot.asset_manifest ?? null,
+        report: report ? {
+          status: report.status,
+          reportVersion: report.report_version,
+          issuedAt: report.issued_at,
+          expiresAt: report.expires_at,
+        } : null,
+        evidence,
+      };
+    },
   });
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(corsHeaders(origin))) headers.set(key, value);
