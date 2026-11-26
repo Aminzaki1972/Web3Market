@@ -44,6 +44,7 @@ Deno.test("Deal Room W3M service computes terms and blocks when no report exists
       chainId: 56,
       safeAddress: "0x2222222222222222222222222222222222222222",
       tokenContract: "0x3333333333333333333333333333333333333333",
+      assetManifest: {"schemaVersion":1,"assets":[{"assetId":"repo-main","kind":"GITHUB_REPOSITORY","provider":"github","providerAssetRef":"https://github.com/Aminzaki1972/Web3Market","sellerIdentity":"seller-service-1","buyerIdentity":"buyer-service-1","mandatory":true}]},
       codeAudit: {
         auditId: "75000000-0000-4000-8000-000000000005",
         repositoryOwner: "Aminzaki1972",
