@@ -36,7 +36,7 @@ const input: CreateW3MSigningRequestInput = {
 };
 
 Deno.test("atomic signing request RPC receives exact server-created bindings only", async () => {
-  const c = client({ request_id: REQUEST, expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING" });
+  const c = client({ request_id: REQUEST, expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING", challenge_digest: CHALLENGE });
   const result = await createW3MSigningRequestAtomically(c.value, input, () => NOW);
   const expected = {
     p_actor_id: ACTOR,
@@ -53,7 +53,7 @@ Deno.test("atomic signing request RPC receives exact server-created bindings onl
     throw new Error("Unexpected atomic signing request RPC call.");
   }
   if (result.requestId !== REQUEST || result.status !== "PENDING" ||
-      result.expiresAt !== "2026-11-26T20:05:00.000Z") {
+      result.expiresAt !== "2026-11-26T20:05:00.000Z" || result.challengeDigest !== CHALLENGE) {
     throw new Error("Invalid mapped signing request.");
   }
 });
@@ -70,7 +70,7 @@ Deno.test("rejects malformed request bindings before RPC", async () => {
     { ...input, signerKeyId: "!" },
   ];
   for (const bad of cases) {
-    const c = client({ request_id: REQUEST, expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING" });
+    const c = client({ request_id: REQUEST, expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING", challenge_digest: CHALLENGE });
     let rejected = false;
     try {
       await createW3MSigningRequestAtomically(c.value, bad, () => NOW);
@@ -111,6 +111,7 @@ Deno.test("rejects RPC payloads containing raw nonce, challenge, digest, or sign
       request_id: REQUEST,
       expires_at: "2026-11-26T20:05:00.000Z",
       status: "PENDING",
+      challenge_digest: CHALLENGE,
       ...extra,
     });
     let rejected = false;
