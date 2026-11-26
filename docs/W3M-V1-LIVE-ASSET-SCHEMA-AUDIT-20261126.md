@@ -73,7 +73,7 @@ Validation requirements:
 
 ## Isolated code added after this audit
 
-Added `signed-asset-manifest.ts` and focused tests on the isolated branch. The helper validates schema version, non-empty inventory, at least one mandatory asset, unique asset IDs and provider references, supported asset kinds, normalized provider IDs, exact seller/buyer binding to server-loaded identities, and rejects mutable status/verification fields or credential-bearing references. The CI workflow now includes the helper and test in its explicit type-check and test steps.
+Added `signed-asset-manifest.ts` and focused tests on the isolated branch. The helper validates schema version, non-empty inventory, at least one mandatory asset, unique asset IDs and provider references, supported asset kinds, an explicit V1 provider allowlist, deterministic ASCII asset-ID ordering, exact seller/buyer binding to server-loaded identities, and rejects mutable status/verification fields or credential-bearing references. The CI workflow now includes the helper and test in its explicit type-check and test steps.
 
 This helper is deliberately a pure boundary only. It is not yet called by `computeDealTermsHash`, the SQL canonical-terms builder, signing snapshot/RPCs, or the report issuer. It does not load an authoritative inventory or verify asset ownership. Do not describe the signed manifest as integrated until those paths and database tests are complete.
 
