@@ -157,6 +157,7 @@ export async function authorizePrelockSafePrepare(
         safeAddress,
         tokenContract,
         codeAudit,
+        assetManifest: row.asset_manifest,
         policy: {
           dealAmount: policyDealAmount,
           feePercent,
