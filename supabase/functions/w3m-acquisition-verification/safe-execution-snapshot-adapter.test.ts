@@ -393,6 +393,13 @@ Deno.test("SIGN snapshot permits an awaiting-signatures transaction without weak
 });
 
 
+Deno.test("Safe execution rejects a missing current asset manifest", async () => {
+  await assertRejects(() => loadSafeExecutionDatabaseSnapshot(
+    client({ ...snapshot, asset_manifest: null }),
+    dealId,
+  ));
+});
+
 Deno.test("Safe execution rejects a draft asset manifest changed after both parties signed", async () => {
   const data = await snapshotWithSignedAgreements();
   const changedManifest = {
