@@ -26,7 +26,7 @@ const SELECT_COLUMNS: Record<string, string> = {
   deals: "id,project_id,buyer_id,seller_id,chain_id,safe_address,token_contract,expected_amount,payment_tx_hash,payment_status,delivery_status,delivery_data,delivery_accepted_at,dispute_status,safe_deployment_tx_hash",
   projects: "id,owner_id,github_url,website_url,assets,domain_ownership,domain_verification",
   profiles: "id,wallet_address,wallet_verified,wallet_verified_at",
-  w3m_deal_terms_versions: "id,deal_id,terms_version,project_id,buyer_id,seller_id,chain_id,safe_address,terms_hash,canonical_terms",
+  w3m_deal_terms_versions: "id,deal_id,terms_version,project_id,buyer_id,seller_id,chain_id,safe_address,terms_hash,canonical_terms,created_at",
   w3m_deal_agreement_acceptances: "id,terms_version_id,deal_id,terms_version,party_role,party_id,wallet_address,chain_id,safe_address,terms_hash,typed_data_digest,signature,accepted_at",
   w3m_deal_code_audit_snapshots: "id,deal_id,project_id,snapshot_version,audit_id,repository_owner,repository_name,repository_url,commit_sha,audit_type,completed_at,manifest_version,manifest_hash,file_count,finding_count",
   deal_disputes: "id,deal_id,status,resolution,resolved_by,resolved_at",
