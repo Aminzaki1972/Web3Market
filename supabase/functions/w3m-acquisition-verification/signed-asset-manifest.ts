@@ -1,3 +1,5 @@
+import type { AssetTransferDefinition } from "./asset-transfer-orchestrator.ts";
+
 // W3M Protocol V1 — deterministic signed asset manifest contract.
 // Pure validation/canonicalization only. It does not load assets, call providers,
 // mutate database state, transfer assets, or assert that any ownership is verified.
@@ -167,4 +169,28 @@ export function canonicalizeSignedAssetManifest(
 
   assets.sort((a, b) => a.assetId < b.assetId ? -1 : a.assetId > b.assetId ? 1 : 0);
   return { schemaVersion: W3M_ASSET_MANIFEST_SCHEMA_VERSION, assets };
+}
+
+
+/** Maps already-canonical signed manifest entries into the existing per-asset state machine.
+ * The caller must pass deal/project IDs from the same authoritative signed terms snapshot.
+ */
+export function buildAssetTransferDefinitions(
+  manifest: CanonicalSignedAssetManifest,
+  binding: { dealId: string; projectId: string },
+): AssetTransferDefinition[] {
+  if (!binding || !binding.dealId || !binding.projectId) {
+    throw new Error("Authoritative deal and project IDs are required for asset transfer definitions.");
+  }
+  return manifest.assets.map((asset) => ({
+    assetId: asset.assetId,
+    dealId: binding.dealId,
+    projectId: binding.projectId,
+    kind: asset.kind,
+    sourceProvider: asset.provider,
+    sourceAssetRef: asset.providerAssetRef,
+    sellerIdentity: asset.sellerIdentity,
+    buyerIdentity: asset.buyerIdentity,
+    mandatory: asset.mandatory,
+  }));
 }
