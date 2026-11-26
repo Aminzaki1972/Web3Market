@@ -121,13 +121,11 @@ export async function loadSafeExecutionDatabaseSnapshot(
   phase: "SIGN" | "EXECUTE" = "EXECUTE",
 ): Promise<SafeExecutionDatabaseSnapshot> {
   if (!UUID.test(dealId)) throw new Error("A valid deal UUID is required.");
-  const [snapshotResult, manifestResult] = await Promise.all([
-    client.rpc("w3m_read_safe_execution_snapshot", { p_deal_id: dealId }),
-    client.rpc("w3m_read_dealroom_terms_snapshot", { p_deal_id: dealId }),
-  ]);
+  const snapshotResult = await client.rpc("w3m_read_safe_execution_snapshot", { p_deal_id: dealId });
   const { data, error } = snapshotResult;
   if (error) throw new Error("Safe execution snapshot RPC failed.");
   if (data === null) throw new Error("Deal was not found.");
+  const manifestResult = await client.rpc("w3m_read_dealroom_terms_snapshot", { p_deal_id: dealId });
   if (manifestResult.error || !Array.isArray(manifestResult.data) ||
       manifestResult.data.length !== 1) {
     throw new Error("Current signed asset manifest snapshot is missing or ambiguous.");
