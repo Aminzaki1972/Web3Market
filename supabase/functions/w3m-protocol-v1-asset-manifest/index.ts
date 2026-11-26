@@ -85,6 +85,8 @@ Deno.serve(async (request) => {
       }
       return {
         dealId,
+        sellerId: deal.seller_id,
+        buyerId: deal.buyer_id,
         manifest: snapshot.asset_manifest ?? null,
         report: report ? {
           status: report.status,
