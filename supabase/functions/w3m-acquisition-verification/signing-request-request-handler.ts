@@ -14,6 +14,7 @@ export interface W3MSigningRequestBoundaryDependencies {
   createRequest(input: { actorId: string; dealId: string }): Promise<{
     requestId: string;
     expiresAt: string;
+    challengeDigest: string;
   }>;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -56,13 +57,15 @@ export async function handleW3MSigningRequestCreate(
       return json(403, { ok: false, error: "ACTIVE_ADMIN_REQUIRED" });
     }
     const created = await dependencies.createRequest({ actorId: identity.userId, dealId: value.deal_id });
-    if (!created || !UUID.test(created.requestId) || !Number.isFinite(Date.parse(created.expiresAt))) {
+    if (!created || !UUID.test(created.requestId) || !Number.isFinite(Date.parse(created.expiresAt)) ||
+        !/^[0-9a-f]{64}$/i.test(created.challengeDigest)) {
       return json(503, { ok: false, error: "SIGNING_REQUEST_CREATION_INCOMPLETE" });
     }
     return json(201, {
       ok: true,
       request_id: created.requestId,
       expires_at: created.expiresAt,
+      challenge_digest: created.challengeDigest.toLowerCase(),
       status: "PENDING",
       nonce_returned: false,
       signing_enabled: false,
