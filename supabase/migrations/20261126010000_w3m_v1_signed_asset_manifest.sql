@@ -582,6 +582,7 @@ returns table (
   policy_platform_wallet text,
   policy_safe_nonce text,
   policy_status text,
+  code_audit jsonb,
   asset_manifest jsonb
 )
 language sql
@@ -627,6 +628,7 @@ as $dealroom_snapshot$
     p.platform_wallet,
     p.safe_nonce::text,
     p.status,
+    public.w3m_current_deal_code_audit_json(d.id),
     draft.manifest
   from public.deals d
   left join public.deal_release_policies p on p.deal_id = d.id
