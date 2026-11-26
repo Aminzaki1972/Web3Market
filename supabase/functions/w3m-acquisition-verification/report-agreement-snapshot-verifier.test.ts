@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.14";
 import { secp256k1 } from "jsr:@noble/curves@1.8.2/secp256k1";
 import { keccak_256 } from "jsr:@noble/hashes@1.7.1/sha3";
-import { computeDealTermsAcceptanceDigest, type DealTermsAcceptanceInput } from "./deal-agreement-eip712.ts";
+import { computeDealTermsAcceptanceDigest, verifyDealTermsAcceptanceSignature, type DealTermsAcceptanceInput } from "./deal-agreement-eip712.ts";
 import { verifySnapshotDealAgreement } from "./report-agreement-snapshot-verifier.ts";
 
 const DEAL = "71000000-0000-4000-8000-000000000001";
@@ -51,7 +51,14 @@ function fixture() {
 }
 
 Deno.test("verifies both buyer and seller EIP-712 acceptances against latest immutable terms and verified wallets", () => {
-  const result = verifySnapshotDealAgreement({ ...fixture(), now: NOW });
+  const f = fixture();
+  for (const acceptance of f.acceptances) {
+    const role = acceptance.party_role.toLowerCase() as "buyer" | "seller";
+    const eip712: DealTermsAcceptanceInput = { dealId: DEAL, projectId: PROJECT, buyerId: BUYER, sellerId: SELLER, safeAddress: SAFE, termsHash: TERMS_HASH, agreementDocumentVersion: "1.0", agreementDocumentHash: DOC_HASH, termsVersion: "4", partyRole: role };
+    const expectedWallet = role === "buyer" ? f.buyerProfile.wallet_address : f.sellerProfile.wallet_address;
+    assertEquals(verifyDealTermsAcceptanceSignature({ acceptance: eip712, signature: acceptance.signature, expectedWallet }).valid, true);
+  }
+  const result = verifySnapshotDealAgreement({ ...f, now: NOW });
   assertEquals(result.cryptographicallyVerified, true);
   assertEquals(result.acceptances.length, 2);
   assertEquals(result.acceptances.map(x => x.partyRole), ["BUYER", "SELLER"]);
