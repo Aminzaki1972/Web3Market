@@ -43,8 +43,12 @@
   if(state?.agreement_date&&$("agreementDate"))$("agreementDate").value=state.agreement_date;
   const signedAt=state?.signatures?.find(x=>x.party_role==="seller")?.signed_at;
   if(signedAt&&$("sigSellerDate"))$("sigSellerDate").textContent=new Date(signedAt).toLocaleDateString();
-  const buyerSigned=state?.signatures?.find(x=>x.party_role==="buyer")?.signed_at;
+  const buyerSignature=state?.signatures?.find(x=>x.party_role==="buyer");
+  const sellerSignature=state?.signatures?.find(x=>x.party_role==="seller");
+  const buyerSigned=buyerSignature?.signed_at;
   if(buyerSigned&&$("sigBuyerDate"))$("sigBuyerDate").textContent=new Date(buyerSigned).toLocaleDateString();
+  if($("sigSellerSignature"))$("sigSellerSignature").textContent=sellerSignature?"Wallet signature verified · "+sellerSignature.wallet_address:"Awaiting wallet signature";
+  if($("sigBuyerSignature"))$("sigBuyerSignature").textContent=buyerSignature?"Wallet signature verified · "+buyerSignature.wallet_address:"Awaiting wallet signature";
   const jurisdiction=state?.signatures?.[0]?.jurisdiction;
   if(jurisdiction&&$("jurisdiction")){$("jurisdiction").value=jurisdiction;$("jurisdiction").readOnly=true}
  }
