@@ -125,8 +125,13 @@
       ownership?.result === "PASS" && ownership.sellerControlVerified === true &&
       transfer?.result === "PASS" && transfer.buyerControlVerified === true &&
       evidenceCurrent(ownership) && evidenceCurrent(transfer) &&
+      ownership.provider === asset.provider && transfer.provider === asset.provider &&
       ownership.providerAssetRef === asset.providerAssetRef &&
-      transfer.providerAssetRef === asset.providerAssetRef;
+      transfer.providerAssetRef === asset.providerAssetRef &&
+      ownership.sellerIdentity === asset.sellerIdentity &&
+      transfer.sellerIdentity === asset.sellerIdentity &&
+      transfer.buyerIdentity === asset.buyerIdentity &&
+      transfer.transferSequenceHash === transfer.evidenceHash;
     return { ownership, transfer, verified };
   }
   function evidenceLine(label, item) {
