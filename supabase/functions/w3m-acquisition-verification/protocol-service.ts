@@ -220,17 +220,19 @@ export async function completeAcquisitionSigningRequest(
   rpcClient: W3MRpcClient,
   now: () => string = () => new Date().toISOString(),
 ): Promise<CompleteAcquisitionSigningRequestResult> {
+  const checkedAt = now();
+  const checkedAtMs = Date.parse(checkedAt);
+  if (!Number.isFinite(checkedAtMs)) throw new Error("W3M signing verification time is invalid.");
   const pending = await loadPendingW3MSigningRequest(
     rpcClient,
     requestId,
     actorId,
-    () => Date.parse(now()),
+    () => checkedAtMs,
   );
   const signerRegistry = mapTrustedSignerRegistryRows(trustedSignerRegistryRows);
   if (!signerRegistry.ok) {
     throw new Error("Trusted signer registry is invalid: " + signerRegistry.reason);
   }
-  const checkedAt = now();
   const verification = await verifyTrustedEthereumReportSignature({
     digestHex: pending.reportHash,
     signature,
