@@ -2,6 +2,10 @@
 -- Draft migration only. Do not apply to production until separately reviewed and approved.
 -- NDA is signed after seller offer acceptance and before Deal Room access.
 
+-- Existing deals remain accessible; the NDA requirement applies to new offers.
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS nda_required boolean NOT NULL DEFAULT true;
+UPDATE public.deals SET nda_required = false;
+
 create table if not exists public.w3m_nda_offer_acceptances (
   deal_id uuid primary key references public.deals(id) on delete restrict,
   seller_id uuid not null references public.profiles(id) on delete restrict,
