@@ -33,7 +33,7 @@
    const existing=await client.from('deals').select('id,status').eq('project_id',p.id).eq('buyer_id',user.id).in('status',['pending','accepted','funded','in_progress','disputed']).order('created_at',{ascending:false}).limit(1).maybeSingle();
    if(existing.error)throw existing.error;
    if(existing.data){
-    if(out)out.innerHTML='You already have an active offer for this project. <a href="deal-room.html?deal='+encodeURIComponent(existing.data.id)+'">Open your existing Deal Room →</a>';
+    if(out)out.innerHTML='You already have an active offer for this project. <a href="nda.html?deal='+encodeURIComponent(existing.data.id)+'">Open NDA document →</a>';
     return;
    }
    const message=String(form.elements.message.value||'').trim();
@@ -41,7 +41,7 @@
    if(de)throw de;
    created=true;
    if(message){const {error:me}=await client.from('deal_messages').insert({deal_id:deal.id,sender_id:user.id,message});if(me)throw me;}
-   if(out)out.innerHTML='Offer submitted successfully. <a href="deal-room.html?deal='+encodeURIComponent(deal.id)+'">Open Deal Room →</a>';
+   if(out)out.innerHTML='Offer submitted successfully. <a href="nda.html?deal='+encodeURIComponent(deal.id)+'">Continue to NDA signing →</a>';
    form.reset();
   }catch(err){
    console.error('Web3Market offer:',err);
