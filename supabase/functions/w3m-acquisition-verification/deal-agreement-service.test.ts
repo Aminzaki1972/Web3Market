@@ -39,6 +39,14 @@ const rawSnapshot = {
     platform_wallet: "0x2B15cC63eE3b833F502C065767695Fa2B584f8c9",
     safe_nonce: "7", status: "locked", updated_at: "2026-11-06T10:00:00Z" },
   project: { id: projectId, owner_id: sellerId, status: "active" },
+  asset_manifest: {
+    schemaVersion: 1,
+    assets: [{
+      assetId: "repo-main", kind: "GITHUB_REPOSITORY", provider: "github",
+      providerAssetRef: "https://github.com/Aminzaki1972/Web3Market",
+      sellerIdentity: sellerId, buyerIdentity: buyerId, mandatory: true,
+    }],
+  },
   code_audit: {
     auditId: "75000000-0000-4000-8000-000000000005",
     repositoryOwner: "Aminzaki1972",
@@ -151,6 +159,7 @@ Deno.test("prepare derives the buyer role and returns the exact server-built EIP
   assertEquals(prepared.canonicalTerms.dealId,dealId);
   assertEquals(prepared.canonicalTerms.projectId,projectId);
   assertEquals(prepared.canonicalTerms.amount,"100");
+  assertEquals((prepared.canonicalTerms.assetManifest as { assets: Array<{ assetId: string }> }).assets[0].assetId,"repo-main");
   assertEquals((prepared.canonicalTerms.releasePolicy as Record<string, unknown>).feePercent,"7.5");
   assertEquals((prepared.canonicalTerms.releasePolicy as Record<string, unknown>).sellerNetAmount,"92.5");
   assertEquals(calls.map(x=>x.name),[
@@ -263,4 +272,26 @@ Deno.test("a buyer signature prepared for old terms is rejected if the deal snap
     { dealId, actorId: buyerId, signature: oldSignature },
   ));
   assertEquals(calls.some(call => call.name === "w3m_insert_deal_agreement_acceptance"), false);
+});
+
+
+Deno.test("agreement signing digest changes when the signed asset manifest changes", async () => {
+  const original = await prepareDealAgreementAcceptance(mockClient(), { dealId, actorId: buyerId });
+  const changedSnapshot = {
+    ...rawSnapshot,
+    asset_manifest: {
+      schemaVersion: 1,
+      assets: [{
+        assetId: "repo-main", kind: "GITHUB_REPOSITORY", provider: "github",
+        providerAssetRef: "https://github.com/Aminzaki1972/ChangedRepo",
+        sellerIdentity: sellerId, buyerIdentity: buyerId, mandatory: true,
+      }],
+    },
+  };
+  const changed = await prepareDealAgreementAcceptance(
+    mockClient([], changedSnapshot),
+    { dealId, actorId: buyerId },
+  );
+  assertNotEquals(original.termsHash, changed.termsHash);
+  assertNotEquals(original.typedData.message.termsHash, changed.typedData.message.termsHash);
 });
