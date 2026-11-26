@@ -81,6 +81,8 @@ export async function issuePersistAndVerifyW3MReport(
       projectId: state.definition.projectId,
       provider: state.definition.sourceProvider,
       providerAssetRef: state.definition.sourceAssetRef,
+      sellerIdentity: state.definition.sellerIdentity,
+      buyerIdentity: state.definition.buyerIdentity,
       eventSequence,
     }));
     const validUntil = state.events
