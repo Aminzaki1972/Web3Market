@@ -15,6 +15,8 @@ import {
   type W3MRegistryReadClient,
 } from "./persisted-report-loader.ts";
 import { verifyPersistedW3MReport } from "./persisted-report-guard.ts";
+import { verifySnapshotDealAgreement } from "./report-agreement-snapshot-verifier.ts";
+import { loadW3MAcquisitionSourceSnapshot } from "./report-source-snapshot-loader.ts";
 
 export interface VerifiedReportIssuanceResult {
   issuance: IssueAndPersistReportResult;
@@ -29,6 +31,32 @@ export async function issuePersistAndVerifyW3MReport(
   signDigest: (digestHex: string) => Promise<RegistrySigner>,
   serviceClient: W3MRpcClient & W3MRegistryReadClient,
 ): Promise<VerifiedReportIssuanceResult> {
+  // Rebuild the report's deal/party/terms context from service-role database
+  // rows and cryptographically verify both current party acceptances before
+  // allowing the report pipeline to sign or persist anything.
+  const source = await loadW3MAcquisitionSourceSnapshot(
+    serviceClient,
+    input.acquisition.dealId,
+  );
+  const agreement = verifySnapshotDealAgreement({
+    deal: source.deal,
+    buyerProfile: source.buyerProfile,
+    sellerProfile: source.sellerProfile,
+    termsVersion: source.termsVersion,
+    acceptances: source.acceptances,
+    now: input.acquisition.now,
+  });
+  const normalizedInputTermsHash = input.dealTermsHash.replace(/^0x/i, "").toLowerCase();
+  if (
+    agreement.dealId !== input.acquisition.dealId ||
+    agreement.termsHash !== normalizedInputTermsHash ||
+    source.project.id !== input.acquisition.projectId ||
+    source.deal.buyer_id !== input.acquisition.buyerIdentity ||
+    source.deal.seller_id !== input.acquisition.sellerIdentity
+  ) {
+    throw new Error("W3M source snapshot and cryptographically verified agreement do not match the requested acquisition report.");
+  }
+
   const issuance = await issueAndPersistAcquisitionReport(input, signDigest, serviceClient);
 
   // Reload every report, including diagnostic non-PASS reports. A successful
