@@ -327,11 +327,9 @@
   try {
     const auth = await supabase.auth.getUser();
     if (auth.error || !auth.data?.user) return;
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", auth.data.user.id).maybeSingle();
     await fetchServerManifest();
-    role = auth.data.user.id === readResult.sellerId ? "seller" :
-      auth.data.user.id === readResult.buyerId ? "buyer" :
-      String(profile?.role || "").toLowerCase() === "admin" ? "platform" : null;
+    role = ["seller", "buyer", "platform"].includes(readResult.actorRole)
+      ? readResult.actorRole : null;
     if (!role) return;
     deal = { seller_id: readResult.sellerId, buyer_id: readResult.buyerId };
     renderCards();
