@@ -47,6 +47,10 @@ const ASSET_KINDS = new Set<SignedAssetKind>([
   "CLOUD_RESOURCE",
   "OTHER",
 ]);
+export const W3M_SIGNED_ASSET_PROVIDER_ALLOWLIST = new Set([
+  "github", "cloudflare", "namecheap", "godaddy", "porkbun",
+  "aws", "vercel", "netlify", "bnb-chain", "other",
+]);
 const ENTRY_KEYS = new Set([
   "assetId", "kind", "provider", "providerAssetRef",
   "sellerIdentity", "buyerIdentity", "mandatory",
@@ -62,8 +66,8 @@ function requiredText(value: unknown, label: string, maxLength: number): string 
 
 function providerId(value: unknown): string {
   const provider = requiredText(value, "Asset provider", 64);
-  if (!/^[a-z][a-z0-9._-]*$/.test(provider)) {
-    throw new Error("Asset provider must be a normalized lowercase provider identifier.");
+  if (!/^[a-z][a-z0-9._-]*$/.test(provider) || !W3M_SIGNED_ASSET_PROVIDER_ALLOWLIST.has(provider)) {
+    throw new Error("Asset provider is not in the W3M V1 provider allowlist.");
   }
   return provider;
 }
@@ -161,6 +165,6 @@ export function canonicalizeSignedAssetManifest(
     throw new Error("Signed asset manifest must contain at least one mandatory asset.");
   }
 
-  assets.sort((a, b) => a.assetId.localeCompare(b.assetId, "en"));
+  assets.sort((a, b) => a.assetId < b.assetId ? -1 : a.assetId > b.assetId ? 1 : 0);
   return { schemaVersion: W3M_ASSET_MANIFEST_SCHEMA_VERSION, assets };
 }
