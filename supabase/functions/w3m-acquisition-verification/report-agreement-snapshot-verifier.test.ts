@@ -26,7 +26,7 @@ function sign(digestHex: string, keyByte: number) {
 function fixture() {
   const deal = { id: DEAL, project_id: PROJECT, buyer_id: BUYER, seller_id: SELLER, chain_id: 56, safe_address: SAFE, token_contract: TOKEN };
   const termsVersion = {
-    id: TERMS, terms_version: 4, chain_id: 56, safe_address: SAFE, terms_hash: TERMS_HASH,
+    id: TERMS, terms_version: 4, chain_id: 56, safe_address: SAFE, terms_hash: TERMS_HASH, created_at: "2026-11-25T09:00:00.000Z",
     canonical_terms: { dealId: DEAL, projectId: PROJECT, buyerId: BUYER, sellerId: SELLER, chainId: 56, safeAddress: SAFE, tokenContract: TOKEN, agreementDocument: { version: "1.0", sha256: DOC_HASH } },
   };
   const buyer = sign(computeDealTermsAcceptanceDigest({
@@ -45,8 +45,8 @@ function fixture() {
   ];
   return {
     deal, termsVersion, acceptances,
-    buyerProfile: { id: BUYER, wallet_address: buyer.wallet, wallet_verified: true },
-    sellerProfile: { id: SELLER, wallet_address: seller.wallet, wallet_verified: true },
+    buyerProfile: { id: BUYER, wallet_address: buyer.wallet, wallet_verified: true, wallet_verified_at: "2026-11-24T09:00:00.000Z" },
+    sellerProfile: { id: SELLER, wallet_address: seller.wallet, wallet_verified: true, wallet_verified_at: "2026-11-24T09:00:00.000Z" },
   };
 }
 
@@ -86,4 +86,16 @@ Deno.test("rejects cross-deal or mismatched Safe/chain bindings", () => {
   assertThrows(() => verifySnapshotDealAgreement({ ...f, now: NOW }));
   const g = fixture(); g.termsVersion.canonical_terms.safeAddress = "0x3333333333333333333333333333333333333333";
   assertThrows(() => verifySnapshotDealAgreement({ ...g, now: NOW }));
+});
+
+Deno.test("rejects acceptance created before immutable terms or before wallet verification", () => {
+  const beforeTerms = fixture();
+  beforeTerms.acceptances[0].accepted_at = "2026-11-25T08:59:59.000Z";
+  assertThrows(() => verifySnapshotDealAgreement({ ...beforeTerms, now: NOW }));
+  const beforeWalletVerification = fixture();
+  beforeWalletVerification.buyerProfile.wallet_verified_at = "2026-11-25T10:00:01.000Z";
+  assertThrows(() => verifySnapshotDealAgreement({ ...beforeWalletVerification, now: NOW }));
+  const missingWalletVerificationTime = fixture();
+  delete missingWalletVerificationTime.sellerProfile.wallet_verified_at;
+  assertThrows(() => verifySnapshotDealAgreement({ ...missingWalletVerificationTime, now: NOW }));
 });
