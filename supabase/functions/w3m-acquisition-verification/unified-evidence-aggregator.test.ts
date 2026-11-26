@@ -224,7 +224,7 @@ Deno.test("aggregator persists server-built evidence for each signed mandatory a
       mandatory: true, dealId: DEAL, projectId: PROJECT, contentHash: "b".repeat(64),
       observedAt: "2026-11-05T19:01:00.000Z", validUntil: EXPIRY,
       sourceRecordId: "github-record", sourceVersion: "github-v1",
-      metadata: { assetId: "repo-1", provider: "github", buyerControlVerified: true },
+      metadata: { assetId: "repo-1", provider: "github", buyerControlVerified: true, transferConfirmed: true },
     },
   ];
   const result = await aggregateAcquisitionEvidence(input({
