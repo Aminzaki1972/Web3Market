@@ -77,6 +77,20 @@ Added `signed-asset-manifest.ts` and focused tests on the isolated branch. The h
 
 This helper also maps canonical entries to the existing `AssetTransferDefinition` shape, with focused tests for deal/project binding. It is deliberately a pure boundary only. It is not yet called by `computeDealTermsHash`, the SQL canonical-terms builder, signing snapshot/RPCs, or the report issuer. It does not load an authoritative inventory or verify asset ownership. Do not describe the signed manifest as integrated until those paths and database tests are complete.
 
+## Follow-on implementation added on the isolated branch
+
+- Migration `20261126010000_w3m_v1_signed_asset_manifest.sql` creates `w3m_deal_asset_manifest_drafts` with RLS enabled and no client/service-role table grants. The seller-authenticated Edge Function calls a service-role-only RPC; the RPC independently checks that the actor is the current project owner and deal seller.
+- SQL canonicalization validates schema v1, exact fields, 1–100 assets, at least one mandatory asset, provider allowlist, unique asset IDs/provider references, and seller/buyer identities bound to the deal. It sorts by ASCII asset ID.
+- Draft writes and terms registration both lock the deal row first. Terms registration then locks the draft row and refuses to create a terms version without a manifest. This serializes edits against signing.
+- `w3m_current_deal_terms_json` now includes `assetManifest`; the signing snapshot returns the same draft. TypeScript canonical terms hashing independently canonicalizes the same manifest and includes it in the EIP-712 terms hash.
+- Report source loading reads the immutable manifest from the latest `w3m_deal_terms_versions.canonical_terms`, not from mutable project metadata.
+- The report issuance boundary now replays trusted per-asset events through the existing state machine and fails closed unless every mandatory asset reaches `BUYER_CONTROL_VERIFIED`.
+- Focused tests cover hash changes, EIP-712 digest changes, authenticated seller save boundary, immutable source loading, full portfolio pass, missing asset, and rejection of `TRANSFER_CONFIRMED` without buyer ownership verification.
+
+## Remaining integration gaps
+
+The migration has not been applied to production. The Edge Function has not been deployed. The report issuer still needs its complete runtime entrypoint and server-side provider adapters to populate `assetTransferEvents`; this is an intentional fail-closed boundary. The existing report aggregation schema/evidence persistence must also be verified to ensure every per-asset proof is represented in the persisted report, not merely checked before issuance. Until these are completed and CI passes, this is not a complete end-to-end Acquisition Verification implementation.
+
 ## Acquisition Verification requirements
 
 For every signed manifest entry, the issuer must:
