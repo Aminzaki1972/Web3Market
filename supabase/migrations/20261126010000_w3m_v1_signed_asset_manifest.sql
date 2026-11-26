@@ -84,7 +84,7 @@ begin
 
     if v_asset_id is null or length(v_asset_id) > 120 or v_asset_id !~ '^[A-Za-z0-9][A-Za-z0-9._:-]*$'
        or v_kind is null or v_kind not in ('GITHUB_REPOSITORY','DOMAIN','BLOCKCHAIN_WALLET','SMART_CONTRACT','HOSTING_ACCOUNT','CLOUD_RESOURCE','OTHER')
-       or v_provider is null or v_provider not in ('github','cloudflare','namecheap','godaddy','porkbun','aws','vercel','netlify','bnb-chain','other')
+       or v_provider is null or v_provider not in ('github','nicenic','cloudflare','namecheap','godaddy','porkbun','aws','vercel','netlify','bnb-chain')
        or v_provider_ref is null or v_provider_ref = '' or length(v_provider_ref) > 512
        or v_provider_ref <> btrim(v_provider_ref)
        or v_provider_ref ~ '[[:space:]?#]'
