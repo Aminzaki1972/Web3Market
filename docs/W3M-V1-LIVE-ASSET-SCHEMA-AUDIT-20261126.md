@@ -17,7 +17,7 @@ The live `public.deal_assets` table exists and has RLS enabled. Its current colu
 - `delivered_by`, `delivered_at`, `accepted_by`, `accepted_at`
 - `created_at`, `updated_at`
 
-This is a legacy delivery/acceptance record, not a sufficient signed asset manifest. It has no typed asset kind, provider, provider-scoped asset reference, explicit seller/buyer identities, mandatory flag, provider evidence version, or immutable manifest version/hash.
+This is a legacy delivery/acceptance record, not a sufficient signed asset manifest. It has no typed asset kind, provider, provider-scoped asset reference, explicit seller/buyer identities, mandatory flag, provider evidence version, or immutable manifest version/hash. Its live RLS policies permit seller INSERT, participant SELECT, and participant UPDATE (buyer or seller); authenticated users have no DELETE grant. The `protect_deal_asset_updates` trigger limits some participant edits, but still treats this as a mutable delivery workflow: sellers may change delivery state and buyers may accept/reject delivered rows. It is not an immutable manifest boundary. The existing trigger function is `SECURITY DEFINER` with `search_path = public`; this audit does not alter it.
 
 The live `public.projects.assets` column is JSONB and mutable. It is useful as project/listing metadata but must not be trusted as the authoritative list of assets in a signed deal.
 
@@ -36,6 +36,17 @@ The live `public.w3m_acquisition_reports` table stores report payload/hash and r
 5. `report-source-snapshot-loader.ts` reads `projects.assets` but currently has no authoritative deal-scoped signed manifest to load.
 6. `unified-evidence-aggregator.ts` is currently shaped around one `expectedAssetId` and one seller/buyer event pair. It cannot prove all mandatory assets in a multi-asset deal.
 7. `asset-transfer-orchestrator.ts` already supports per-asset definitions and portfolio evaluation; it should be driven by manifest entries loaded from the latest immutable terms version, never from browser input or mutable listing metadata.
+
+## Additional live access-control findings
+
+- RLS is enabled on `public.deal_assets`.
+- `deal_assets_participants_insert`: authenticated seller of the associated deal may insert.
+- `deal_assets_participants_select`: buyer, seller, or admin user may select.
+- `deal_assets_participants_update`: buyer or seller may update, subject to the trigger.
+- Authenticated role has INSERT, SELECT, UPDATE grants; no DELETE grant was found.
+- `protect_deal_asset_updates()` sets `delivered_by` for seller updates and `accepted_by`/`accepted_at` for buyer acceptance, but its purpose is legacy delivery/acceptance authorization, not signing an immutable asset inventory.
+
+The Deal Room client source inspected for this audit does not provide a clear canonical asset-manifest writer. Repository search results for `deal_assets` primarily identify the legacy dispute-evidence path and SQL fixtures. Do not infer a complete user-facing asset management flow from the table's existence.
 
 ## Implementation decision
 
@@ -74,7 +85,7 @@ A `TRANSFER_CONFIRMED` event alone is not proof of buyer control. Domain registr
 
 ## Current blocker before schema implementation
 
-The design is approved, but production schema inspection is read-only and confirms that the legacy `deal_assets` table is not a sufficient manifest source. Before writing the isolated migration, inspect the exact current RLS policies, triggers, grants and every application writer/reader for `deal_assets`, then create a dedicated draft-manifest persistence boundary and integrate it into both TypeScript and SQL canonical builders.
+The design is approved. The production schema, RLS policies, grants, and update trigger have now been inspected read-only. They confirm that the legacy `deal_assets` table is mutable and is not a safe source for signed manifest membership. The next implementation task is to add a dedicated draft-manifest persistence boundary with least-privilege server-controlled writes, then wire its locked snapshot into both TypeScript and SQL canonical builders. This should not expand privileges on the legacy table.
 
 ## Verification and non-goals
 
