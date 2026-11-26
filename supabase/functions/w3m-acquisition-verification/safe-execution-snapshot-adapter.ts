@@ -125,23 +125,9 @@ export async function loadSafeExecutionDatabaseSnapshot(
   const { data, error } = snapshotResult;
   if (error) throw new Error("Safe execution snapshot RPC failed.");
   if (data === null) throw new Error("Deal was not found.");
-  const manifestResult = await client.rpc("w3m_read_dealroom_terms_snapshot", { p_deal_id: dealId });
-  if (manifestResult.error || !Array.isArray(manifestResult.data) ||
-      manifestResult.data.length !== 1) {
-    throw new Error("Current signed asset manifest snapshot is missing or ambiguous.");
-  }
-  const manifestRow = object(manifestResult.data[0], "current signed asset manifest row");
-  if (text(manifestRow.deal_id, "manifest deal ID") !== dealId) {
-    throw new Error("Current signed asset manifest is bound to another deal.");
-  }
   const root = object(data, "response");
   const deal = object(root.deal, "deal");
-  if (text(manifestRow.project_id, "manifest project ID") !== text(deal.project_id, "deal project ID") ||
-      text(manifestRow.seller_id, "manifest seller ID") !== text(deal.seller_id, "deal seller ID") ||
-      text(manifestRow.buyer_id, "manifest buyer ID") !== text(deal.buyer_id, "deal buyer ID")) {
-    throw new Error("Current signed asset manifest is bound to another project or party set.");
-  }
-  const currentAssetManifest = canonicalizeSignedAssetManifest(manifestRow.asset_manifest, {
+  const currentAssetManifest = canonicalizeSignedAssetManifest(root.asset_manifest, {
     sellerId: text(deal.seller_id, "deal seller ID"),
     buyerId: text(deal.buyer_id, "deal buyer ID"),
   });
