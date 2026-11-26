@@ -10,7 +10,7 @@ Therefore a signing request cannot safely require a pre-existing row in `w3m_acq
 
 ## Cryptographic binding correction — mandatory before implementation
 
-The first challenge prototype computes a separate Keccak challenge digest from `reportHash + evidenceRoot + signerKeyId + nonceHash`, while the existing report registry and trusted-signature verifier expect the signature over `reportHash`. Those are different 32-byte digests. A signature over the challenge digest cannot be verified as a report-hash signature.
+The first challenge prototype computed a separate Keccak challenge digest while the existing report registry and trusted-signature verifier expect the signature over `reportHash`. Those are different 32-byte digests. That prototype has now been removed; the signing-request contract returns only the canonical report hash as the signing digest.
 
 **V1 must have one canonical digest only: the final canonical report hash.** The corrected construction is:
 
@@ -81,8 +81,10 @@ The RPC must validate the persisted current report/signer bindings, not trust br
 The isolated branch currently contains:
 - pure signing-request lifecycle policy;
 - AAL2 + active-admin HTTP boundary contract;
-- a prototype challenge builder whose separate digest is **not approved for hardware use** and must be replaced by the single-report-hash construction above;
-- strict RPC adapter contract for the future atomic create RPC;
-- tests for challenge binding, RPC argument shape, response secrecy, and request expiry.
+- server-only nonce-commitment generation; only its SHA-256 commitment enters the canonical report envelope;
+- separate unsigned registry-batch and unsigned acquisition-orchestrator preparation functions;
+- a protocol-service preparation path that loads the current report sequence, generates the nonce commitment, and constructs the unsigned batch without signing or persisting it;
+- an RPC adapter contract that submits the exact unsigned report/evidence/event batch with the pending signing request, and requires the returned signing digest to equal the canonical report hash;
+- tests for unsigned batch construction, nonce binding, RPC argument shape, response secrecy, and request expiry.
 
-The future RPC and the two-phase report-batch preparation/consumption path are not implemented yet. No Edge Function route is wired to the new adapter. Do not deploy or merge this work, and do not enable hardware signing, until the corrected digest binding, SQL migration, integration tests, and actual iPadOS hardware compatibility gate all pass.
+The atomic RPC implementation, Edge Function route, and phase-two signature-consumption/persistence transaction are not implemented yet. The current service orchestration can prepare an unsigned batch and call the RPC adapter contract, but it cannot complete the database lifecycle until the migration/RPC and authenticated Edge Function are implemented. Do not deploy or merge this work, and do not enable hardware signing, until the corrected digest binding, SQL migration, integration tests, and actual iPadOS hardware compatibility gate all pass.
