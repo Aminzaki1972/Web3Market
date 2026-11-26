@@ -73,16 +73,16 @@ Deno.test("rejects invalid binding and broken randomness", async () => {
 
 
 Deno.test("nonce commitment helper returns only SHA-256 and zeroes the generated nonce", async () => {
-  let captured: Uint8Array | null = null;
+  const captured: Uint8Array[] = [];
   const nonceHash = await createW3MSigningNonceCommitment((target) => {
     target.fill(9);
-    captured = target;
+    captured.push(target);
     return target;
   });
   if (!/^[0-9a-f]{64}$/.test(nonceHash) || nonceHash === "0".repeat(64)) {
     throw new Error("Nonce commitment must be a non-zero SHA-256 hash.");
   }
-  if (!captured || captured.some((byte) => byte !== 0)) {
+  if (captured.length !== 1 || captured[0].some((byte) => byte !== 0)) {
     throw new Error("Generated nonce buffer must be zeroed before returning.");
   }
 });
