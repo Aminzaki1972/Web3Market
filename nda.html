@@ -22,7 +22,7 @@ h1{font-size:clamp(25px,4vw,36px);line-height:1.15;letter-spacing:-1px;margin:5p
 .panel{padding:17px;position:sticky;top:14px}.panel h2{font-size:14px;margin:0 0 12px}
 .field{display:grid;gap:6px;margin:12px 0}.field label{font-size:11px;font-weight:800;color:#465168}.field input{width:100%;min-width:0;padding:11px 12px;border:1px solid #d8deea;border-radius:9px;background:#fff;color:var(--ink);font:inherit;outline:none}.field input:focus{border-color:var(--brand);box-shadow:0 0 0 3px #6657e81c}
 .hint{font-size:10px;color:var(--muted);line-height:1.5}
-.actions{display:grid;gap:8px;margin-top:16px}.btn{display:inline-flex;justify-content:center;align-items:center;min-height:42px;padding:10px 13px;border:1px solid #d8deea;border-radius:9px;background:#fff;color:#354056;font:inherit;font-size:12px;font-weight:900;cursor:pointer}.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}.btn.primary:hover{background:var(--brand-dark)}.btn:focus-visible{outline:3px solid #6657e844;outline-offset:2px}
+.actions{display:grid;gap:8px;margin-top:16px}.flow-panel{margin-top:16px;padding:13px;border:1px solid #dcd8ff;border-radius:11px;background:#f7f6ff}.flow-panel h3{font-size:12px;margin:0 0 8px}.flow-panel .flow-status{font-size:11px;line-height:1.5;color:#4b5563;margin:0 0 10px}.flow-panel .flow-status[data-kind=error]{color:#b91c1c}.flow-panel .flow-status[data-kind=success]{color:#166534}.flow-panel .field{margin:10px 0}.flow-panel .agree{display:flex;gap:8px;align-items:flex-start;font-size:10px;line-height:1.5;color:#465168;margin:10px 0}.flow-panel .agree input{margin-top:2px}.flow-panel [hidden]{display:none!important}.btn{display:inline-flex;justify-content:center;align-items:center;min-height:42px;padding:10px 13px;border:1px solid #d8deea;border-radius:9px;background:#fff;color:#354056;font:inherit;font-size:12px;font-weight:900;cursor:pointer}.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}.btn.primary:hover{background:var(--brand-dark)}.btn:focus-visible{outline:3px solid #6657e844;outline-offset:2px}
 .document{padding:clamp(22px,4vw,48px);min-width:0}.doc-head{text-align:center;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:22px}.doc-brand{font-size:12px;letter-spacing:3px;font-weight:950;color:var(--brand)}.doc-head h2{font-size:clamp(20px,3vw,27px);line-height:1.2;margin:10px 0 5px;letter-spacing:-.5px}.doc-subtitle{font-size:12px;color:var(--muted)}
 .doc-meta{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:18px 0 24px}.meta-item{padding:10px 12px;background:#f7f8fc;border:1px solid #edf0f5;border-radius:9px}.meta-item small{display:block;color:var(--muted);font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.8px}.meta-item strong{display:block;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
 .parties{padding:15px 16px;border:1px solid var(--line);border-radius:10px;background:#fcfcfe;margin:18px 0}.parties p{margin:5px 0}
@@ -62,6 +62,15 @@ section.clause{margin:20px 0}section.clause h3{font-size:13px;margin:0 0 7px;col
    <div class="field"><label for="agreementDate">Agreement date</label><input id="agreementDate" type="date"></div>
    <div class="field"><label for="jurisdiction">State / country</label><input id="jurisdiction" placeholder="Agreed state / country"></div>
    <p class="hint">Your entries are saved locally on this device. The document does not ask for a price, asset list, wallet key, or payment details.</p>
+   <div id="ndaFlow" class="flow-panel">
+    <h3>Offer acceptance & NDA signature</h3>
+    <p id="ndaFlowStatus" class="flow-status" role="status" aria-live="polite">Loading offer status…</p>
+    <button id="ndaAcceptBtn" class="btn primary" type="button" hidden>Accept buyer offer</button>
+    <div class="field"><label for="ndaSigner">Your full name for the signature</label><input id="ndaSigner" autocomplete="name" placeholder="Full name" maxlength="160"></div>
+    <label class="agree"><input id="ndaAgree" type="checkbox"><span>I have read this Mutual NDA and agree to its confidentiality obligations. I am signing with my verified wallet.</span></label>
+    <button id="ndaSignBtn" class="btn primary" type="button" hidden>Sign NDA with wallet</button>
+    <p class="hint">Wallet signature is free and does not send a blockchain transaction or move funds.</p>
+   </div>
    <div class="actions"><button class="btn primary" id="printBtn" type="button">Print / Save as PDF</button><button class="btn" id="clearBtn" type="button">Clear fields</button></div>
    <p class="hint" style="margin-top:12px">Both parties should sign the completed document. Printing this page does not submit a signature to Web3Market or verify either signer's identity.</p>
   </aside>
@@ -140,5 +149,10 @@ section.clause{margin:20px 0}section.clause h3{font-size:13px;margin:0 0 7px;col
  render();
 })();
 </script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.15.0/dist/ethers.umd.min.js" crossorigin="anonymous"></script>
+<script src="js/supabase.js?v=20260917-connectionfix1"></script>
+<script src="js/wallet-manager.js?v=20260920-account-wallet4"></script>
+<script src="js/w3m-nda-flow.js?v=20261127-nda-flow1"></script>
 </body>
 </html>
