@@ -29,57 +29,57 @@ Deno.test("signed asset manifest is canonicalized in stable asset ID order", () 
 });
 
 Deno.test("signed asset manifest rejects empty or optional-only inventories", async () => {
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [],
-  }, parties)));
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  }, parties));
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset({ mandatory: false })],
-  }, parties)));
+  }, parties));
 });
 
 Deno.test("signed asset manifest rejects duplicate IDs and duplicate provider references", async () => {
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset(), asset()],
-  }, parties)));
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  }, parties));
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset(), asset({
       assetId: "repo-copy",
     })],
-  }, parties)));
+  }, parties));
 });
 
 Deno.test("signed asset manifest binds each asset to the server-loaded parties", async () => {
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset({ sellerIdentity: "attacker" })],
-  }, parties)));
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  }, parties));
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset({ buyerIdentity: "attacker" })],
-  }, parties)));
+  }, parties));
 });
 
 Deno.test("signed asset manifest rejects unsupported kinds, providers and schema versions", async () => {
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 2, assets: [asset()],
-  }, parties)));
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  }, parties));
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset({ kind: "UNSUPPORTED" })],
-  }, parties)));
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  }, parties));
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset({ provider: "GitHub" })],
-  }, parties)));
+  }, parties));
 });
 
 Deno.test("signed asset manifest excludes mutable status, secrets and unapproved fields", async () => {
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset({ status: "BUYER_CONTROL_VERIFIED" })],
-  }, parties)));
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  }, parties));
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset({
       providerAssetRef: "https://github.com/example/project?access_token=secret",
     })],
-  }, parties)));
-  await assertRejects(() => Promise.resolve(canonicalizeSignedAssetManifest({
+  }, parties));
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset()],
     verified: true,
-  }, parties)));
+  }, parties));
 });
