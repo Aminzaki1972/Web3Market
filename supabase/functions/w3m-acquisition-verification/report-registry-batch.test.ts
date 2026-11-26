@@ -1,4 +1,4 @@
-import { buildSignedRegistryBatch, type RegistryBatchInput } from "./report-registry-batch.ts";
+import { buildSignedRegistryBatch, buildUnsignedRegistryBatch, type RegistryBatchInput } from "./report-registry-batch.ts";
 import { buildCanonicalReportEnvelope } from "./report-envelope.ts";
 import { evaluateAcquisition, type AcquisitionEvidence, type EvidenceType } from "./decision-engine.ts";
 
@@ -215,5 +215,17 @@ Deno.test("registry batch signs the nonce-bound canonical report digest", async 
       first.digestToSign === second.digestToSign ||
       first.report.report_hash !== first.digestToSign) {
     throw new Error("Registry must sign the report hash that commits to the exact one-use nonce hash.");
+  }
+});
+
+
+Deno.test("unsigned report preparation creates immutable rows without invoking a signer", async () => {
+  const prepared = await buildUnsignedRegistryBatch(await input());
+  const report = prepared.report as unknown as Record<string, unknown>;
+  if (prepared.report.status !== "PASS" ||
+      prepared.report.report_hash !== prepared.digestToSign ||
+      prepared.evidence.length !== 8 || prepared.events.length !== 9 ||
+      "report_signature" in report || "signer_key_id" in report) {
+    throw new Error("Unsigned preparation must return the complete report/evidence/event batch without signature fields.");
   }
 });
