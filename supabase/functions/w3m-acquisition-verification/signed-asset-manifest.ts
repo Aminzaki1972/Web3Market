@@ -1,4 +1,12 @@
-import type { AssetTransferDefinition } from "./asset-transfer-orchestrator.ts";
+import {
+  applyAssetTransferEvent,
+  createAssetTransferState,
+  evaluateAssetPortfolio,
+  type AssetPortfolioDecision,
+  type AssetTransferDefinition,
+  type AssetTransferEvent,
+  type AssetTransferState,
+} from "./asset-transfer-orchestrator.ts";
 
 // W3M Protocol V1 — deterministic signed asset manifest contract.
 // Pure validation/canonicalization only. It does not load assets, call providers,
@@ -193,4 +201,51 @@ export function buildAssetTransferDefinitions(
     buyerIdentity: asset.buyerIdentity,
     mandatory: asset.mandatory,
   }));
+}
+
+
+export interface SignedAssetPortfolioEvaluation {
+  decision: AssetPortfolioDecision;
+  states: AssetTransferState[];
+}
+
+/**
+ * Replays trusted, provider-adapter-produced events against every asset from
+ * the immutable signed manifest. This function is pure: it does not fetch or
+ * authenticate provider evidence. Callers must only pass server-verified events.
+ */
+export function evaluateSignedAssetManifestPortfolio(input: {
+  manifest: CanonicalSignedAssetManifest;
+  dealId: string;
+  projectId: string;
+  events: AssetTransferEvent[];
+  now: string;
+}): SignedAssetPortfolioEvaluation {
+  if (!input.dealId || !input.projectId || !Number.isFinite(Date.parse(input.now))) {
+    throw new Error("Valid authoritative deal, project and evaluation time are required.");
+  }
+  const definitions = buildAssetTransferDefinitions(input.manifest, {
+    dealId: input.dealId,
+    projectId: input.projectId,
+  });
+  const byId = new Map(definitions.map((definition) => [
+    definition.assetId,
+    createAssetTransferState(definition),
+  ]));
+  const events = [...input.events].sort((a, b) =>
+    Date.parse(a.observedAt) - Date.parse(b.observedAt) ||
+    (a.eventId < b.eventId ? -1 : a.eventId > b.eventId ? 1 : 0)
+  );
+  for (const event of events) {
+    const state = byId.get(event.assetId);
+    if (!state) throw new Error("Provider event references an asset outside the signed manifest.");
+    const transition = applyAssetTransferEvent(state, event, input.now);
+    if (!transition.accepted) {
+      throw new Error("Signed asset transfer event rejected: " + transition.issues.map((item) => item.code).join(","));
+    }
+    byId.set(event.assetId, transition.state);
+  }
+  const states = definitions.map((definition) => byId.get(definition.assetId)!);
+  const decision = evaluateAssetPortfolio(states);
+  return { decision, states };
 }
