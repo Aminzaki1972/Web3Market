@@ -45,7 +45,7 @@ begin
     raise exception 'Invalid W3M signed asset manifest envelope' using errcode = '22023';
   end if;
   if p_manifest->'schemaVersion' is distinct from '1'::jsonb
-     or jsonb_typeof(p_manifest->'assets') <> 'array' then
+     or jsonb_typeof(p_manifest->'assets') is distinct from 'array' then
     raise exception 'Unsupported W3M signed asset manifest schema or assets array' using errcode = '22023';
   end if;
   if exists (select 1 from jsonb_object_keys(p_manifest) as keys(key) where key not in ('schemaVersion','assets')) then
