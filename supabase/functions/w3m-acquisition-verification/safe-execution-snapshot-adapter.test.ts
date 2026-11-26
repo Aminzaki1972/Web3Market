@@ -10,6 +10,20 @@ const dealId = "71000000-0000-4000-8000-000000000001";
 const buyerId = "73000000-0000-4000-8000-000000000003";
 const sellerId = "74000000-0000-4000-8000-000000000004";
 const safeHash = "0x" + "b".repeat(64);
+const currentAssetManifest = {
+  schemaVersion: 1,
+  assets: [{
+    assetId: "repo-main", kind: "GITHUB_REPOSITORY", provider: "github",
+    providerAssetRef: "https://github.com/Aminzaki1972/Web3Market",
+    sellerIdentity: sellerId, buyerIdentity: buyerId, mandatory: true,
+  }],
+};
+const currentManifestRow = {
+  deal_id: dealId,
+  seller_id: sellerId,
+  buyer_id: buyerId,
+  asset_manifest: currentAssetManifest,
+};
 
 const snapshot = {
   deal: {
@@ -86,12 +100,13 @@ const snapshot = {
   agreement_binding_supported: false,
 };
 
-function client(data: unknown, error: unknown = null): W3MRpcClient {
+function client(data: unknown, error: unknown = null, manifestRow: unknown = currentManifestRow): W3MRpcClient {
   return {
     async rpc(name: string, args: Record<string, unknown>) {
-      assertEquals(name, "w3m_read_safe_execution_snapshot");
       assertEquals(args.p_deal_id, dealId);
-      return { data, error };
+      if (name === "w3m_read_safe_execution_snapshot") return { data, error };
+      if (name === "w3m_read_dealroom_terms_snapshot") return { data: [manifestRow], error: null };
+      throw new Error("Unexpected RPC " + name);
     },
   };
 }
@@ -380,4 +395,20 @@ Deno.test("SIGN snapshot permits an awaiting-signatures transaction without weak
   assertEquals(sign.releaseTransaction.status, "awaiting_signatures");
   assertEquals(sign.blockers.includes("SAFE_SIGNATURES_BELOW_THRESHOLD"), false);
   await assertRejects(() => loadSafeExecutionDatabaseSnapshot(client(pending), dealId, "EXECUTE"));
+});
+
+
+Deno.test("Safe execution rejects a draft asset manifest changed after both parties signed", async () => {
+  const data = await snapshotWithSignedAgreements();
+  const changedManifest = {
+    ...currentManifestRow,
+    asset_manifest: {
+      schemaVersion: 1,
+      assets: [{
+        ...currentAssetManifest.assets[0],
+        providerAssetRef: "https://github.com/Aminzaki1972/ChangedRepository",
+      }],
+    },
+  };
+  await assertRejects(() => loadSafeExecutionDatabaseSnapshot(client(data, null, changedManifest), dealId));
 });
