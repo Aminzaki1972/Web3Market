@@ -41,10 +41,12 @@ declare
   v_refs text[] := array[]::text[];
   v_assets jsonb;
 begin
-  if p_deal_id is null or p_manifest is null or jsonb_typeof(p_manifest) <> 'object'
-     or p_manifest->'schemaVersion' <> '1'::jsonb
-     or jsonb_typeof(p_manifest->'assets') <> 'array' then
+  if p_deal_id is null or p_manifest is null or jsonb_typeof(p_manifest) <> 'object' then
     raise exception 'Invalid W3M signed asset manifest envelope' using errcode = '22023';
+  end if;
+  if p_manifest->'schemaVersion' is distinct from '1'::jsonb
+     or jsonb_typeof(p_manifest->'assets') <> 'array' then
+    raise exception 'Unsupported W3M signed asset manifest schema or assets array' using errcode = '22023';
   end if;
   if exists (select 1 from jsonb_object_keys(p_manifest) as keys(key) where key not in ('schemaVersion','assets')) then
     raise exception 'Unsupported W3M signed asset manifest root field' using errcode = '22023';
