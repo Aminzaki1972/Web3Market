@@ -86,6 +86,8 @@ export interface RegistryBatchInput {
   sellerId?: string | null;
   issuedAt: string;
   expiresAt: string;
+  /** Optional until the two-phase hardware signer is wired; when present it is signed as part of the envelope. */
+  signingNonceHash?: string;
   dealTermsHash: string;
   auditId: string;
   expectedCommitSha: string;
@@ -166,6 +168,7 @@ export async function buildSignedRegistryBatch(
     expectedCommitSha: input.expectedCommitSha,
     issuedAt: input.issuedAt,
     expiresAt: input.expiresAt,
+    signingNonceHash: input.signingNonceHash,
     decision: input.decision,
   });
   const envelope = builtEnvelope.envelope as unknown as Record<string, unknown>;
