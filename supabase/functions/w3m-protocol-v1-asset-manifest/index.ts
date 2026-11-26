@@ -37,11 +37,14 @@ Deno.serve(async (request) => {
       const { data: deal, error: dealError } = await supabase
         .from("deals").select("buyer_id,seller_id").eq("id", dealId).maybeSingle();
       if (dealError || !deal) throw new Error("Deal not found.");
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles").select("role").eq("id", actorId).maybeSingle();
-      if (profileError) throw profileError;
       const isParty = actorId === deal.buyer_id || actorId === deal.seller_id;
-      const isAdmin = String(profile?.role ?? "").toLowerCase() === "admin";
+      let isAdmin = false;
+      if (!isParty) {
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles").select("role").eq("id", actorId).maybeSingle();
+        if (profileError) throw profileError;
+        isAdmin = String(profile?.role ?? "").toLowerCase() === "admin";
+      }
       if (!isParty && !isAdmin) throw new Error("Deal participant access is required.");
       const { data: snapshotRows, error: snapshotError } = await supabase.rpc(
         "w3m_read_dealroom_terms_snapshot", { p_deal_id: dealId },
