@@ -94,6 +94,12 @@ Deno.test("report source loader rejects mismatched audit and acceptance bindings
   rejected = false;
   try { await loadW3MAcquisitionSourceSnapshot(mockClient(data2), DEAL); } catch { rejected = true; }
   if (!rejected) throw new Error("acceptance for different terms hash was accepted");
+  const data3 = fixtures();
+  const canonical = (data3.w3m_deal_terms_versions[0] as Record<string, unknown>).canonical_terms as Record<string, unknown>;
+  canonical.codeAudit = { ...(canonical.codeAudit as Record<string, unknown>), auditEvidenceHash: "d".repeat(64) };
+  rejected = false;
+  try { await loadW3MAcquisitionSourceSnapshot(mockClient(data3), DEAL); } catch { rejected = true; }
+  if (!rejected) throw new Error("audit snapshot not matching immutable signed terms was accepted");
 });
 Deno.test("report source loader rejects invalid deal IDs before database access", async () => {
   let rejected = false;
