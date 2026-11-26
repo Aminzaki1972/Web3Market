@@ -52,7 +52,9 @@ export async function createW3MSigningChallenge(
     reportHash: bindings.reportHash.toLowerCase(),
     evidenceRoot: bindings.evidenceRoot.toLowerCase(),
     signerKeyId: bindings.signerKeyId,
-    nonce: toHex(nonce),
+    // The persisted commitment is part of the challenge so an auditor can
+    // recompute the digest without ever recovering or storing the raw nonce.
+    nonceHash: toHex(nonceHashBytes),
   };
   const challengeDigest = toHex(keccak_256(encoder.encode(JSON.stringify(envelope))));
 
