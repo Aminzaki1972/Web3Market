@@ -37,11 +37,10 @@
     return;
    }
    const message=String(form.elements.message.value||'').trim();
-   const {data:deal,error:de}=await client.from('deals').insert({project_id:p.id,buyer_id:user.id,seller_id:p.owner_id,amount,currency:p.currency||'USD',status:'pending'}).select('id').single();
+   const {data:deal,error:de}=await client.from('deals').insert({project_id:p.id,buyer_id:user.id,seller_id:p.owner_id,amount,currency:p.currency||'USD',status:'pending',offer_message:message||null}).select('id').single();
    if(de)throw de;
    created=true;
-   if(message){const {error:me}=await client.from('deal_messages').insert({deal_id:deal.id,sender_id:user.id,message});if(me)throw me;}
-   if(out)out.innerHTML='Offer submitted successfully. <a href="nda.html?deal='+encodeURIComponent(deal.id)+'">Continue to NDA signing →</a>';
+   if(out)out.innerHTML='Offer submitted successfully. <a href="nda.html?deal='+encodeURIComponent(deal.id)+'">Continue to NDA stage →</a>';
    form.reset();
   }catch(err){
    console.error('Web3Market offer:',err);
