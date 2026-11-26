@@ -204,3 +204,16 @@ Deno.test("registry signature digest exactly matches the canonical report envelo
     throw new Error("Registry batch must sign and persist the exact canonical report envelope hash.");
   }
 });
+
+
+Deno.test("registry batch signs the nonce-bound canonical report digest", async () => {
+  const base = await input();
+  const first = await buildSignedRegistryBatch({ ...base, signingNonceHash: "c".repeat(64) }, mockSigner);
+  const second = await buildSignedRegistryBatch({ ...base, signingNonceHash: "d".repeat(64) }, mockSigner);
+  if (first.report.report_payload.signingNonceHash !== "c".repeat(64) ||
+      second.report.report_payload.signingNonceHash !== "d".repeat(64) ||
+      first.digestToSign === second.digestToSign ||
+      first.report.report_hash !== first.digestToSign) {
+    throw new Error("Registry must sign the report hash that commits to the exact one-use nonce hash.");
+  }
+});
