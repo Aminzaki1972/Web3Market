@@ -516,8 +516,10 @@ for each row execute function public.w3m_guard_report_signed_asset_manifest_evid
 
 -- The PREPARE/Deal Room gate must recompute terms against the same live draft
 -- manifest used by the signing RPC. The immutable version remains the source
--- for report issuance and later Safe execution.
-create or replace function public.w3m_read_dealroom_terms_snapshot(p_deal_id uuid)
+-- for report issuance and later Safe execution. Drop first because PostgreSQL
+-- cannot change a table-returning function's OUT row shape with CREATE OR REPLACE.
+drop function if exists public.w3m_read_dealroom_terms_snapshot(uuid);
+create function public.w3m_read_dealroom_terms_snapshot(p_deal_id uuid)
 returns table (
   deal_id text,
   deal_status text,
