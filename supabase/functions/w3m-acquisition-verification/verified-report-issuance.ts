@@ -17,6 +17,7 @@ import {
 import { verifyPersistedW3MReport } from "./persisted-report-guard.ts";
 import { verifySnapshotDealAgreement } from "./report-agreement-snapshot-verifier.ts";
 import { loadW3MAcquisitionSourceSnapshot } from "./report-source-snapshot-loader.ts";
+import { evaluateSignedAssetManifestPortfolio } from "./signed-asset-manifest.ts";
 
 export interface VerifiedReportIssuanceResult {
   issuance: IssueAndPersistReportResult;
@@ -38,6 +39,19 @@ export async function issuePersistAndVerifyW3MReport(
     serviceClient,
     input.acquisition.dealId,
   );
+  const assetPortfolio = evaluateSignedAssetManifestPortfolio({
+    manifest: source.assetManifest,
+    dealId: input.acquisition.dealId,
+    projectId: input.acquisition.projectId,
+    events: input.acquisition.assetTransferEvents ?? [],
+    now: input.acquisition.now,
+  });
+  if (assetPortfolio.decision.status !== "PASS") {
+    throw new Error("W3M signed asset portfolio is not complete: " + assetPortfolio.decision.status +
+      "; pending=" + assetPortfolio.decision.pendingAssetIds.join(",") +
+      "; failed=" + assetPortfolio.decision.failedAssetIds.join(",") +
+      "; review=" + assetPortfolio.decision.reviewAssetIds.join(","));
+  }
   const agreement = verifySnapshotDealAgreement({
     deal: source.deal,
     buyerProfile: source.buyerProfile,
