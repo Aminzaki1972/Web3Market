@@ -61,6 +61,27 @@ The revenue adapter is read-only and checks ERC-20 Transfer evidence. It does no
 6. **Key custody:** `w3m_trusted_signer_key_status` stores public trust metadata, not a protected signing key service. No private key may be placed in source, browser code, logs, or ordinary Edge Function configuration.
 7. **Operational ownership:** no key-custody service or operational owner has been selected. Until that explicit security gate is closed, the signer adapter remains disabled and no live issuer is deployed.
 
+
+### Asset inventory binding audit — 2026-11-26
+
+A follow-up code-level audit confirms that the asset inventory gap is stronger than a missing loader query:
+
+- `deal-terms-hash.ts` builds the immutable `canonicalTerms` from deal identity, price/currency, chain/Safe/token, the pinned agreement document, Code Audit binding, and release policy. It has no asset inventory or mandatory-asset manifest field.
+- `20261115010000_w3m_protocol_v1_bind_legal_agreement_document.sql` builds `w3m_current_deal_terms_json` with the same categories and does not include an asset manifest.
+- `report-source-snapshot-loader.ts` currently reads `projects.assets` as project-side JSON metadata, but does not load a deal-scoped asset inventory or immutable asset manifest.
+- `unified-evidence-aggregator.ts` currently accepts one `expectedAssetId` and one seller/buyer control-event pair. It cannot establish that every mandatory asset in a multi-asset acquisition has reached buyer control.
+- `asset-transfer-orchestrator.ts` already has a per-asset state machine and portfolio evaluator, but no authoritative signed-terms inventory is currently supplied to it by the report issuer.
+
+**Security consequence:** neither mutable `projects.assets` nor a caller-provided list may be used to decide which assets are mandatory. Doing so could omit an asset from the buyer-transfer gate or add an asset that was never included in the signed deal. The acquisition report must remain unable to produce a trusted PASS for asset ownership until the exact mandatory asset set and provider identities are bound to the immutable deal terms and independently reloaded.
+
+**Safe boundary:** this audit makes no change to the approved agreement document, terms hash, database schema, transfer behavior, registrar integration, or provider permissions. The next design step is to specify a versioned asset-manifest contract (asset ID, kind, provider, immutable provider reference, seller identity, buyer identity, mandatory flag) and its inclusion in the signed canonical terms, then separately review its compatibility with the existing EIP-712 acceptance and immutable-terms flow before implementing it. Domain transfer execution remains gated by the previously required implementation-plan approval.
+
+### BNB payment verifier reuse check — 2026-11-26
+
+The isolated branch already contains `bnb-deal-payment-receipt-verifier.ts` and dedicated Deno tests. The verifier checks chain ID 56, exact transaction hash and buyer/token sender/target, successful receipt, transaction/receipt block binding, minimum confirmations, canonical block hash, exactly one buyer-to-Safe transfer, exact token contract and amount, removed/malformed logs, and duplicate log indices. It is read-only and does not persist or authorize settlement.
+
+This component should be reused by a future issuer runtime rather than reimplemented. The remaining gap is composition: the source snapshot loader currently returns payment transaction rows as lookup/binding data, but no report-issuer runtime yet constructs the expected receipt facts exclusively from the authoritative deal snapshot, calls this verifier, and converts its verified result into the exact mandatory PAYMENT evidence consumed by the orchestrator.
+
 ## 5. Safe implementation sequence
 
 1. Implement and test a read-only server-side deal/terms/audit/payment/dispute snapshot loader with strict schema mapping and consistent deal/project/party bindings.
