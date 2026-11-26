@@ -3,6 +3,8 @@
 // verified evidence, call providers, sign reports, persist reports, or authorize settlement.
 import type { W3MRegistryReadClient, W3MRegistryReadResult, W3MRegistrySelectQuery } from "./persisted-report-loader.ts";
 import { parseDealCodeAuditBinding } from "./deal-code-audit-binding.ts";
+import { buildAssetTransferDefinitions, canonicalizeSignedAssetManifest, type CanonicalSignedAssetManifest } from "./signed-asset-manifest.ts";
+import type { AssetTransferDefinition } from "./asset-transfer-orchestrator.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
@@ -53,6 +55,8 @@ export interface W3MAcquisitionSourceSnapshot {
   buyerProfile: Row;
   sellerProfile: Row;
   termsVersion: Row;
+  assetManifest: CanonicalSignedAssetManifest;
+  assetTransferDefinitions: AssetTransferDefinition[];
   acceptances: Row[];
   auditSnapshot: Row;
   disputes: Row[];
@@ -111,6 +115,8 @@ export async function loadW3MAcquisitionSourceSnapshot(
   const termsHash = text(termsVersion.terms_hash, "terms hash");
   const canonicalTerms = row(termsVersion.canonical_terms, "canonical deal terms");
   const canonicalAudit = parseDealCodeAuditBinding(canonicalTerms.codeAudit);
+  const assetManifest = canonicalizeSignedAssetManifest(canonicalTerms.assetManifest, { sellerId, buyerId });
+  const assetTransferDefinitions = buildAssetTransferDefinitions(assetManifest, { dealId, projectId });
   if (!UUID.test(termsVersionId) ||
       text(termsVersion.deal_id, "terms deal ID") !== dealId ||
       text(termsVersion.project_id, "terms project ID") !== projectId ||
