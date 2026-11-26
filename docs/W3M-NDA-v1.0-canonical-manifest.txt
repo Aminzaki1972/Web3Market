@@ -1,0 +1,15 @@
+WEB3MARKET
+W3M MUTUAL NON-DISCLOSURE AGREEMENT
+Document Reference: W3M-NDA
+Version: 1.0
+Purpose: evaluation and discussion of a potential digital project or business acquisition introduced through Web3Market.
+Confidential Information: non-public source code, repositories, software architecture, databases, deployment configuration, credentials, smart contracts, blockchain integrations, wallet infrastructure, security mechanisms, AI technologies, algorithms, audit methodologies, AI Passport information, unpublished product plans, revenue, costs, financial records, business models, pricing, analytics, customer/user information, marketing performance, partnerships, contractors, suppliers, business relationships, and the existence or contents of transaction discussions.
+Exclusions: information lawfully known before disclosure, public without breach, lawfully received from an authorized third party, independently developed without use of Confidential Information, or disclosure legally required.
+Obligations: protect with reasonable care; use only for the Purpose; limit copying; no prohibited reverse engineering; protect credentials; do not damage or disrupt systems; notify unauthorized access or disclosure.
+Advisers: disclose only to employees, professional advisers, technical auditors, or financing partners who need the information and are bound by equivalent confidentiality duties; disclosing party remains responsible to extent permitted by law.
+No licence or obligation: no ownership or licence transfer; no obligation to complete transaction; separate agreements govern sale, assets, payment, and settlement.
+Non-circumvention: for 12 months, no deliberate circumvention of Web3Market for the specific opportunity introduced through it; unrelated activities excluded.
+Return/destruction: stop use and return or securely delete on request or withdrawal, subject to legal retention and routine backups remaining protected.
+Term: two years from each disclosure; trade secrets protected while qualifying as trade secrets under applicable law.
+Remedies: appropriate remedies available under applicable law.
+General: entire confidentiality agreement; amendments in writing; severability; no assignment except as permitted; electronic records and signatures where recognized; Web3Market is not automatically a party; no partnership, agency, employment, or joint venture; governing law and jurisdiction as agreed.
