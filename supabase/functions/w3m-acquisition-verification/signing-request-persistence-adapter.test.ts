@@ -6,7 +6,11 @@ import type { W3MRpcClient } from "./supabase-rpc-adapter.ts";
 
 const ACTOR = "11111111-1111-4111-8111-111111111111";
 const DEAL = "22222222-2222-4222-8222-222222222222";
+const REPORT = "44444444-4444-4444-8444-444444444444";
 const REQUEST = "33333333-3333-4333-8333-333333333333";
+const HASH = "a".repeat(64);
+const NONCE_HASH = "b".repeat(64);
+const CHALLENGE = "c".repeat(64);
 const NOW = Date.parse("2026-11-26T20:00:00.000Z");
 
 function client(data: unknown, error: unknown = null) {
@@ -20,16 +24,33 @@ function client(data: unknown, error: unknown = null) {
   return { value, calls };
 }
 
-const input: CreateW3MSigningRequestInput = { actorId: ACTOR, dealId: DEAL };
+const input: CreateW3MSigningRequestInput = {
+  actorId: ACTOR,
+  dealId: DEAL,
+  reportId: REPORT,
+  reportHash: HASH,
+  evidenceRoot: HASH,
+  signerKeyId: "w3m-hardware-key-01",
+  nonceHash: NONCE_HASH,
+  challengeDigest: CHALLENGE,
+};
 
-Deno.test("atomic signing request RPC receives only trusted actor and deal IDs", async () => {
+Deno.test("atomic signing request RPC receives exact server-created bindings only", async () => {
   const c = client({ request_id: REQUEST, expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING" });
   const result = await createW3MSigningRequestAtomically(c.value, input, () => NOW);
-  if (c.calls.length !== 1 || c.calls[0].name !== "w3m_create_signing_request") {
-    throw new Error("Expected one atomic signing request RPC.");
-  }
-  if (JSON.stringify(c.calls[0].args) !== JSON.stringify({ p_actor_id: ACTOR, p_deal_id: DEAL })) {
-    throw new Error("Unexpected RPC arguments.");
+  const expected = {
+    p_actor_id: ACTOR,
+    p_deal_id: DEAL,
+    p_report_id: REPORT,
+    p_report_hash: HASH,
+    p_evidence_root: HASH,
+    p_signer_key_id: "w3m-hardware-key-01",
+    p_nonce_hash: NONCE_HASH,
+    p_challenge_digest: CHALLENGE,
+  };
+  if (c.calls.length !== 1 || c.calls[0].name !== "w3m_create_signing_request" ||
+      JSON.stringify(c.calls[0].args) !== JSON.stringify(expected)) {
+    throw new Error("Unexpected atomic signing request RPC call.");
   }
   if (result.requestId !== REQUEST || result.status !== "PENDING" ||
       result.expiresAt !== "2026-11-26T20:05:00.000Z") {
@@ -37,11 +58,18 @@ Deno.test("atomic signing request RPC receives only trusted actor and deal IDs",
   }
 });
 
-Deno.test("rejects non-UUID actor or deal IDs before RPC", async () => {
-  for (const bad of [
-    { actorId: "admin", dealId: DEAL },
-    { actorId: ACTOR, dealId: "deal" },
-  ]) {
+Deno.test("rejects malformed request bindings before RPC", async () => {
+  const cases = [
+    { ...input, actorId: "admin" },
+    { ...input, dealId: "deal" },
+    { ...input, reportId: "report" },
+    { ...input, reportHash: "bad" },
+    { ...input, evidenceRoot: "bad" },
+    { ...input, nonceHash: "raw-nonce" },
+    { ...input, challengeDigest: "bad" },
+    { ...input, signerKeyId: "!" },
+  ];
+  for (const bad of cases) {
     const c = client({ request_id: REQUEST, expires_at: "2026-11-26T20:05:00.000Z", status: "PENDING" });
     let rejected = false;
     try {
@@ -49,7 +77,7 @@ Deno.test("rejects non-UUID actor or deal IDs before RPC", async () => {
     } catch {
       rejected = true;
     }
-    if (!rejected || c.calls.length !== 0) throw new Error("Invalid identity reached the RPC.");
+    if (!rejected || c.calls.length !== 0) throw new Error("Invalid request binding reached the RPC.");
   }
 });
 
@@ -68,12 +96,13 @@ Deno.test("fails closed when RPC returns an error or malformed payload", async (
   }
 });
 
-Deno.test("rejects RPC payloads that contain raw nonce, digest, or signature material", async () => {
+Deno.test("rejects RPC payloads containing raw nonce, challenge, digest, or signature material", async () => {
   for (const extra of [
     { nonce: "raw" },
     { nonce_raw: "raw" },
     { challenge: "challenge" },
-    { digest: "digest" },
+    { challenge_digest: CHALLENGE },
+    { digest: CHALLENGE },
     { signature: "signature" },
     { private_key: "secret" },
     { seed: "secret" },
