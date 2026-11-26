@@ -76,6 +76,9 @@ begin
 
   select * into v_deal from public.deals where id = p_deal_id for update;
   if not found then raise exception 'nda_offer_not_found' using errcode = 'P0002'; end if;
+  if v_deal.nda_required is not true then
+    raise exception 'nda_not_required_for_legacy_deal' using errcode = '23514';
+  end if;
   if v_deal.seller_id is distinct from p_actor_id then
     raise exception 'only_the_seller_can_accept_this_offer' using errcode = '42501';
   end if;
@@ -139,6 +142,9 @@ begin
 
   select * into v_deal from public.deals where id = p_deal_id for update;
   if not found then raise exception 'nda_deal_not_found' using errcode = 'P0002'; end if;
+  if v_deal.nda_required is not true then
+    raise exception 'nda_not_required_for_legacy_deal' using errcode = '23514';
+  end if;
   if (p_party_role = 'buyer' and v_deal.buyer_id is distinct from p_actor_id)
      or (p_party_role = 'seller' and v_deal.seller_id is distinct from p_actor_id) then
     raise exception 'nda_signer_is_not_the_declared_party' using errcode = '42501';
