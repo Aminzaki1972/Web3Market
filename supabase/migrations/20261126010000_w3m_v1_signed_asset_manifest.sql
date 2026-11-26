@@ -410,9 +410,6 @@ begin
   if new.deal_id is null or new.deal_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
     return new;
   end if;
-    raise exception 'W3M PASS report must reference a UUID deal for signed asset validation'
-      using errcode = '23514';
-  end if;
   v_deal_id := new.deal_id::uuid;
   select * into v_terms from public.w3m_deal_terms_versions t
     where t.deal_id = v_deal_id order by t.terms_version desc limit 1;
