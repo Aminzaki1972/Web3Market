@@ -94,3 +94,15 @@ Important boundary:
 - It is not yet wired into a deployed Edge Function. No production schema, function, key, Safe, or funds were changed.
 
 The isolated workflow now type-checks this loader and includes its dedicated Deno test step. The final CI conclusion for the latest code commit must be read from GitHub Actions before marking this component validated.
+
+
+### Loader hardening and verification update
+
+The loader now parses the immutable `canonical_terms.codeAudit` with the existing strict `parseDealCodeAuditBinding` validator, then compares the persisted independent audit snapshot against the signed terms for audit ID, repository owner/name/URL, exact commit SHA, audit type, completion timestamp, and manifest hash.
+
+Database reads now use explicit column projections for the deal, project, profiles, immutable terms, acceptances, audit snapshot, disputes, dispute decisions, and payment transaction rows. This avoids fetching unrelated profile fields such as email and bio.
+
+Verification on the latest code commit `d6ea1c05a1f62e294556c6e06a33a9e888c16de4`:
+- Type-check step: PASS.
+- Dedicated read-only source snapshot loader test step: PASS, including the immutable signed-terms/audit-snapshot binding.
+- The full isolated workflow has not yet completed; its disposable-PostgreSQL tail is still running. Do not mark the whole workflow PASS until GitHub Actions reports its final conclusion.
