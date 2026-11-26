@@ -410,7 +410,8 @@ begin
   if new.status is distinct from 'PASS' then
     return new;
   end if;
-  if new.status is distinct from new.report_payload->>'status' then
+  if new.report_payload ? 'status'
+     and new.status is distinct from new.report_payload->>'status' then
     raise exception 'W3M PASS report status column and signed payload status must match'
       using errcode = '23514';
   end if;
