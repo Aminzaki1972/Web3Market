@@ -227,6 +227,7 @@ async function snapshotWithSignedAgreements() {
     amount: "100", currency: "USDT", expectedAmount: "100", chainId: 56,
     safeAddress: String(deal.safe_address), tokenContract: String(deal.token_contract),
     codeAudit,
+    assetManifest: {"schemaVersion":1,"assets":[{"assetId":"repo-main","kind":"GITHUB_REPOSITORY","provider":"github","providerAssetRef":"https://github.com/Aminzaki1972/Web3Market","sellerIdentity":"74000000-0000-4000-8000-000000000004","buyerIdentity":"73000000-0000-4000-8000-000000000003","mandatory":true}]},
     policy: {
       dealAmount: "100", feePercent: "7.5", feeAmount: "7.5", sellerNetAmount: "92.5",
       chainId: 56, safeAddress: String(policy.safe_address),
