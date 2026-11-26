@@ -19,7 +19,7 @@ function fixtures() {
     profiles: [{ id: BUYER }, { id: SELLER }],
     w3m_deal_terms_versions: [{
       id: TERMS, deal_id: DEAL, project_id: PROJECT, buyer_id: BUYER, seller_id: SELLER,
-      terms_hash: "terms-hash", canonical_terms: { assets: [], codeAudit: { auditId: AUDIT, repositoryOwner: "seller", repositoryName: "project", repositoryUrl: "https://github.com/seller/project", commitSha: "c".repeat(40), auditType: "complete", completedAt: "2026-11-20T10:00:00.000Z", auditEvidenceHash: "a".repeat(64) } }, terms_version: 1,
+      terms_hash: "terms-hash", canonical_terms: { assetManifest: { schemaVersion: 1, assets: [{ assetId: "repo-main", kind: "GITHUB_REPOSITORY", provider: "github", providerAssetRef: "https://github.com/seller/project", sellerIdentity: SELLER, buyerIdentity: BUYER, mandatory: true }] }, assets: [], codeAudit: { auditId: AUDIT, repositoryOwner: "seller", repositoryName: "project", repositoryUrl: "https://github.com/seller/project", commitSha: "c".repeat(40), auditType: "complete", completedAt: "2026-11-20T10:00:00.000Z", auditEvidenceHash: "a".repeat(64) } }, terms_version: 1,
     }],
     w3m_deal_agreement_acceptances: [
       { deal_id: DEAL, terms_version_id: TERMS, party_role: "BUYER", party_id: BUYER, terms_hash: "terms-hash", wallet_address: WALLET_B, typed_data_digest: HASH, signature: SIGNATURE },
@@ -64,7 +64,7 @@ function mockClient(data: Record<string, unknown[]>): W3MRegistryReadClient {
 }
 Deno.test("report source loader binds deal, parties, latest terms, both acceptances and audit snapshot", async () => {
   const result = await loadW3MAcquisitionSourceSnapshot(mockClient(fixtures()), DEAL);
-  if (result.deal.id !== DEAL || result.acceptances.length !== 2 || result.auditSnapshot.audit_id !== AUDIT) {
+  if (result.deal.id !== DEAL || result.acceptances.length !== 2 || result.auditSnapshot.audit_id !== AUDIT || result.assetManifest.assets.length !== 1 || result.assetTransferDefinitions[0].dealId !== DEAL) {
     throw new Error("source snapshot did not preserve authoritative bindings");
   }
   if (result.sourcePolicy.settlementAuthorized !== false || result.sourcePolicy.executionEnabled !== false) {
@@ -111,4 +111,14 @@ Deno.test("report source loader rejects invalid deal IDs before database access"
   let rejected = false;
   try { await loadW3MAcquisitionSourceSnapshot(mockClient(fixtures()), "not-a-uuid"); } catch { rejected = true; }
   if (!rejected) throw new Error("invalid deal id was accepted");
+});
+
+
+Deno.test("report source loader rejects a signed manifest with missing mandatory assets", async () => {
+  const data = fixtures();
+  const terms = (data.w3m_deal_terms_versions[0] as Record<string, unknown>).canonical_terms as Record<string, unknown>;
+  terms.assetManifest = { schemaVersion: 1, assets: [{ assetId: "repo-main", kind: "GITHUB_REPOSITORY", provider: "github", providerAssetRef: "https://github.com/seller/project", sellerIdentity: SELLER, buyerIdentity: BUYER, mandatory: false }] };
+  let rejected = false;
+  try { await loadW3MAcquisitionSourceSnapshot(mockClient(data), DEAL); } catch { rejected = true; }
+  if (!rejected) throw new Error("optional-only signed asset manifest was accepted");
 });
