@@ -1,4 +1,4 @@
-import { createW3MSigningChallenge } from "./signing-request-challenge.ts";
+import { createW3MSigningChallenge, createW3MSigningNonceCommitment } from "./signing-request-challenge.ts";
 
 const bindings = {
   dealId: "11111111-1111-4111-8111-111111111111",
@@ -68,5 +68,33 @@ Deno.test("rejects invalid binding and broken randomness", async () => {
     try { await createW3MSigningChallenge(bindings, random); }
     catch { rejected = true; }
     if (!rejected) throw new Error("Invalid nonce randomness accepted.");
+  }
+});
+
+
+Deno.test("nonce commitment helper returns only SHA-256 and zeroes the generated nonce", async () => {
+  let captured: Uint8Array | null = null;
+  const nonceHash = await createW3MSigningNonceCommitment((target) => {
+    target.fill(9);
+    captured = target;
+    return target;
+  });
+  if (!/^[0-9a-f]{64}$/.test(nonceHash) || nonceHash === "0".repeat(64)) {
+    throw new Error("Nonce commitment must be a non-zero SHA-256 hash.");
+  }
+  if (!captured || captured.some((byte) => byte !== 0)) {
+    throw new Error("Generated nonce buffer must be zeroed before returning.");
+  }
+});
+
+Deno.test("nonce commitment helper rejects invalid randomness", async () => {
+  for (const random of [
+    (target: Uint8Array) => { target.fill(0); return target; },
+    (target: Uint8Array) => new Uint8Array(32).fill(1),
+  ]) {
+    let rejected = false;
+    try { await createW3MSigningNonceCommitment(random); }
+    catch { rejected = true; }
+    if (!rejected) throw new Error("Invalid nonce randomness must be rejected.");
   }
 });
