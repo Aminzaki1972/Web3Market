@@ -22,6 +22,8 @@ export interface UnifiedEvidenceInput {
   baseEvidence: AcquisitionEvidence[];
   sellerControlEvent: AssetTransferEvent | null;
   buyerControlEvent: AssetTransferEvent | null;
+  /** Full per-asset provider event stream; mandatory for the report issuer's signed-manifest gate. */
+  assetTransferEvents?: AssetTransferEvent[];
   revenueEvidence?: AcquisitionEvidence | null;
   requireRevenueVerification: boolean;
   now: string;
