@@ -303,3 +303,190 @@ with check (
   and public.is_deal_participant(deal_id)
   and public.w3m_nda_is_unlocked(deal_id)
 );
+
+-- Apply the same pre-room gate to deal assets, evidence, events, terms and Safe metadata.
+drop policy if exists deal_assets_participants_select on public.deal_assets;
+create policy deal_assets_participants_select on public.deal_assets
+for select to authenticated
+using (
+  public.is_admin()
+  or (
+    exists (select 1 from public.deals d
+      where d.id = deal_assets.deal_id
+        and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+    and public.w3m_nda_is_unlocked(deal_id)
+  )
+);
+
+drop policy if exists deal_assets_participants_insert on public.deal_assets;
+create policy deal_assets_participants_insert on public.deal_assets
+for insert to authenticated
+with check (
+  exists (select 1 from public.deals d
+    where d.id = deal_assets.deal_id
+      and d.seller_id = (select auth.uid()))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_assets_participants_update on public.deal_assets;
+create policy deal_assets_participants_update on public.deal_assets
+for update to authenticated
+using (
+  exists (select 1 from public.deals d
+    where d.id = deal_assets.deal_id
+      and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+  and public.w3m_nda_is_unlocked(deal_id)
+)
+with check (
+  exists (select 1 from public.deals d
+    where d.id = deal_assets.deal_id
+      and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_audit_logs_participant_read on public.deal_audit_logs;
+create policy deal_audit_logs_participant_read on public.deal_audit_logs
+for select to authenticated
+using (
+  public.is_admin()
+  or (
+    exists (select 1 from public.deals d
+      where d.id = deal_audit_logs.deal_id
+        and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+    and public.w3m_nda_is_unlocked(deal_id)
+  )
+);
+
+drop policy if exists deal_disputes_insert_participant on public.deal_disputes;
+create policy deal_disputes_insert_participant on public.deal_disputes
+for insert to authenticated
+with check (
+  opened_by = (select auth.uid())
+  and exists (select 1 from public.deals d
+    where d.id = deal_disputes.deal_id
+      and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_disputes_select on public.deal_disputes;
+create policy deal_disputes_select on public.deal_disputes
+for select to authenticated
+using (
+  public.is_admin()
+  or (
+    exists (select 1 from public.deals d
+      where d.id = deal_disputes.deal_id
+        and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+    and public.w3m_nda_is_unlocked(deal_id)
+  )
+);
+
+drop policy if exists deal_events_insert_actor_participant on public.deal_events;
+create policy deal_events_insert_actor_participant on public.deal_events
+for insert to authenticated
+with check (
+  actor_id = (select auth.uid())
+  and public.is_deal_participant(deal_id)
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_events_select_participant on public.deal_events;
+create policy deal_events_select_participant on public.deal_events
+for select to authenticated
+using (public.is_deal_participant(deal_id) and public.w3m_nda_is_unlocked(deal_id));
+
+drop policy if exists deal_signers_participants on public.deal_multisig_signers;
+create policy deal_signers_participants on public.deal_multisig_signers
+for select to authenticated
+using (
+  exists (select 1 from public.deals d
+    where d.id = deal_multisig_signers.deal_id
+      and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_tx_participants on public.deal_multisig_transactions;
+create policy deal_tx_participants on public.deal_multisig_transactions
+for select to authenticated
+using (
+  exists (select 1 from public.deals d
+    where d.id = deal_multisig_transactions.deal_id
+      and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_party_agreements_insert on public.deal_party_agreements;
+create policy deal_party_agreements_insert on public.deal_party_agreements
+for insert to authenticated
+with check (
+  party_id = (select auth.uid())
+  and exists (select 1 from public.deals d
+    where d.id = deal_party_agreements.deal_id
+      and (
+        (deal_party_agreements.party_role = 'buyer' and d.buyer_id = (select auth.uid()))
+        or (deal_party_agreements.party_role = 'seller' and d.seller_id = (select auth.uid()))
+      ))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_party_agreements_select_authenticated on public.deal_party_agreements;
+create policy deal_party_agreements_select_authenticated on public.deal_party_agreements
+for select to authenticated
+using (
+  public.is_admin()
+  or (
+    (party_id = (select auth.uid()) or exists (
+      select 1 from public.deals d
+      where d.id = deal_party_agreements.deal_id
+        and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid()))
+    ))
+    and public.w3m_nda_is_unlocked(deal_id)
+  )
+);
+
+drop policy if exists deal_party_agreements_update_owner on public.deal_party_agreements;
+drop policy if exists deal_party_agreements_restrictive_owner_update on public.deal_party_agreements;
+create policy deal_party_agreements_update_owner on public.deal_party_agreements
+for update to authenticated
+using (
+  party_id = (select auth.uid())
+  and party_role in ('buyer','seller')
+  and exists (select 1 from public.deals d
+    where d.id = deal_party_agreements.deal_id
+      and (
+        (deal_party_agreements.party_role = 'buyer' and d.buyer_id = (select auth.uid()))
+        or (deal_party_agreements.party_role = 'seller' and d.seller_id = (select auth.uid()))
+      ))
+  and public.w3m_nda_is_unlocked(deal_id)
+)
+with check (
+  party_id = (select auth.uid())
+  and party_role in ('buyer','seller')
+  and exists (select 1 from public.deals d
+    where d.id = deal_party_agreements.deal_id
+      and (
+        (deal_party_agreements.party_role = 'buyer' and d.buyer_id = (select auth.uid()))
+        or (deal_party_agreements.party_role = 'seller' and d.seller_id = (select auth.uid()))
+      ))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_release_policies_participant_select on public.deal_release_policies;
+create policy deal_release_policies_participant_select on public.deal_release_policies
+for select to authenticated
+using (
+  exists (select 1 from public.deals d
+    where d.id = deal_release_policies.deal_id
+      and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
+
+drop policy if exists deal_terms_participants on public.deal_terms;
+create policy deal_terms_participants on public.deal_terms
+for select to authenticated
+using (
+  exists (select 1 from public.deals d
+    where d.id = deal_terms.deal_id
+      and (d.buyer_id = (select auth.uid()) or d.seller_id = (select auth.uid())))
+  and public.w3m_nda_is_unlocked(deal_id)
+);
