@@ -20,6 +20,7 @@ const currentAssetManifest = {
 };
 const currentManifestRow = {
   deal_id: dealId,
+  project_id: "72000000-0000-4000-8000-000000000002",
   seller_id: sellerId,
   buyer_id: buyerId,
   asset_manifest: currentAssetManifest,
