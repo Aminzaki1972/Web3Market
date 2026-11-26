@@ -150,7 +150,9 @@ export async function createAcquisitionSigningRequest(
   signerKeyId: string,
   rpcClient: W3MRpcClient & W3MRegistryReadClient,
 ): Promise<CreateAcquisitionSigningRequestResult> {
-  const prepared = await prepareUnsignedAcquisitionReport(input, rpcClient);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actorId)) {
+    throw new Error("Signing actor must be a validated admin UUID.");
+  }
   const signerRegistry = mapTrustedSignerRegistryRows(input.trustedSignerRegistryRows);
   if (!signerRegistry.ok) {
     throw new Error("Trusted signer registry is invalid: " + signerRegistry.reason);
@@ -162,6 +164,7 @@ export async function createAcquisitionSigningRequest(
       (signer.validUntil !== null && Date.parse(signer.validUntil) <= issuedAt)) {
     throw new Error("Selected hardware signer is not active and valid for this report.");
   }
+  const prepared = await prepareUnsignedAcquisitionReport(input, rpcClient);
 
   const request = await createW3MSigningRequestAtomically(rpcClient, {
     actorId,
