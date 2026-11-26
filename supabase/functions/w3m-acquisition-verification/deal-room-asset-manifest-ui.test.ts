@@ -1,0 +1,36 @@
+import { assert, assertStringIncludes } from "jsr:@std/assert@1.0.14";
+
+Deno.test("Deal Room loads the server-held signed asset manifest panel", async () => {
+  const ui = await Deno.readTextFile("js/w3m-deal-asset-manifest-ui.js");
+  const html = await Deno.readTextFile("deal-room.html");
+  assertStringIncludes(html, "js/w3m-deal-asset-manifest-ui.js");
+  assertStringIncludes(ui, 'mode: "read"');
+  assertStringIncludes(ui, 'mode: "save"');
+  assertStringIncludes(ui, 'w3m-protocol-v1-asset-manifest');
+  assertStringIncludes(ui, "W3M Asset Manifest");
+  assertStringIncludes(ui, "sellerIdentity: deal.seller_id");
+  assertStringIncludes(ui, "buyerIdentity: deal.buyer_id");
+  assertStringIncludes(ui, "asset.mandatory");
+  assertStringIncludes(ui, "OWNERSHIP_CONTROL");
+  assertStringIncludes(ui, "ASSET_TRANSFER");
+  assertStringIncludes(ui, "evidenceHash");
+  assertStringIncludes(ui, "The settlement gate rechecks report freshness");
+  assert(!ui.includes(".from('w3m_acquisition_evidence').insert"));
+  assert(!ui.includes(".from('w3m_deal_asset_manifest_drafts').upsert"));
+  assert(!ui.includes(".from('projects').update"));
+});
+
+Deno.test("Deal Room never labels an asset verified from a browser-supplied flag", async () => {
+  const ui = await Deno.readTextFile("js/w3m-deal-asset-manifest-ui.js");
+  const start = ui.indexOf("function assetVerification(asset)");
+  const end = ui.indexOf("function evidenceLine", start);
+  assert(start >= 0 && end > start);
+  const verification = ui.slice(start, end);
+  assertStringIncludes(verification, "evidenceFor(asset.assetId, \"OWNERSHIP_CONTROL\")");
+  assertStringIncludes(verification, "evidenceFor(asset.assetId, \"ASSET_TRANSFER\")");
+  assertStringIncludes(verification, "ownership?.result === \"PASS\"");
+  assertStringIncludes(verification, "transfer?.result === \"PASS\"");
+  assertStringIncludes(verification, "sellerControlVerified === true");
+  assertStringIncludes(verification, "buyerControlVerified === true");
+  assertStringIncludes(verification, "isCurrentPassReport()");
+});
