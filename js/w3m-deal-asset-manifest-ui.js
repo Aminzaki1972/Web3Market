@@ -119,9 +119,12 @@
   function assetVerification(asset) {
     const ownership = evidenceFor(asset.assetId, "OWNERSHIP_CONTROL");
     const transfer = evidenceFor(asset.assetId, "ASSET_TRANSFER");
+    const evidenceCurrent = (item) => typeof item?.validUntil === "string" &&
+      Date.parse(item.validUntil) > Date.now();
     const verified = isCurrentPassReport() &&
       ownership?.result === "PASS" && ownership.sellerControlVerified === true &&
       transfer?.result === "PASS" && transfer.buyerControlVerified === true &&
+      evidenceCurrent(ownership) && evidenceCurrent(transfer) &&
       ownership.providerAssetRef === asset.providerAssetRef &&
       transfer.providerAssetRef === asset.providerAssetRef;
     return { ownership, transfer, verified };
