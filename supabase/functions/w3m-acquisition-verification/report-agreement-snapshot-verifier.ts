@@ -19,12 +19,16 @@ function requiredText(value: unknown, label: string): string {
   if (typeof value !== "string" || !value.trim()) throw new Error("W3M " + label + " is missing.");
   return value.trim();
 }
-function verifiedWallet(profile: Row, partyId: string, label: string): string {
+function verifiedWallet(profile: Row, partyId: string, label: string, nowMs: number): { wallet: string; verifiedAtMs: number } {
   if (requiredText(profile.id, label + " profile ID") !== partyId ||
       profile.wallet_verified !== true) throw new Error("W3M " + label + " wallet is not currently verified.");
   const wallet = requiredText(profile.wallet_address, label + " wallet");
-  if (!ADDRESS.test(wallet)) throw new Error("W3M " + label + " wallet is malformed.");
-  return wallet.toLowerCase();
+  const verifiedAt = requiredText(profile.wallet_verified_at, label + " wallet verification timestamp");
+  const verifiedAtMs = Date.parse(verifiedAt);
+  if (!ADDRESS.test(wallet) || !Number.isFinite(verifiedAtMs) || verifiedAtMs > nowMs) {
+    throw new Error("W3M " + label + " wallet or verification timestamp is invalid.");
+  }
+  return { wallet: wallet.toLowerCase(), verifiedAtMs };
 }
 
 export interface VerifiedDealAgreementAcceptance {
@@ -86,10 +90,15 @@ export function verifySnapshotDealAgreement(input: {
   const documentHash = requiredText(document.sha256, "agreement document hash").replace(/^0x/i, "");
   if (!HASH.test(documentHash)) throw new Error("W3M pinned agreement document hash is malformed.");
   const wallets = {
-    BUYER: verifiedWallet(input.buyerProfile, buyerId, "buyer"),
-    SELLER: verifiedWallet(input.sellerProfile, sellerId, "seller"),
+    BUYER: verifiedWallet(input.buyerProfile, buyerId, "buyer", nowMs),
+    SELLER: verifiedWallet(input.sellerProfile, sellerId, "seller", nowMs),
   };
-  if (wallets.BUYER === wallets.SELLER) throw new Error("W3M buyer and seller verified wallets must be distinct.");
+  if (wallets.BUYER.wallet === wallets.SELLER.wallet) throw new Error("W3M buyer and seller verified wallets must be distinct.");
+  const termsCreatedAt = requiredText(terms.created_at, "immutable terms creation timestamp");
+  const termsCreatedAtMs = Date.parse(termsCreatedAt);
+  if (!Number.isFinite(termsCreatedAtMs) || termsCreatedAtMs > nowMs) {
+    throw new Error("W3M immutable terms creation timestamp is invalid.");
+  }
   if (!Array.isArray(input.acceptances) || input.acceptances.length !== 2) {
     throw new Error("W3M exactly two immutable party acceptances are required.");
   }
@@ -102,7 +111,7 @@ export function verifySnapshotDealAgreement(input: {
       throw new Error("W3M acceptance roles are duplicated or invalid.");
     }
     const partyId = role === "BUYER" ? buyerId : sellerId;
-    const expectedWallet = wallets[role];
+    const expectedWallet = wallets[role].wallet;
     const walletAddress = requiredText(acceptance.wallet_address, "acceptance wallet").toLowerCase();
     const acceptedAt = requiredText(acceptance.accepted_at, "acceptance timestamp");
     const acceptedMs = Date.parse(acceptedAt);
@@ -113,7 +122,9 @@ export function verifySnapshotDealAgreement(input: {
         requiredText(acceptance.terms_hash, "acceptance terms hash").replace(/^0x/i, "").toLowerCase() !== termsHash.toLowerCase() ||
         Number(acceptance.chain_id) !== 56 ||
         String(acceptance.safe_address).toLowerCase() !== safeAddress.toLowerCase() ||
-        walletAddress !== expectedWallet || !Number.isFinite(acceptedMs) || acceptedMs > nowMs) {
+        walletAddress !== expectedWallet || !Number.isFinite(acceptedMs) ||
+        acceptedMs < termsCreatedAtMs || acceptedMs > nowMs ||
+        wallets[role].verifiedAtMs > acceptedMs) {
       throw new Error("W3M acceptance is not bound to the current party, wallet, Safe, chain, or immutable terms.");
     }
     const eip712: DealTermsAcceptanceInput = {
