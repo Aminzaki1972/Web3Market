@@ -32,7 +32,7 @@ create table if not exists public.w3m_nda_signatures (
 
 alter table public.w3m_nda_offer_acceptances enable row level security;
 alter table public.w3m_nda_signatures enable row level security;
-revoke all on public.w3m_nda_offer_acceptances, public.w3m_nda_signatures from anon, authenticated;
+revoke all on public.w3m_nda_offer_acceptances, public.w3m_nda_signatures from public, anon, authenticated;
 grant all on public.w3m_nda_offer_acceptances, public.w3m_nda_signatures to service_role;
 
 create or replace function public.w3m_nda_reject_mutation()
@@ -208,16 +208,27 @@ security definer
 set search_path = ''
 as $$
   select exists (
-    select 1 from public.deals d
-    where d.id = p_deal_id and d.nda_required is false
-  ) or (
-    exists (
-      select 1 from public.w3m_nda_offer_acceptances a
-      where a.deal_id = p_deal_id
-    ) and (
-      select count(*) from public.w3m_nda_signatures s
-      where s.deal_id = p_deal_id
-    ) = 2
+    select 1
+    from public.deals d
+    where d.id = p_deal_id
+      and (
+        d.buyer_id = (select auth.uid())
+        or d.seller_id = (select auth.uid())
+        or public.is_admin()
+      )
+      and (
+        d.nda_required is false
+        or (
+          exists (
+            select 1 from public.w3m_nda_offer_acceptances a
+            where a.deal_id = p_deal_id
+          )
+          and (
+            select count(*) from public.w3m_nda_signatures s
+            where s.deal_id = p_deal_id
+          ) = 2
+        )
+      )
   );
 $$;
 
@@ -227,6 +238,7 @@ revoke all on function public.w3m_nda_is_unlocked(uuid) from public, anon;
 grant execute on function public.w3m_nda_accept_offer(uuid,uuid) to service_role;
 grant execute on function public.w3m_nda_record_signature(uuid,uuid,text,text,text,text,text,text,text,timestamptz) to service_role;
 grant execute on function public.w3m_nda_is_unlocked(uuid) to authenticated, service_role;
+revoke all on function public.w3m_nda_reject_mutation() from public, anon, authenticated;
 
 -- A buyer cannot opt out of the NDA requirement when creating a new offer.
 drop policy if exists deals_restrictive_buyer_insert_integrity on public.deals;
