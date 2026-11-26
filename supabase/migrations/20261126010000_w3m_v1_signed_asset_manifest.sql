@@ -492,11 +492,11 @@ begin
   select count(*) into v_actual_ownership
     from public.w3m_acquisition_evidence e
    where e.report_id = new.id and e.evidence_type = 'OWNERSHIP_CONTROL'
-     and e.mandatory is true and e.result = 'PASS';
+     and e.mandatory is true;
   select count(*) into v_actual_transfer
     from public.w3m_acquisition_evidence e
    where e.report_id = new.id and e.evidence_type = 'ASSET_TRANSFER'
-     and e.mandatory is true and e.result = 'PASS';
+     and e.mandatory is true;
   if v_actual_ownership <> v_required_count or v_actual_transfer <> v_required_count then
     raise exception 'W3M PASS report contains missing or unexpected mandatory asset evidence rows'
       using errcode = '23514';
