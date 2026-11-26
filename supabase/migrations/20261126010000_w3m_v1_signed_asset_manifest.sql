@@ -158,6 +158,14 @@ begin
   if not found or v_deal.seller_id is distinct from p_actor_id or v_project.owner_id is distinct from p_actor_id then
     raise exception 'Only the current verified deal seller may edit the asset manifest' using errcode = '42501';
   end if;
+  -- Freeze the draft as soon as a seller-release Safe transaction exists. This
+  -- closes the edit-vs-sign/execute race; V1 has no in-place release-tx rewrite.
+  if exists (
+    select 1 from public.deal_multisig_transactions t
+    where t.deal_id = p_deal_id and t.action = 'release_to_seller'
+  ) then
+    raise exception 'W3M asset manifest is frozen after Safe release preparation' using errcode = '55000';
+  end if;
 
   v_manifest := public.w3m_canonicalize_deal_asset_manifest(p_deal_id, p_manifest);
   insert into public.w3m_deal_asset_manifest_drafts(
