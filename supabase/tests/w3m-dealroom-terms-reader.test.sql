@@ -46,6 +46,21 @@ begin
     '0x2B15cC63eE3b833F502C065767695Fa2B584f8c9', 7
   );
 
+  insert into public.w3m_deal_asset_manifest_drafts(
+    deal_id, manifest, revision, created_by, updated_by
+  ) values (
+    '20000000-0000-0000-0000-000000000001',
+    jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+      'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/example/project',
+      'sellerIdentity','40000000-0000-0000-0000-000000000001',
+      'buyerIdentity','30000000-0000-0000-0000-000000000001','mandatory',true
+    ))),
+    1,
+    '40000000-0000-0000-0000-000000000001',
+    '40000000-0000-0000-0000-000000000001'
+  );
+
   select * into v
   from public.w3m_read_dealroom_terms_snapshot('20000000-0000-0000-0000-000000000001'::uuid);
 
@@ -63,7 +78,10 @@ begin
      or v.seller_wallet_verified <> 'true'
      or v.buyer_wallet_verified_at is null
      or v.seller_wallet_verified_at is null
-     or v.code_audit is not null then
+     or v.code_audit is not null
+     or v.asset_manifest->>'schemaVersion' <> '1'
+     or jsonb_array_length(v.asset_manifest->'assets') <> 1
+     or v.asset_manifest->'assets'->0->>'assetId' <> 'repo-main' then
     raise exception 'Exact-text Deal Room snapshot did not preserve canonical values';
   end if;
 end;
