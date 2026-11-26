@@ -5,6 +5,7 @@ import { extractW3MBearerToken } from "./bearer-token.ts";
 export interface W3MAssetManifestRequestDependencies {
   authenticate(token: string): Promise<string | null>;
   saveManifest(input: { dealId: string; actorId: string; manifest: unknown }): Promise<unknown>;
+  readManifest(input: { dealId: string; actorId: string }): Promise<unknown>;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function json(status: number, body: Record<string, unknown>): Response {
@@ -36,6 +37,16 @@ export async function handleW3MAssetManifestRequest(
   if (typeof value.deal_id !== "string" || !UUID.test(value.deal_id)) {
     return json(400, { ok: false, error: "INVALID_DEAL_ID" });
   }
+  const mode = value.mode === undefined ? "save" : value.mode;
+  if (mode === "read") {
+    try {
+      const result = await dependencies.readManifest({ dealId: value.deal_id, actorId });
+      return json(200, { ok: true, result });
+    } catch {
+      return json(404, { ok: false, error: "W3M_ASSET_MANIFEST_READ_BLOCKED" });
+    }
+  }
+  if (mode !== "save") return json(400, { ok: false, error: "INVALID_MODE" });
   if (!value.manifest || typeof value.manifest !== "object" || Array.isArray(value.manifest)) {
     return json(400, { ok: false, error: "INVALID_ASSET_MANIFEST" });
   }
