@@ -229,3 +229,25 @@ Deno.test("unsigned report preparation creates immutable rows without invoking a
     throw new Error("Unsigned preparation must return the complete report/evidence/event batch without signature fields.");
   }
 });
+
+
+Deno.test("registry batch allocates child row UUIDs when server preparation supplies empty ID lists", async () => {
+  const base = await input();
+  const result = await buildUnsignedRegistryBatch({
+    ...base,
+    evidenceRowIds: [],
+    eventRowIds: [],
+  });
+  const ids = [
+    ...result.evidence.map((row) => row.id),
+    ...result.events.map((row) => row.id),
+  ];
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (result.evidence.length !== base.evidence.length ||
+      result.events.length !== base.evidence.length + 1 ||
+      ids.some((id) => !uuid.test(id)) ||
+      new Set(ids).size !== ids.length ||
+      ids.includes(base.reportId)) {
+    throw new Error("Server-generated registry child row IDs must be unique UUIDs.");
+  }
+});
