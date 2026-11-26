@@ -122,6 +122,7 @@ begin
      or v_snapshot->'buyer_profile'->>'wallet_verified' <> 'true'
      or v_snapshot->'seller_profile'->>'wallet_address' <> '0x4444444444444444444444444444444444444444'
      or v_snapshot->>'agreement_binding_supported' <> 'false'
+     or not (v_snapshot ? 'code_audit')
      or v_snapshot->'asset_manifest'->>'schemaVersion' <> '1'
      or v_snapshot->'asset_manifest'->'assets'->0->>'assetId' <> 'repo-main' then
     raise exception 'Safe execution snapshot did not preserve expected deal/policy/profile fields';
