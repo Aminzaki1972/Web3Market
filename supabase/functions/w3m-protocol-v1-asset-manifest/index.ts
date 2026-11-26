@@ -76,6 +76,9 @@ Deno.serve(async (request) => {
           assetId: typeof row.details?.assetId === "string" ? row.details.assetId : null,
           provider: typeof row.details?.provider === "string" ? row.details.provider : null,
           providerAssetRef: typeof row.details?.providerAssetRef === "string" ? row.details.providerAssetRef : null,
+          sellerIdentity: typeof row.details?.sellerIdentity === "string" ? row.details.sellerIdentity : null,
+          buyerIdentity: typeof row.details?.buyerIdentity === "string" ? row.details.buyerIdentity : null,
+          transferSequenceHash: typeof row.details?.transferSequenceHash === "string" ? row.details.transferSequenceHash : null,
           sellerControlVerified: row.details?.sellerControlVerified === true,
           buyerControlVerified: row.details?.buyerControlVerified === true,
         }));
