@@ -295,7 +295,7 @@
     controls.append(editor);
   }
 
-  async function loadAndRender() {
+  async function fetchServerManifest() {
     status.textContent = "Loading the server-held asset inventory and its latest evidence…";
     const response = await supabase.functions.invoke("w3m-protocol-v1-asset-manifest", {
       body: { mode: "read", deal_id: dealId },
@@ -305,6 +305,11 @@
     }
     readResult = response.data.result || {};
     manifest = readResult.manifest || null;
+    return readResult;
+  }
+
+  async function loadAndRender() {
+    await fetchServerManifest();
     renderCards();
     controls.replaceChildren();
     if (role === "seller") {
@@ -322,16 +327,25 @@
   try {
     const auth = await supabase.auth.getUser();
     if (auth.error || !auth.data?.user) return;
-    const { data: dealRow, error } = await supabase.from("deals")
-      .select("id,buyer_id,seller_id").eq("id", dealId).maybeSingle();
-    if (error || !dealRow) return;
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", auth.data.user.id).maybeSingle();
-    role = auth.data.user.id === dealRow.seller_id ? "seller" :
-      auth.data.user.id === dealRow.buyer_id ? "buyer" :
+    await fetchServerManifest();
+    role = auth.data.user.id === readResult.sellerId ? "seller" :
+      auth.data.user.id === readResult.buyerId ? "buyer" :
       String(profile?.role || "").toLowerCase() === "admin" ? "platform" : null;
     if (!role) return;
-    deal = dealRow;
-    await loadAndRender();
+    deal = { seller_id: readResult.sellerId, buyer_id: readResult.buyerId };
+    renderCards();
+    controls.replaceChildren();
+    if (role === "seller") {
+      controls.append(button(manifest?.assets?.length ? "Edit asset inventory" : "Create asset inventory", true,
+        () => renderEditor(manifest?.assets || [])));
+      if (!manifest?.assets?.length) renderEditor([]);
+    }
+    status.textContent = manifest?.assets?.length
+      ? "Server-held manifest loaded. This list is included in the canonical agreement when prepared and signed. The settlement gate rechecks report freshness against the signed terms."
+      : role === "seller"
+        ? "The seller must save the complete asset inventory before either party signs the agreement."
+        : "Waiting for the seller to save the complete asset inventory.";
   } catch (error) {
     status.textContent = "Asset manifest unavailable: " + String(error?.message || error).slice(0, 180);
   }
