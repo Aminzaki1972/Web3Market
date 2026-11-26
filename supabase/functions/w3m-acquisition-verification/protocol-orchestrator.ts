@@ -10,8 +10,10 @@ import {
 } from "./unified-evidence-aggregator.ts";
 import {
   buildSignedRegistryBatch,
+  buildUnsignedRegistryBatch,
   type RegistryBatch,
   type RegistrySigner,
+  type UnsignedRegistryBatch,
 } from "./report-registry-batch.ts";
 import { mapTrustedSignerRegistryRows } from "./trusted-signer-registry-adapter.ts";
 import { verifyTrustedEthereumReportSignature } from "./signature-verifier.ts";
@@ -59,10 +61,18 @@ export interface ProtocolOrchestratorResult {
   executionEnabled: false;
 }
 
-export async function prepareAcquisitionProtocolBatch(
+export interface UnsignedProtocolOrchestratorResult {
+  orchestratorVersion: string;
+  aggregation: UnifiedEvidenceResult;
+  registryBatch: UnsignedRegistryBatch;
+  persistenceRequired: true;
+  settlementAuthorized: false;
+  executionEnabled: false;
+}
+
+export async function prepareUnsignedAcquisitionProtocolBatch(
   input: ProtocolOrchestratorInput,
-  signDigest: (digestHex: string) => Promise<RegistrySigner>,
-): Promise<ProtocolOrchestratorResult> {
+): Promise<UnsignedProtocolOrchestratorResult> {
   if (input.acquisition.baseEvidence.some((item) => item.type === "CODE_AUDIT")) {
     throw new Error("Code Audit evidence must be produced by the trusted manifest selector, not caller-supplied base evidence.");
   }
@@ -102,7 +112,7 @@ export async function prepareAcquisitionProtocolBatch(
     throw new Error("Exactly one Code Audit evidence record must match the report audit ID and exact commit SHA.");
   }
 
-  const registryBatch = await buildSignedRegistryBatch({
+  const registryBatch = await buildUnsignedRegistryBatch({
     reportId: input.reportId,
     evidenceRowIds: input.evidenceRowIds,
     eventRowIds: input.eventRowIds,
@@ -120,13 +130,43 @@ export async function prepareAcquisitionProtocolBatch(
     expectedCommitSha: input.acquisition.expectedCommitSha,
     actorType: input.actorType,
     actorRef: input.actorRef ?? null,
-  }, signDigest);
+  });
+
+  return {
+    orchestratorVersion: W3M_PROTOCOL_ORCHESTRATOR_VERSION,
+    aggregation,
+    registryBatch,
+    persistenceRequired: true,
+    settlementAuthorized: false,
+    executionEnabled: false,
+  };
+}
+
+
+/** Attach and verify a hardware signature only after the immutable unsigned batch exists. */
+export async function prepareAcquisitionProtocolBatch(
+  input: ProtocolOrchestratorInput,
+  signDigest: (digestHex: string) => Promise<RegistrySigner>,
+): Promise<ProtocolOrchestratorResult> {
+  const prepared = await prepareUnsignedAcquisitionProtocolBatch(input);
+  const signer = await signDigest(prepared.registryBatch.digestToSign);
+  if (!signer || typeof signer.signerKeyId !== "string" || !signer.signerKeyId.trim() ||
+      typeof signer.signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(signer.signature)) {
+    throw new Error("Signer must return a registered key ID and a 65-byte ECDSA signature.");
+  }
+  const registryBatch: RegistryBatch = {
+    ...prepared.registryBatch,
+    report: {
+      ...prepared.registryBatch.report,
+      signer_key_id: signer.signerKeyId,
+      report_signature: signer.signature,
+    },
+  };
 
   const signerRegistry = mapTrustedSignerRegistryRows(input.trustedSignerRegistryRows);
   if (!signerRegistry.ok) {
     throw new Error("Trusted signer registry is invalid: " + signerRegistry.reason);
   }
-
   const signatureCheck = await verifyTrustedEthereumReportSignature({
     digestHex: registryBatch.digestToSign,
     signature: registryBatch.report.report_signature,
@@ -137,13 +177,5 @@ export async function prepareAcquisitionProtocolBatch(
   if (!signatureCheck.valid) {
     throw new Error("Trusted report signature verification failed: " + signatureCheck.code);
   }
-
-  return {
-    orchestratorVersion: W3M_PROTOCOL_ORCHESTRATOR_VERSION,
-    aggregation,
-    registryBatch,
-    persistenceRequired: true,
-    settlementAuthorized: false,
-    executionEnabled: false,
-  };
+  return { ...prepared, registryBatch };
 }
