@@ -127,3 +127,18 @@ Verification on the latest code commit `d6ea1c05a1f62e294556c6e06a33a9e888c16de4
 - Type-check step: PASS.
 - Dedicated read-only source snapshot loader test step: PASS, including the immutable signed-terms/audit-snapshot binding.
 - The full isolated workflow has not yet completed; its disposable-PostgreSQL tail is still running. Do not mark the whole workflow PASS until GitHub Actions reports its final conclusion.
+
+### Report issuer composition security review — 2026-11-27
+
+A code-level review of the current isolated branch confirms the signed-manifest decision is fail-closed when it receives a complete, valid event stream, but the runtime trust boundary is not yet complete:
+
+1. `loadW3MAcquisitionSourceSnapshot()` reloads the signed manifest from the latest immutable terms and validates its deal/project/party bindings. It intentionally does not load provider events or synthesize ownership proof.
+2. `issuePersistAndVerifyW3MReport()` currently reads `input.acquisition.assetTransferEvents` and passes those events to the pure manifest evaluator. The evaluator checks event shape, provider/asset/deal bindings, sequence, authoritative flag, proof hash, and freshness; it does not authenticate the provider itself.
+3. The HTTP handler accepts only `deal_id`, which is the correct browser boundary. However, the repository still has no deployed W3M report-issuer Edge Function that composes the authenticated handler with service-role source reads, provider adapters, BNB receipt verification, protected signing, atomic persistence, and exact read-back verification.
+4. Consequently, the internal event array must be constructed only inside a server-side issuer after fresh provider reads. It must never be copied from request JSON, browser state, a client-callable RPC, or a mutable database row merely because that row says `authoritative=true`. Persisted event records are audit references, not a substitute for re-reading GitHub/NiceNIC.
+5. The current provider capabilities remain deliberately limited: GitHub verifies personal-user repository control but does not transfer repositories; NiceNIC reads account/domain status and requires separately matched registrant identity, but does not execute domain transfer; BNB payment verifier checks a canonical exact receipt but is not yet composed into the issuer. Organization-owned GitHub repositories remain REVIEW_REQUIRED.
+6. NiceNIC has distinct seller-control, transfer-confirmed, and buyer-control event builders. The issuer must call all required phases from fresh seller/buyer account snapshots and must not infer buyer control from transfer confirmation alone.
+
+**Release gate:** do not expose or deploy a report-issuance endpoint, do not issue a settlement-candidate PASS, and do not connect this result to Safe preparation until the server-only composition exists and has integration tests proving: request body accepts only `deal_id`; all evidence is freshly fetched by trusted adapters; every mandatory signed asset receives seller-control, transfer, and buyer-control proof; payment is independently re-verified on canonical BNB Chain; disputes and signed terms are reloaded; signer custody is protected; the exact persisted report is reloaded and verified; and every failure returns a non-PASS/blocking result.
+
+This review is documentation-only. It does not change provider permissions, deploy functions, apply migrations, write production data, operate registrars, sign, or move funds.
