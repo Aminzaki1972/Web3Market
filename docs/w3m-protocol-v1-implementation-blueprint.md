@@ -218,9 +218,10 @@ The isolated branch currently defines 109 Deno test cases across the decision en
 No GitHub credentials, RPC provider, registrar account, production database, Safe, wallet, or live deployment has been configured or changed by these additions.
 
 
-### NiceNIC domain ownership
-- `nicenic-domain-adapter.ts` reads NiceNIC Domain API v2 domain details and paginated account inventory.
-- It checks the exact deal-pinned domain, expected registrar account, active status, registrar hold, and a separate trusted registrant-identity verification reference.
-- It can emit seller-control, account-level transfer-confirmation, and buyer-control events from fresh registrar account reads.
-- It does not call contact-update, transfer-in, DNS, or other write endpoints.
-- Current NiceNIC API documentation describes transfer-in from another registrar, but does not document an account-to-account push or outbound ownership-transfer endpoint. W3M therefore does not claim automatic NiceNIC domain transfer; a supported provider process and post-transfer confirmation remain necessary.
+### NiceNIC domain ownership — current fail-closed boundary
+- `nicenic-domain-adapter.ts` reads NiceNIC Domain API v2 domain details and paginated account inventory only.
+- It can establish an authenticated account-level observation for an exact FQDN, including listing completeness, active status, and hold state.
+- Account membership is not legal registrant identity. Caller-supplied booleans or record IDs are not trusted identity proofs.
+- Seller-control, buyer-control, and transfer-confirmation event constructors are deliberately disabled until a server-side, independently verifiable registrant-identity proof service is integrated.
+- The registry exposes `readDomainDetails` and `readAccountMembership`; `verifyBuyerControl`, transfer, registrant-change, and DNS mutation capabilities remain false.
+- No contact-update, transfer-in, DNS, or other write endpoint is called. NiceNIC's currently documented API does not establish an account-to-account push or outbound ownership-transfer endpoint.
