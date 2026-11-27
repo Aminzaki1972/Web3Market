@@ -63,7 +63,7 @@ Deno.serve(async (request) => {
   }
 
   const { data: deal, error: dealError } = await admin.from("deals")
-    .select("id,buyer_id,seller_id,status,nda_required,offer_message").eq("id", dealId).maybeSingle();
+    .select("id,buyer_id,seller_id,status,nda_required,offer_message,amount,currency").eq("id", dealId).maybeSingle();
   if (dealError || !deal) return response({ ok: false, error: "deal_not_found" }, 404, origin);
   const partyRole = String(deal.buyer_id) === actorId ? "buyer"
     : String(deal.seller_id) === actorId ? "seller" : null;
@@ -86,6 +86,8 @@ Deno.serve(async (request) => {
       seller_name: sellerProfile?.display_name ?? "",
       buyer_name: buyerProfile?.display_name ?? "",
       offer_message: deal.offer_message ?? "",
+      offer_amount: deal.amount,
+      offer_currency: deal.currency,
       seller_accepted: Boolean(accepted),
       agreement_date: accepted?.agreement_date ?? null,
       buyer_signed: rows.some((row) => row.party_role === "buyer"),
