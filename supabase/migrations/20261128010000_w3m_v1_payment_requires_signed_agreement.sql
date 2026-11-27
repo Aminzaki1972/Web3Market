@@ -229,7 +229,7 @@ for each row execute function public.w3m_guard_asset_manifest_after_funding();
 -- latest unexpired PASS acquisition report.
 create table if not exists public.w3m_deal_delivery_acceptances (
   id uuid primary key default gen_random_uuid(),
-  deal_id uuid not null unique references public.deals(id) on delete restrict,
+  deal_id uuid not null references public.deals(id) on delete restrict,
   buyer_id uuid not null references public.profiles(id) on delete restrict,
   terms_version_id uuid not null references public.w3m_deal_terms_versions(id) on delete restrict,
   terms_version bigint not null check (terms_version > 0),
@@ -243,7 +243,8 @@ create table if not exists public.w3m_deal_delivery_acceptances (
 ),
   evidence_hash text not null check (evidence_hash ~ '^[0-9a-f]{64}
 ),
-  accepted_at timestamptz not null default now()
+  accepted_at timestamptz not null default now(),
+  unique (deal_id, terms_version_id, report_id)
 );
 
 alter table public.w3m_deal_delivery_acceptances enable row level security;
@@ -306,6 +307,7 @@ begin
   if v_deal.payment_status is distinct from 'confirmed'
      or v_deal.payment_tx_hash is null
      or v_deal.delivery_status = 'rejected'
+     or v_deal.dispute_status is null
      or v_deal.dispute_status not in ('none','resolved') then
     raise exception 'W3M delivery receipt requires confirmed funding and no active dispute' using errcode = '23514';
   end if;
@@ -369,7 +371,9 @@ begin
 
   select a.* into v_existing
     from public.w3m_deal_delivery_acceptances a
-   where a.deal_id = p_deal_id;
+   where a.deal_id = p_deal_id
+     and a.terms_version_id = v_terms.id
+     and a.report_id = v_report.id;
   if found then
     if v_existing.buyer_id = p_actor_id
        and v_existing.terms_version_id = v_terms.id
@@ -429,14 +433,24 @@ declare
   v_acceptance public.w3m_deal_delivery_acceptances%rowtype;
 begin
   if new.delivery_status = 'accepted'
-     and old.delivery_status is distinct from 'accepted' then
+     and (old.delivery_status is distinct from 'accepted'
+       or new.buyer_approved_at is distinct from old.buyer_approved_at) then
     select a.* into v_acceptance
       from public.w3m_deal_delivery_acceptances a
      where a.deal_id = new.id
        and a.buyer_id = new.buyer_id
-       and a.accepted_at = new.buyer_approved_at;
+       and a.accepted_at = new.buyer_approved_at
+       and a.terms_version_id = (
+         select tv.id from public.w3m_deal_terms_versions tv
+          where tv.deal_id = new.id order by tv.terms_version desc limit 1
+       )
+       and a.report_id = (
+         select r.id from public.w3m_acquisition_reports r
+          where r.deal_id = new.id::text
+          order by r.report_version desc, r.issued_at desc limit 1
+       );
     if not found then
-      raise exception 'W3M_DELIVERY_REQUIRES_SINGLE_BUYER_ASSET_RECEIPT'
+      raise exception 'W3M_DELIVERY_REQUIRES_SINGLE_BUYER_ASSET_RECEIPT_FOR_CURRENT_TERMS_AND_REPORT'
         using errcode = '23514';
     end if;
   end if;
@@ -448,7 +462,7 @@ revoke all on function public.w3m_guard_deal_delivery_receipt_required()
   from public, anon, authenticated, service_role;
 drop trigger if exists w3m_deal_delivery_requires_receipt on public.deals;
 create trigger w3m_deal_delivery_requires_receipt
-before update of delivery_status on public.deals
+before update of delivery_status, buyer_approved_at on public.deals
 for each row execute function public.w3m_guard_deal_delivery_receipt_required();
 
 commit;
