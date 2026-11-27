@@ -10,8 +10,8 @@ import {
   type RegistrarProviderId,
 } from "./registrar-capability-registry.ts";
 
-const ASCII_FQDN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const IPV4 = /^(?:\\d{1,3}\\.){3}\\d{1,3}$/;
+const ASCII_FQDN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
 /**
  * Domain providerAssetRef is the exact FQDN, not a URL, nameserver, hosting
