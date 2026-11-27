@@ -423,8 +423,10 @@ jobs:
           PY
           )
           if [ "${#WAKE_PATHS[@]}" -eq 0 ]; then
-            echo "No configured Solidity source roots were available for Wake."
-            exit 1
+            echo "No configured Solidity source roots were available for Wake; continuing with Slither-only coverage."
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+            echo "exit_code=1" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           set +e
           timeout 8m "$RUNNER_TEMP/wake-venv/bin/wake" detect --export json all "${WAKE_PATHS[@]}" > "$GITHUB_WORKSPACE/wake.stdout.log" 2> "$GITHUB_WORKSPACE/wake.stderr.log"
