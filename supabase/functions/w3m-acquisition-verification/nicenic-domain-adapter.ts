@@ -1,6 +1,4 @@
 import type { AssetTransferEvent } from "./asset-transfer-orchestrator.ts";
-import { NICENIC_PROVIDER_ID } from "./registrar-capability-registry.ts";
-
 // NiceNIC Domain API v2 — read-only domain/account adapter.
 // No registrant/contact update, domain transfer, DNS change, or paid operation is issued.
 
