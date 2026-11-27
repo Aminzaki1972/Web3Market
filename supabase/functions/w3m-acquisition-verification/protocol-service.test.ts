@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { issueAndPersistAcquisitionReport } from "./protocol-service.ts";
+import { issueAndPersistAcquisitionReport, prepareUnsignedAcquisitionReport } from "./protocol-service.ts";
 import type { W3MRpcClient } from "./supabase-rpc-adapter.ts";
 import type { W3MRegistryReadClient, W3MRegistrySelectQuery, W3MRegistryReadResult } from "./persisted-report-loader.ts";
 
@@ -118,4 +118,17 @@ Deno.test("protocol service rejects an exhausted latest report version before si
   assertEquals(mock.reads, ["w3m_acquisition_reports", "w3m_acquisition_evidence"]);
   assertEquals(mock.writes, []);
   assertEquals(signerCalls, 0);
+});
+
+
+Deno.test("unsigned preparation rejects a foreign latest report before building a signing batch", async () => {
+  const mock = clientForReport({ id: REPORT, deal_id: OTHER_DEAL, report_version: 4 });
+  const error = await assertRejects(() => prepareUnsignedAcquisitionReport(
+    deliberatelyIncompleteInput,
+    mock.client,
+  ));
+  if (!(error instanceof Error)) throw error;
+  assertEquals(error.message, "Latest persisted W3M report sequence is malformed or belongs to another deal.");
+  assertEquals(mock.reads, ["w3m_acquisition_reports", "w3m_acquisition_evidence"]);
+  assertEquals(mock.writes, []);
 });

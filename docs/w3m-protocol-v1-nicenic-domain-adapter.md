@@ -20,28 +20,22 @@ NiceNIC states that API v2 access is available to all NiceNIC users without requ
 - Adapter: `supabase/functions/w3m-acquisition-verification/nicenic-domain-adapter.ts`
 - Tests: `supabase/functions/w3m-acquisition-verification/nicenic-domain-adapter.test.ts`
 
-Read-only operations:
+Read-only observations:
 1. Authenticate with the account username and API secret in the Authorization header.
 2. Read the domain's details.
 3. Read the authenticated account's paginated domain inventory.
-4. Verify the exact deal-pinned domain appears in the exact expected NiceNIC account.
-5. Check active status and absence of registrar hold.
-6. Require a separate trusted registrant identity verification record before emitting seller-control evidence.
+4. Bind the exact FQDN to the exact connected NiceNIC account.
+5. Record listing completeness, active status, and registrar hold state.
 
-The adapter does not store registrant names, email addresses, phone numbers, or postal addresses in the W3M evidence event. It stores only a reference to the trusted identity-verification record.
+These observations establish account-level access only. They do not establish the legal registrant or prove that the account holder is the Web3Market seller or buyer. The adapter does not store registrant names, email addresses, phone numbers, or postal addresses.
 
-## Transfer evidence
+## Ownership and transfer evidence — disabled pending trusted verifier
 
-A NiceNIC account-level `TRANSFER_CONFIRMED` event is emitted only when:
-- The seller account's complete domain listing no longer contains the domain.
-- The buyer account's fresh domain snapshot contains the same exact deal-pinned domain.
-- The domain is active and not on hold in the buyer account.
-- The buyer registrant identity has been matched by a separate trusted verifier.
-- Both snapshots use the exact same observation timestamp.
+Seller-control, buyer-control, and transfer-confirmation event constructors deliberately fail closed. Earlier versions accepted a caller-provided `registrantIdentityMatched: true` boolean and a record ID; neither proves that a trusted identity verifier actually performed a match. A SHA-256 hash of those caller-supplied values does not make them authoritative.
 
-A separate buyer-control event is then available from a fresh buyer-account read.
+The NiceNIC registry therefore exposes only `readDomainDetails` and `readAccountMembership`. `verifyBuyerControl` is false, and no NiceNIC account observation can satisfy mandatory ownership/transfer evidence in V1 until a server-side identity-proof verifier is integrated.
 
-This proves account-level control transition under the configured evidence rules. It must not be described as legal registrant ownership transfer unless the registrar's actual registrant-change process and confirmation have also been independently established. A pending API order or contact update is not final transfer proof.
+Even after that verifier exists, an account-level move must not be described as legal registrant ownership transfer unless the registrar's supported registrant-change process and independent confirmation have also been established. A pending API order or contact update is not final transfer proof.
 
 ## Security and operational limits
 

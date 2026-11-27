@@ -13,6 +13,14 @@ function snapshot(): DealTermsSnapshot {
     chainId: 56,
     safeAddress: "0x2222222222222222222222222222222222222222",
     tokenContract: "0x3333333333333333333333333333333333333333",
+    assetManifest: {
+      schemaVersion: 1,
+      assets: [{
+        assetId: "repo-main", kind: "GITHUB_REPOSITORY", provider: "github",
+        providerAssetRef: "https://github.com/Aminzaki1972/Web3Market",
+        sellerIdentity: "seller-terms-1", buyerIdentity: "buyer-terms-1", mandatory: true,
+      }],
+    },
     codeAudit: {
       auditId: "22222222-2222-4222-8222-222222222222",
       repositoryOwner: "Aminzaki1972",
@@ -114,5 +122,36 @@ Deno.test("deal terms hash blocks amounts where production fee precision rules d
       feeAmount: "0",
       sellerNetAmount: "0.00000001",
     },
+  }));
+});
+
+
+Deno.test("deal terms hash changes when a signed mandatory asset changes", async () => {
+  const base = await computeDealTermsHash(snapshot());
+  const changed = await computeDealTermsHash({
+    ...snapshot(),
+    assetManifest: {
+      schemaVersion: 1,
+      assets: [{
+        assetId: "repo-main", kind: "GITHUB_REPOSITORY", provider: "github",
+        providerAssetRef: "https://github.com/Aminzaki1972/AnotherProject",
+        sellerIdentity: "seller-terms-1", buyerIdentity: "buyer-terms-1", mandatory: true,
+      }],
+    },
+  });
+  assertNotEquals(base.dealTermsHash, changed.dealTermsHash);
+});
+
+Deno.test("deal terms hash rejects missing, optional-only, or party-mismatched asset manifests", async () => {
+  const base = snapshot();
+  const manifest = base.assetManifest as { schemaVersion: 1; assets: Array<Record<string, unknown>> };
+  await assertRejects(() => computeDealTermsHash({ ...base, assetManifest: null }));
+  await assertRejects(() => computeDealTermsHash({
+    ...base,
+    assetManifest: { schemaVersion: 1, assets: [{ ...manifest.assets[0], mandatory: false }] },
+  }));
+  await assertRejects(() => computeDealTermsHash({
+    ...base,
+    assetManifest: { schemaVersion: 1, assets: [{ ...manifest.assets[0], sellerIdentity: "attacker" }] },
   }));
 });

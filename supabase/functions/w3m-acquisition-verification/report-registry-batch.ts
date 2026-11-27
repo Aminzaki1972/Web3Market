@@ -74,6 +74,16 @@ export interface RegistryBatch {
   digestToSign: string;
 }
 
+export type UnsignedRegistryReportRow = Omit<RegistryReportRow, "signer_key_id" | "report_signature">;
+
+export interface UnsignedRegistryBatch {
+  report: UnsignedRegistryReportRow;
+  evidence: RegistryEvidenceRow[];
+  events: RegistryEventRow[];
+  canonicalEnvelope: Record<string, unknown>;
+  digestToSign: string;
+}
+
 export interface RegistryBatchInput {
   reportId: string;
   evidenceRowIds: string[];
@@ -86,6 +96,8 @@ export interface RegistryBatchInput {
   sellerId?: string | null;
   issuedAt: string;
   expiresAt: string;
+  /** Optional until the two-phase hardware signer is wired; when present it is signed as part of the envelope. */
+  signingNonceHash?: string;
   dealTermsHash: string;
   auditId: string;
   expectedCommitSha: string;
@@ -103,10 +115,9 @@ function validDate(value: string, label: string): number {
   return parsed;
 }
 
-export async function buildSignedRegistryBatch(
+export async function buildUnsignedRegistryBatch(
   input: RegistryBatchInput,
-  signDigest: (digestHex: string) => Promise<RegistrySigner>,
-): Promise<RegistryBatch> {
+): Promise<UnsignedRegistryBatch> {
   requireText(input.reportId, "Report ID");
   if (!UUID.test(input.reportId)) throw new Error("Report ID must be a UUID.");
   if (!Number.isSafeInteger(input.reportVersion) || input.reportVersion < 1) {
@@ -122,11 +133,17 @@ export async function buildSignedRegistryBatch(
   if (!Array.isArray(input.evidence) || input.evidence.length !== input.decision.evidenceCount) {
     throw new Error("Evidence list does not match the evaluated decision count.");
   }
-  if (input.evidenceRowIds.length !== input.evidence.length ||
-      input.eventRowIds.length !== input.evidence.length + 1) {
+  const evidenceRowIds = input.evidenceRowIds.length === 0
+    ? input.evidence.map(() => crypto.randomUUID())
+    : input.evidenceRowIds;
+  const eventRowIds = input.eventRowIds.length === 0
+    ? Array.from({ length: input.evidence.length + 1 }, () => crypto.randomUUID())
+    : input.eventRowIds;
+  if (evidenceRowIds.length !== input.evidence.length ||
+      eventRowIds.length !== input.evidence.length + 1) {
     throw new Error("Registry row ID counts do not match the evidence batch.");
   }
-  const allIds = [input.reportId, ...input.evidenceRowIds, ...input.eventRowIds];
+  const allIds = [input.reportId, ...evidenceRowIds, ...eventRowIds];
   if (allIds.some((id) => !UUID.test(id)) || new Set(allIds).size !== allIds.length) {
     throw new Error("All registry row IDs must be unique UUIDs.");
   }
@@ -166,18 +183,13 @@ export async function buildSignedRegistryBatch(
     expectedCommitSha: input.expectedCommitSha,
     issuedAt: input.issuedAt,
     expiresAt: input.expiresAt,
+    signingNonceHash: input.signingNonceHash,
     decision: input.decision,
   });
   const envelope = builtEnvelope.envelope as unknown as Record<string, unknown>;
 
   const digestToSign = builtEnvelope.reportHash;
-  const signer = await signDigest(digestToSign);
-  requireText(signer.signerKeyId, "Signer key ID");
-  if (!SIGNATURE_65_BYTE.test(signer.signature)) {
-    throw new Error("Signer must return a 65-byte ECDSA signature in 0x-prefixed hex.");
-  }
-
-  const report: RegistryReportRow = {
+  const report: UnsignedRegistryReportRow = {
     id: input.reportId,
     deal_id: input.decision.dealId,
     project_id: input.decision.projectId,
@@ -190,14 +202,12 @@ export async function buildSignedRegistryBatch(
     evidence_hash: input.decision.evidenceHash,
     report_hash: digestToSign,
     report_payload: envelope,
-    signer_key_id: signer.signerKeyId,
-    report_signature: signer.signature,
     issued_at: input.issuedAt,
     expires_at: input.expiresAt,
   };
 
   const evidenceRows: RegistryEvidenceRow[] = input.evidence.map((item, index) => ({
-    id: input.evidenceRowIds[index],
+    id: evidenceRowIds[index],
     report_id: input.reportId,
     evidence_type: item.type,
     source_table: item.type === "CODE_AUDIT" ? "code_audits" : null,
@@ -218,12 +228,12 @@ export async function buildSignedRegistryBatch(
 
   const eventDrafts = [
     {
-      id: input.eventRowIds[0],
+      id: eventRowIds[0],
       event_type: "REPORT_CREATED" as const,
       metadata: { status: input.decision.status, reportHash: digestToSign, reportVersion: input.reportVersion },
     },
     ...evidenceRows.map((row, index) => ({
-      id: input.eventRowIds[index + 1],
+      id: eventRowIds[index + 1],
       event_type: "EVIDENCE_ATTACHED" as const,
       metadata: { evidenceRowId: row.id, evidenceType: row.evidence_type, evidenceHash: row.evidence_hash },
     })),
@@ -258,5 +268,25 @@ export async function buildSignedRegistryBatch(
     events,
     canonicalEnvelope: envelope,
     digestToSign,
+  };
+}
+
+export async function buildSignedRegistryBatch(
+  input: RegistryBatchInput,
+  signDigest: (digestHex: string) => Promise<RegistrySigner>,
+): Promise<RegistryBatch> {
+  const unsigned = await buildUnsignedRegistryBatch(input);
+  const signer = await signDigest(unsigned.digestToSign);
+  requireText(signer.signerKeyId, "Signer key ID");
+  if (!SIGNATURE_65_BYTE.test(signer.signature)) {
+    throw new Error("Signer must return a 65-byte ECDSA signature in 0x-prefixed hex.");
+  }
+  return {
+    ...unsigned,
+    report: {
+      ...unsigned.report,
+      signer_key_id: signer.signerKeyId,
+      report_signature: signer.signature,
+    },
   };
 }

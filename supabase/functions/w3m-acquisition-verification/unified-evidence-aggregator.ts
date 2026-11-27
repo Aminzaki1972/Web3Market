@@ -22,6 +22,10 @@ export interface UnifiedEvidenceInput {
   baseEvidence: AcquisitionEvidence[];
   sellerControlEvent: AssetTransferEvent | null;
   buyerControlEvent: AssetTransferEvent | null;
+  /** Full per-asset provider event stream; mandatory for the report issuer's signed-manifest gate. */
+  assetTransferEvents?: AssetTransferEvent[];
+  /** Built only by the verified server-side issuer after signed-manifest event replay. */
+  assetPortfolioEvidence?: AcquisitionEvidence[];
   revenueEvidence?: AcquisitionEvidence | null;
   requireRevenueVerification: boolean;
   now: string;
@@ -62,9 +66,12 @@ function eventToEvidence(
     throw new Error(expected.phase + " provider control event is required.");
   }
 
+  // A transfer request/confirmation proves workflow progress, not current buyer ownership.
+  // Only a separate authoritative provider observation of the buyer as current owner
+  // may satisfy the acquisition ownership gate.
   const expectedEventTypeValid = expected.phase === "SELLER"
     ? event.eventType === "SELLER_CONTROL_VERIFIED"
-    : event.eventType === "BUYER_CONTROL_VERIFIED" || event.eventType === "TRANSFER_CONFIRMED";
+    : event.eventType === "BUYER_CONTROL_VERIFIED";
 
   if (
     event.dealId !== expected.dealId ||
@@ -87,7 +94,7 @@ function eventToEvidence(
     throw new Error(expected.phase + " provider event is invalid, stale, or bound to another deal/project/asset.");
   }
 
-  const verifiedOwnerIdentity = event.currentOwnerIdentity ?? event.toIdentity;
+  const verifiedOwnerIdentity = event.currentOwnerIdentity;
   if (verifiedOwnerIdentity !== expected.identity) {
     throw new Error(expected.phase + " provider event does not prove the expected account identity.");
   }
@@ -139,28 +146,47 @@ export async function aggregateAcquisitionEvidence(
     throw new Error("Evaluation timestamp is invalid.");
   }
 
-  const sellerEvidence = eventToEvidence(input.sellerControlEvent, {
-    dealId: input.dealId,
-    projectId: input.projectId,
-    assetId: input.expectedAssetId,
-    identity: input.sellerIdentity,
-    phase: "SELLER",
-    now: input.now,
-  });
-  const buyerEvidence = eventToEvidence(input.buyerControlEvent, {
-    dealId: input.dealId,
-    projectId: input.projectId,
-    assetId: input.expectedAssetId,
-    identity: input.buyerIdentity,
-    phase: "BUYER",
-    now: input.now,
-  });
-
-  const evidence: AcquisitionEvidence[] = [
-    ...input.baseEvidence,
-    sellerEvidence,
-    buyerEvidence,
-  ];
+  const evidence: AcquisitionEvidence[] = [...input.baseEvidence];
+  let providerEvidenceCount = 0;
+  if (input.assetPortfolioEvidence) {
+    if (input.assetPortfolioEvidence.length === 0 ||
+        input.assetPortfolioEvidence.some((item) =>
+          !["OWNERSHIP_CONTROL", "ASSET_TRANSFER"].includes(item.type) ||
+          item.result !== "PASS" || item.mandatory !== true ||
+          item.dealId !== input.dealId || item.projectId !== input.projectId ||
+          !HASH256.test(item.contentHash) ||
+          !Number.isFinite(Date.parse(item.observedAt)) ||
+          !item.validUntil || !Number.isFinite(Date.parse(item.validUntil)) ||
+          Date.parse(item.observedAt) > Date.parse(input.now) ||
+          Date.parse(item.validUntil) <= Date.parse(input.now)
+        )) {
+      throw new Error("Server-built signed asset portfolio evidence is malformed or stale.");
+    }
+    if (input.baseEvidence.some((item) => item.type === "OWNERSHIP_CONTROL" || item.type === "ASSET_TRANSFER")) {
+      throw new Error("Caller-supplied ownership or asset-transfer evidence is not accepted with a signed portfolio.");
+    }
+    evidence.push(...input.assetPortfolioEvidence);
+    providerEvidenceCount = input.assetPortfolioEvidence.length;
+  } else {
+    const sellerEvidence = eventToEvidence(input.sellerControlEvent, {
+      dealId: input.dealId,
+      projectId: input.projectId,
+      assetId: input.expectedAssetId,
+      identity: input.sellerIdentity,
+      phase: "SELLER",
+      now: input.now,
+    });
+    const buyerEvidence = eventToEvidence(input.buyerControlEvent, {
+      dealId: input.dealId,
+      projectId: input.projectId,
+      assetId: input.expectedAssetId,
+      identity: input.buyerIdentity,
+      phase: "BUYER",
+      now: input.now,
+    });
+    evidence.push(sellerEvidence, buyerEvidence);
+    providerEvidenceCount = 2;
+  }
 
   let revenueEvidenceIncluded = false;
   if (input.revenueEvidence) {
@@ -204,7 +230,7 @@ export async function aggregateAcquisitionEvidence(
     evidence,
     sourceSummary: {
       baseEvidenceCount: input.baseEvidence.length,
-      providerEvidenceCount: 2,
+      providerEvidenceCount,
       revenueEvidenceIncluded,
       revenueEvidenceMandatory: input.requireRevenueVerification,
     },

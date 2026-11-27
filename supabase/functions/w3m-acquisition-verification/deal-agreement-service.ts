@@ -4,6 +4,7 @@ import { computeDealTermsHash } from "./deal-terms-hash.ts";
 import { sha256Hex } from "./decision-engine.ts";
 import { W3M_AGREEMENT_DOCUMENT_ID, W3M_AGREEMENT_DOCUMENT_VERSION, W3M_AGREEMENT_DOCUMENT_LOCALE, W3M_AGREEMENT_DOCUMENT_SHA256, W3M_AGREEMENT_DOCUMENT_TEXT } from "./deal-agreement-document.ts";
 import type { DealCodeAuditBinding } from "./deal-code-audit-binding.ts";
+import { canonicalizeSignedAssetManifest } from "./signed-asset-manifest.ts";
 import type { AuditManifestSource } from "./audit-manifest-loader.ts";
 import { prepareDealAuditSnapshot } from "./deal-audit-snapshot-service.ts";
 import {
@@ -88,6 +89,10 @@ async function loadSigningContext(client: W3MRpcClient, dealId: string): Promise
   const buyer = object(root.buyer_profile, "Buyer profile");
   const seller = object(root.seller_profile, "Seller profile");
   const audit = object(root.code_audit, "Current Code Audit manifest binding");
+  const assetManifest = canonicalizeSignedAssetManifest(root.asset_manifest, {
+    sellerId: text(deal.seller_id, "Seller ID"),
+    buyerId: text(deal.buyer_id, "Buyer ID"),
+  });
   const dealIdValue = text(deal.id, "Deal ID");
   const projectId = text(deal.project_id, "Project ID");
   const buyerId = text(deal.buyer_id, "Buyer ID");
@@ -145,6 +150,7 @@ async function loadSigningContext(client: W3MRpcClient, dealId: string): Promise
     safeAddress: text(deal.safe_address, "Deal Safe"),
     tokenContract: text(deal.token_contract, "Deal token"),
     codeAudit,
+    assetManifest,
     agreementDocument,
     policy: {
       dealAmount: decimal(policy.deal_amount, "Policy deal amount"),

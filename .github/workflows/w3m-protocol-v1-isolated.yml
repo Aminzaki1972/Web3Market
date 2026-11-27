@@ -25,8 +25,10 @@ on:
       - "supabase/tests/w3m-protocol-v1-dispute-decisions.test.sql"
       - "docs/legal/**"
       - "supabase/migrations/20261115010000_w3m_protocol_v1_bind_legal_agreement_document.sql"
+      - "supabase/migrations/20261126010000_w3m_v1_signed_asset_manifest.sql"
       - "supabase/functions/w3m-protocol-v1-finalize-safe-release/**"
       - "supabase/functions/w3m-protocol-v1-deal-agreement/**"
+      - "supabase/functions/w3m-protocol-v1-asset-manifest/**"
       - "supabase/functions/w3m-protocol-v1-prepare-deal-release/**"
       - "supabase/functions/w3m-protocol-v1-safe-sign/**"
       - "supabase/functions/w3m-protocol-v1-buyer-refund-finalize/**"
@@ -35,6 +37,7 @@ on:
       - "supabase/functions/w3m-protocol-v1-safe-wallet-submit/**"
       - "js/w3m-safe-wallet-execution-client.js"
       - "js/release-signing-fix.js"
+      - "js/w3m-deal-asset-manifest-ui.js"
       - "deal-room.html"
       - "supabase/migrations/20261105210000_w3m_protocol_v1_evidence_registry.sql"
       - "supabase/migrations/20261105220000_w3m_protocol_v1_trusted_signer_registry.sql"
@@ -94,6 +97,8 @@ on:
       - "supabase/tests/w3m-safe-finalizer-evidence-concurrency.test.sh"
       - "supabase/functions/w3m-acquisition-verification/deal-room-legacy-consent.test.ts"
       - "js/deal-room.js"
+      - "js/deal-checkout.js"
+      - "supabase/migrations/20261128010000_w3m_v1_payment_requires_signed_agreement.sql"
       - "supabase/tests/w3m-protocol-v1-schema.test.sql"
       - "supabase/tests/w3m-protocol-v1-trusted-signer-schema.test.sql"
       - "js/w3m-deal-agreement-client.js"
@@ -184,6 +189,8 @@ on:
       - "supabase/tests/w3m-safe-finalizer-evidence-concurrency.test.sh"
       - "supabase/functions/w3m-acquisition-verification/deal-room-legacy-consent.test.ts"
       - "js/deal-room.js"
+      - "js/deal-checkout.js"
+      - "supabase/migrations/20261128010000_w3m_v1_payment_requires_signed_agreement.sql"
       - "supabase/tests/w3m-protocol-v1-schema.test.sql"
       - "supabase/tests/w3m-protocol-v1-trusted-signer-schema.test.sql"
       - "js/w3m-deal-agreement-client.js"
@@ -264,6 +271,8 @@ jobs:
             supabase/functions/w3m-acquisition-verification/protocol-orchestrator.test.ts \
             supabase/functions/w3m-acquisition-verification/signature-verifier.ts \
             supabase/functions/w3m-acquisition-verification/signature-verifier.test.ts \
+            supabase/functions/w3m-acquisition-verification/hardware-signer-interface.ts \
+            supabase/functions/w3m-acquisition-verification/hardware-signer-interface.test.ts \
             supabase/functions/w3m-acquisition-verification/ethereum-signature-adapter.ts \
             supabase/functions/w3m-acquisition-verification/dispute-decision.ts \
             supabase/functions/w3m-acquisition-verification/dispute-decision-service.ts \
@@ -277,10 +286,29 @@ jobs:
             supabase/functions/w3m-acquisition-verification/deal-agreement-service.test.ts \
             supabase/functions/w3m-acquisition-verification/deal-agreement-request-handler.ts \
             supabase/functions/w3m-acquisition-verification/deal-agreement-request-handler.test.ts \
+            supabase/functions/w3m-acquisition-verification/asset-manifest-request-handler.ts \
+            supabase/functions/w3m-acquisition-verification/asset-manifest-request-handler.test.ts \
             supabase/functions/w3m-acquisition-verification/report-issue-request-handler.ts \
+            supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.ts \
+            supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.test.ts \
             supabase/functions/w3m-acquisition-verification/verified-report-issuance.ts \
+            supabase/functions/w3m-acquisition-verification/server-evidence-composer.ts \
+            supabase/functions/w3m-acquisition-verification/server-evidence-composer.test.ts \
+            supabase/functions/w3m-acquisition-verification/registrar-capability-registry.ts \
+            supabase/functions/w3m-acquisition-verification/registrar-capability-registry.test.ts \
+            supabase/functions/w3m-acquisition-verification/domain-asset-binding.ts \
             supabase/functions/w3m-acquisition-verification/report-issue-request-handler.test.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-persistence-adapter.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-challenge.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-challenge.test.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-persistence-adapter.test.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-consume-persistence-adapter.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-consume-persistence-adapter.test.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-read-adapter.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-read-adapter.test.ts \
+            supabase/functions/w3m-acquisition-verification/signing-request-service.integration.test.ts \
             supabase/functions/w3m-protocol-v1-deal-agreement/index.ts \
+            supabase/functions/w3m-protocol-v1-asset-manifest/index.ts \
             supabase/functions/w3m-acquisition-verification/deal-agreement-client.test.ts \
             supabase/functions/w3m-acquisition-verification/ethereum-signature-adapter.test.ts \
             supabase/functions/w3m-acquisition-verification/safe-signature-set-validator.ts \
@@ -315,6 +343,9 @@ jobs:
             supabase/functions/w3m-acquisition-verification/persisted-report-guard.test.ts \
             supabase/functions/w3m-acquisition-verification/deal-terms-hash.ts \
             supabase/functions/w3m-acquisition-verification/deal-terms-hash.test.ts \
+            supabase/functions/w3m-acquisition-verification/signed-asset-manifest.ts \
+            supabase/functions/w3m-acquisition-verification/domain-asset-binding.test.ts \
+            supabase/functions/w3m-acquisition-verification/signed-asset-manifest.test.ts \
             supabase/functions/w3m-acquisition-verification/deal-code-audit-binding.ts \
             supabase/functions/w3m-acquisition-verification/deal-code-audit-binding.test.ts \
             supabase/functions/w3m-acquisition-verification/code-audit-evidence-selector.ts \
@@ -422,7 +453,7 @@ jobs:
       - name: Test authenticated buyer refund request boundary
         run: deno test supabase/functions/w3m-acquisition-verification/buyer-refund-request-handler.test.ts
       - name: Test buyer refund request endpoint security composition
-        run: deno test --allow-read=supabase/functions/w3m-protocol-v1-buyer-refund-request/index.ts,supabase/functions/w3m-protocol-v1-buyer-refund-sign/index.ts,supabase/functions/w3m-protocol-v1-buyer-refund-finalize/index.ts,supabase/functions/w3m-acquisition-verification/buyer-refund-request-handler.ts,supabase/functions/verify-deal-payment/index.ts,supabase/functions/deal-payment-monitor/index.ts supabase/functions/w3m-acquisition-verification/buyer-refund-request-endpoint-contract.test.ts
+        run: deno test --allow-read=supabase/functions/w3m-protocol-v1-buyer-refund-request/index.ts,supabase/functions/w3m-protocol-v1-buyer-refund-sign/index.ts,supabase/functions/w3m-protocol-v1-buyer-refund-finalize/index.ts,supabase/functions/w3m-acquisition-verification/buyer-refund-request-handler.ts,supabase/functions/verify-deal-payment/index.ts,supabase/functions/deal-payment-monitor/index.ts,js/deal-checkout.js supabase/functions/w3m-acquisition-verification/buyer-refund-request-endpoint-contract.test.ts
       - name: Test buyer refund Safe signing boundary
         run: deno test supabase/functions/w3m-acquisition-verification/buyer-refund-sign-request-handler.test.ts
       - name: Test atomic buyer refund signature persistence adapter
@@ -431,6 +462,8 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/bnb-safe-refund-receipt-verifier.test.ts
       - name: Test canonical BNB deal payment receipt verification
         run: deno test supabase/functions/w3m-acquisition-verification/bnb-deal-payment-receipt-verifier.test.ts
+      - name: Safe deployment receipt resolver
+        run: deno test supabase/functions/w3m-acquisition-verification/safe-deployment-receipt.test.ts
       - name: Test fresh server-derived BNB deal payment context
         run: deno test supabase/functions/w3m-acquisition-verification/fresh-bnb-deal-payment-context.test.ts
       - name: Test atomic deal payment finalization RPC adapter
@@ -475,6 +508,22 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/protocol-service.test.ts
       - name: Test trusted signer verification policy
         run: deno test supabase/functions/w3m-acquisition-verification/signature-verifier.test.ts
+      - name: Test fail-closed hardware signer interface
+        run: deno test supabase/functions/w3m-acquisition-verification/hardware-signer-interface.test.ts
+      - name: Test W3M signing request lifecycle policy
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-lifecycle.test.ts
+      - name: Test W3M hardware signing challenge binding
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-challenge.test.ts
+      - name: Test atomic W3M signing request persistence adapter
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-persistence-adapter.test.ts
+      - name: Test atomic W3M signing request consumption adapter
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-consume-persistence-adapter.test.ts
+      - name: Test private pending W3M signing request loader
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-read-adapter.test.ts
+      - name: Test two-phase W3M hardware signing service integration
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-service.integration.test.ts
+      - name: Test admin AAL2 signing request boundary
+        run: deno test supabase/functions/w3m-acquisition-verification/signing-request-request-handler.test.ts
       - name: Test Ethereum secp256k1 signature recovery
         run: deno test supabase/functions/w3m-acquisition-verification/ethereum-signature-adapter.test.ts
       - name: Test EIP-712 buyer and seller deal agreement signatures
@@ -489,8 +538,18 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/deal-agreement-service.test.ts
       - name: Test authenticated deal agreement request boundary
         run: deno test supabase/functions/w3m-acquisition-verification/deal-agreement-request-handler.test.ts
+      - name: Test authenticated seller asset manifest request boundary
+        run: deno test supabase/functions/w3m-acquisition-verification/asset-manifest-request-handler.test.ts
+      - name: Type-check authenticated Asset Manifest Edge Function
+        run: deno check supabase/functions/w3m-protocol-v1-asset-manifest/index.ts
+      - name: Test Deal Room signed Asset Manifest UI integration
+        run: deno test --allow-read=js/w3m-deal-asset-manifest-ui.js,deal-room.html,supabase/functions/w3m-acquisition-verification/verified-report-issuance.ts supabase/functions/w3m-acquisition-verification/deal-room-asset-manifest-ui.test.ts
       - name: Test authenticated W3M report issuance request boundary
         run: deno test supabase/functions/w3m-acquisition-verification/report-issue-request-handler.test.ts
+      - name: Test read-only authoritative W3M acquisition source snapshot loader
+        run: deno test supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.test.ts
+      - name: Test cryptographic report agreement snapshot verification
+        run: deno test supabase/functions/w3m-acquisition-verification/report-agreement-snapshot-verifier.test.ts
       - name: Test isolated browser EIP-712 signing client
         run: deno test supabase/functions/w3m-acquisition-verification/deal-agreement-client.test.ts
       - name: Test Deal Room rejects timestamp-only agreement consent
@@ -513,6 +572,10 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/persisted-report-guard.test.ts
       - name: Test canonical deal terms hashing
         run: deno test supabase/functions/w3m-acquisition-verification/deal-terms-hash.test.ts
+      - name: Test signed asset manifest canonicalization
+        run: deno test supabase/functions/w3m-acquisition-verification/signed-asset-manifest.test.ts
+      - name: Test signed domain asset and registrar policy boundaries
+        run: deno test supabase/functions/w3m-acquisition-verification/domain-asset-binding.test.ts
       - name: Test immutable deal Code Audit binding boundary
         run: deno test supabase/functions/w3m-acquisition-verification/deal-code-audit-binding.test.ts
       - name: Test manifest-backed Code Audit evidence selection
@@ -529,6 +592,10 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/deal-audit-snapshot-service.test.ts
       - name: Test combined Deal Room W3M settlement gate
         run: deno test supabase/functions/w3m-acquisition-verification/dealroom-w3m-gate.test.ts
+      - name: Test server-only fresh asset evidence composition
+        run: deno test supabase/functions/w3m-acquisition-verification/server-evidence-composer.test.ts
+      - name: Test multi-registrar capability registry fail-closed behavior
+        run: deno test supabase/functions/w3m-acquisition-verification/registrar-capability-registry.test.ts
       - name: Test server-side persisted report loader
         run: deno test supabase/functions/w3m-acquisition-verification/persisted-report-loader.test.ts
       - name: Test unified Deal Room W3M service
@@ -639,6 +706,8 @@ jobs:
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261116060000_w3m_protocol_v1_buyer_refund_request_snapshot.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261117084120_harden_buyer_refund_registry_trigger_function_execute.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261117085142_harden_acquisition_event_trigger_search_path.sql
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261126010000_w3m_v1_signed_asset_manifest.sql
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261128010000_w3m_v1_payment_requires_signed_agreement.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107060000_w3m_protocol_v1_prepare_policy_reader.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107070000_w3m_protocol_v1_atomic_safe_prepare.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107080000_w3m_protocol_v1_atomic_safe_sign.sql

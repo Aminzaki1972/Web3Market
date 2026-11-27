@@ -153,12 +153,18 @@ SQL
 FINALIZER_AFTER_PID=$!
 wait_for_query "w3m-finalizer-after-report" "w3m_finalize_safe_execution_attempt" "Lock"
 wait "$FINALIZER_AFTER_PID" || true
-wait "$REPORT_PID"
+if ! wait "$REPORT_PID"; then
+  echo "FAIL: report append transaction failed before the finalizer check:"
+  cat /tmp/w3m-report-before-finalizer.log
+  exit 1
+fi
 if ! grep -q "Pinned acquisition report is stale, superseded, expired, or misbound" /tmp/w3m-finalizer-after-report.log; then
   echo "FAIL: finalizer did not reject the superseded pinned report for the expected reason:"
   cat /tmp/w3m-finalizer-after-report.log
   exit 1
 fi
+echo "DIAG: finalizer/report state follows"
+psql_w3m -At -c "SELECT concat_ws('|',d.status,a.state,(SELECT max(report_version)::text FROM public.w3m_acquisition_reports WHERE deal_id=d.id::text),(SELECT count(*)::text FROM public.deal_audit_logs WHERE deal_id=d.id AND action='safe_release_confirmed')) FROM public.w3m_test_finalizer_race_fixture f JOIN public.deals d ON d.id=f.deal_id JOIN public.w3m_safe_execution_attempts a ON a.id=f.attempt_id WHERE f.fixture_key='report-first-finalizer';"
 psql_w3m -At -c "SELECT CASE WHEN d.status<>'completed' AND a.state IN ('BROADCAST','RECONCILIATION_REQUIRED') AND (SELECT max(report_version) FROM public.w3m_acquisition_reports WHERE deal_id=d.id::text)=2 AND NOT EXISTS (SELECT 1 FROM public.deal_audit_logs WHERE deal_id=d.id AND action='safe_release_confirmed') THEN 'PASS' ELSE 'FAIL' END FROM public.w3m_test_finalizer_race_fixture f JOIN public.deals d ON d.id=f.deal_id JOIN public.w3m_safe_execution_attempts a ON a.id=f.attempt_id WHERE f.fixture_key='report-first-finalizer';" | grep -qx PASS
 
 echo "PASS: two independent PostgreSQL sessions raced the real Safe finalizer against the report-version append trigger in both lock orders."

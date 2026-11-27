@@ -4,6 +4,7 @@
 
 import { canonicalJson, sha256Hex } from "./decision-engine.ts";
 import type { DealCodeAuditBinding } from "./deal-code-audit-binding.ts";
+import { canonicalizeSignedAssetManifest, type CanonicalSignedAssetManifest } from "./signed-asset-manifest.ts";
 import { W3M_AGREEMENT_DOCUMENT_ID, W3M_AGREEMENT_DOCUMENT_VERSION, W3M_AGREEMENT_DOCUMENT_LOCALE, W3M_AGREEMENT_DOCUMENT_SHA256 } from "./deal-agreement-document.ts";
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -23,6 +24,7 @@ export interface DealTermsSnapshot {
   safeAddress: string;
   tokenContract: string;
   codeAudit: DealCodeAuditBinding;
+  assetManifest: unknown;
   agreementDocument?: { documentId: string; version: string; locale: string; sha256: string };
   policy: {
     dealAmount: string;
@@ -110,6 +112,11 @@ export async function computeDealTermsHash(snapshot: DealTermsSnapshot): Promise
     throw new Error("W3M V1 requires the platform's locked 7.5% success fee.");
   }
 
+  const assetManifest: CanonicalSignedAssetManifest = canonicalizeSignedAssetManifest(
+    snapshot.assetManifest,
+    { sellerId: snapshot.sellerId, buyerId: snapshot.buyerId },
+  );
+
   const audit = snapshot.codeAudit;
   requiredText(audit.auditId, "Code Audit ID");
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(audit.auditId)) {
@@ -153,6 +160,7 @@ export async function computeDealTermsHash(snapshot: DealTermsSnapshot): Promise
       locale: agreementDocument.locale,
       sha256: agreementDocument.sha256.toLowerCase(),
     },
+    assetManifest,
     codeAudit: {
       auditId: audit.auditId,
       repositoryOwner: audit.repositoryOwner,

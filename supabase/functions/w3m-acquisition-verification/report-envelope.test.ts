@@ -130,3 +130,24 @@ Deno.test("rejects PASS report with unresolved decision issues", async () => {
   }
   if (!rejected) throw new Error("PASS envelope must not contain unresolved issues.");
 });
+
+
+Deno.test("hardware signing nonce commitment is included in and changes the canonical report hash", async () => {
+  const first = await buildCanonicalReportEnvelope(fixture({ signingNonceHash: "c".repeat(64) }));
+  const second = await buildCanonicalReportEnvelope(fixture({ signingNonceHash: "d".repeat(64) }));
+  if (first.envelope.signingNonceHash !== "c".repeat(64) ||
+      second.envelope.signingNonceHash !== "d".repeat(64) ||
+      first.reportHash === second.reportHash) {
+    throw new Error("A fresh signing nonce commitment must be part of the exact signed report envelope.");
+  }
+});
+
+Deno.test("hardware signing nonce commitment rejects malformed hashes", async () => {
+  let rejected = false;
+  try {
+    await buildCanonicalReportEnvelope(fixture({ signingNonceHash: "not-a-hash" }));
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) throw new Error("Malformed signing nonce commitment must be rejected.");
+});

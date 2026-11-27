@@ -19,6 +19,8 @@ export interface ReportEnvelopeInput {
   expectedCommitSha: string;
   issuedAt: string;
   expiresAt: string;
+  /** Fresh server-generated nonce commitment; included before report hashing when hardware signing is used. */
+  signingNonceHash?: string;
   decision: AcquisitionDecision;
 }
 
@@ -40,6 +42,7 @@ export interface CanonicalReportEnvelope {
   evidenceHash: string;
   issuedAt: string;
   expiresAt: string;
+  signingNonceHash?: string;
   checkedAt: string;
   evidenceCount: number;
   passedMandatoryCount: number;
@@ -75,6 +78,9 @@ export async function buildCanonicalReportEnvelope(
     throw new Error("Report version must be a positive integer.");
   }
   if (!SHA256.test(input.decision.evidenceHash)) throw new Error("Decision evidence hash is invalid.");
+  if (input.signingNonceHash !== undefined && !SHA256.test(input.signingNonceHash)) {
+    throw new Error("Signing nonce commitment must be a 32-byte SHA-256 hash.");
+  }
   if (!SHA256.test(input.dealTermsHash)) throw new Error("Deal terms hash is invalid.");
   if (!COMMIT_SHA.test(input.expectedCommitSha)) throw new Error("Expected commit SHA is invalid.");
   const issued = validTimestamp(input.issuedAt, "Issued-at");
@@ -124,6 +130,7 @@ export async function buildCanonicalReportEnvelope(
     evidenceHash: input.decision.evidenceHash,
     issuedAt: new Date(issued).toISOString(),
     expiresAt: new Date(expires).toISOString(),
+    ...(input.signingNonceHash === undefined ? {} : { signingNonceHash: input.signingNonceHash.toLowerCase() }),
     checkedAt: new Date(checked).toISOString(),
     evidenceCount: input.decision.evidenceCount,
     passedMandatoryCount: input.decision.passedMandatoryCount,

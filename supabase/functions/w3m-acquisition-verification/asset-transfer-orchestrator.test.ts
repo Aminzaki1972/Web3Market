@@ -96,6 +96,20 @@ Deno.test("asset transfer completes only after buyer ownership is independently 
   }
 });
 
+Deno.test("transfer confirmation alone does not complete mandatory asset ownership", () => {
+  let state = createAssetTransferState(DEFINITION);
+  state = apply(state, event("SELLER_CONTROL_VERIFIED"));
+  state = apply(state, event("TRANSFER_REQUESTED"));
+  state = apply(state, event("TRANSFER_CONFIRMED", {
+    currentOwnerIdentity: DEFINITION.buyerIdentity,
+  }));
+  const decision = evaluateAssetPortfolio([state]);
+  if (state.status !== "TRANSFER_CONFIRMED" || decision.status !== "INCOMPLETE" ||
+      decision.buyerVerifiedAssetCount !== 0) {
+    throw new Error("A transfer confirmation, even with a destination identity, must not complete buyer ownership verification.");
+  }
+});
+
 Deno.test("buyer control cannot be asserted before transfer confirmation", () => {
   let state = createAssetTransferState(DEFINITION);
   state = apply(state, event("SELLER_CONTROL_VERIFIED"));

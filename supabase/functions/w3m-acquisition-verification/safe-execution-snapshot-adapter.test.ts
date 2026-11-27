@@ -10,6 +10,15 @@ const dealId = "71000000-0000-4000-8000-000000000001";
 const buyerId = "73000000-0000-4000-8000-000000000003";
 const sellerId = "74000000-0000-4000-8000-000000000004";
 const safeHash = "0x" + "b".repeat(64);
+const currentAssetManifest = {
+  schemaVersion: 1,
+  assets: [{
+    assetId: "repo-main", kind: "GITHUB_REPOSITORY", provider: "github",
+    providerAssetRef: "https://github.com/Aminzaki1972/Web3Market",
+    sellerIdentity: sellerId, buyerIdentity: buyerId, mandatory: true,
+  }],
+};
+
 
 const snapshot = {
   deal: {
@@ -84,6 +93,17 @@ const snapshot = {
   dispute: null,
   dispute_decision: null,
   agreement_binding_supported: false,
+  asset_manifest: currentAssetManifest,
+  delivery_receipt: {
+    ready: true, id: "78000000-0000-4000-8000-000000000008",
+    deal_id: dealId, buyer_id: buyerId,
+    terms_version_id: "77000000-0000-4000-8000-000000000007",
+    terms_version: 1, terms_hash: "e".repeat(64),
+    asset_manifest_hash: "f".repeat(64),
+    report_id: "86000000-0000-4000-8000-000000000006",
+    report_version: 1, report_hash: "d".repeat(64),
+    evidence_hash: "b".repeat(64), accepted_at: "2026-11-06T19:00:00Z",
+  },
 };
 
 function client(data: unknown, error: unknown = null): W3MRpcClient {
@@ -126,6 +146,24 @@ Deno.test("snapshot rejects signer rows bound to another Safe transaction hash",
     ...snapshot, signers: snapshot.signers.map((row, index) =>
       index === 0 ? { ...row, safe_tx_hash: "0x" + "f".repeat(64) } : row),
   }), dealId));
+});
+
+Deno.test("legacy buyer timestamps cannot authorize Safe settlement without the immutable asset receipt", async () => {
+  const result = await loadSafeExecutionDatabaseSnapshot(client({
+    ...snapshot,
+    delivery_receipt: null,
+  }), dealId);
+  assertEquals(result.blockers.includes("BUYER_DELIVERY_ACCEPTANCE_MISSING"), true);
+});
+
+Deno.test("Safe execution rejects a receipt bound to a different signed agreement hash", async () => {
+  const data = await snapshotWithSignedAgreements();
+  data.delivery_receipt = {
+    ...data.delivery_receipt,
+    terms_hash: "f".repeat(64),
+  };
+  const result = await loadSafeExecutionDatabaseSnapshot(client(data), dealId);
+  assertEquals(result.blockers.includes("BUYER_DELIVERY_ACCEPTANCE_MISSING"), true);
 });
 
 Deno.test("snapshot records dispute, payment, delivery, and wallet blockers", async () => {
@@ -227,6 +265,7 @@ async function snapshotWithSignedAgreements() {
     amount: "100", currency: "USDT", expectedAmount: "100", chainId: 56,
     safeAddress: String(deal.safe_address), tokenContract: String(deal.token_contract),
     codeAudit,
+    assetManifest: {"schemaVersion":1,"assets":[{"assetId":"repo-main","kind":"GITHUB_REPOSITORY","provider":"github","providerAssetRef":"https://github.com/Aminzaki1972/Web3Market","sellerIdentity":"74000000-0000-4000-8000-000000000004","buyerIdentity":"73000000-0000-4000-8000-000000000003","mandatory":true}]},
     policy: {
       dealAmount: "100", feePercent: "7.5", feeAmount: "7.5", sellerNetAmount: "92.5",
       chainId: 56, safeAddress: String(policy.safe_address),
@@ -254,6 +293,11 @@ async function snapshotWithSignedAgreements() {
       ...row, wallet_address: index === 0 ? buyer.wallet : seller.wallet,
     })),
     agreement_binding_supported: true,
+    delivery_receipt: {
+      ...snapshot.delivery_receipt,
+      terms_version_id: termsVersionId,
+      terms_hash: terms.dealTermsHash,
+    },
     terms_version: {
       id: termsVersionId, deal_id: dealId, terms_version: "1",
       project_id: String(deal.project_id), buyer_id: buyerId, seller_id: sellerId,
@@ -379,4 +423,27 @@ Deno.test("SIGN snapshot permits an awaiting-signatures transaction without weak
   assertEquals(sign.releaseTransaction.status, "awaiting_signatures");
   assertEquals(sign.blockers.includes("SAFE_SIGNATURES_BELOW_THRESHOLD"), false);
   await assertRejects(() => loadSafeExecutionDatabaseSnapshot(client(pending), dealId, "EXECUTE"));
+});
+
+
+Deno.test("Safe execution rejects a missing current asset manifest", async () => {
+  await assertRejects(() => loadSafeExecutionDatabaseSnapshot(
+    client({ ...snapshot, asset_manifest: null }),
+    dealId,
+  ));
+});
+
+Deno.test("Safe execution rejects a draft asset manifest changed after both parties signed", async () => {
+  const data = await snapshotWithSignedAgreements();
+  const changedManifest = {
+    ...data,
+    asset_manifest: {
+      schemaVersion: 1,
+      assets: [{
+        ...currentAssetManifest.assets[0],
+        providerAssetRef: "https://github.com/Aminzaki1972/ChangedRepository",
+      }],
+    },
+  };
+  await assertRejects(() => loadSafeExecutionDatabaseSnapshot(client(changedManifest), dealId));
 });

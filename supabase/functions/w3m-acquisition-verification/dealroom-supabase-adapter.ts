@@ -29,6 +29,7 @@ export interface DealRoomDealRow {
   buyer_approved_at: unknown;
   dispute_status: unknown;
   release_tx_hash: unknown;
+  asset_manifest: unknown;
 }
 
 export interface DealRoomPolicyRow {
@@ -119,6 +120,7 @@ export async function evaluateDealRoomRowsWithW3M(
       safeAddress: exactText(d.safe_address, "deal Safe address"),
       tokenContract: exactText(d.token_contract, "deal token contract"),
       codeAudit: input.codeAudit,
+      assetManifest: d.asset_manifest,
       policy: {
         dealAmount: exactText(p.deal_amount, "policy deal amount"),
         feePercent: exactText(p.fee_percent, "policy fee percent"),

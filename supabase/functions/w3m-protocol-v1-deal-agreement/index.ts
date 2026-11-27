@@ -57,6 +57,16 @@ Deno.serve(async (request) => {
       await prepareDealAgreementAcceptanceWithAuditSnapshot(database, manifestSource, input),
     acceptWithAuditSnapshot: async (input) =>
       await acceptDealAgreementWithAuditSnapshot(database, manifestSource, input),
+    readPaymentGate: async (input) => {
+      const { data, error } = await supabase.rpc("w3m_read_deal_payment_agreement_gate", {
+        p_deal_id: input.dealId,
+        p_actor_id: input.actorId,
+      });
+      if (error || !data || typeof data !== "object") {
+        throw new Error("W3M agreement payment gate could not be loaded.");
+      }
+      return data;
+    },
   });
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(corsHeaders(origin))) headers.set(key, value);

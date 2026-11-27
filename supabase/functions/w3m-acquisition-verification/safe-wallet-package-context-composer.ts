@@ -70,6 +70,7 @@ export async function loadFreshSafeWalletPackageContext(
     safeAddress: requiredText(deal.safe_address, "deal Safe"),
     tokenContract: requiredText(deal.token_contract, "deal token"),
     codeAudit: fresh.codeAudit,
+    assetManifest: databaseSnapshot.assetManifest,
     policy: {
       dealAmount: exactDecimal(policy.deal_amount, "policy deal amount"),
       feePercent: exactDecimal(policy.fee_percent, "policy fee percent"),
@@ -108,8 +109,15 @@ export async function loadFreshSafeWalletPackageContext(
 
   const paymentConfirmed = deal.payment_status === "confirmed" &&
     typeof deal.payment_tx_hash === "string" && HASH.test(deal.payment_tx_hash);
-  const deliveryAccepted = deal.delivery_status === "accepted" &&
-    typeof deal.buyer_approved_at === "string" && deal.buyer_approved_at.trim().length > 0;
+  const deliveryReceipt = databaseSnapshot.deliveryReceipt;
+  const deliveryAccepted = deliveryReceipt?.ready === true &&
+    deliveryReceipt.deal_id === dealId &&
+    deliveryReceipt.buyer_id === deal.buyer_id &&
+    deliveryReceipt.terms_hash === dealTerms.dealTermsHash &&
+    deliveryReceipt.report_id === report.id &&
+    Number(deliveryReceipt.report_version) === report.reportVersion &&
+    deliveryReceipt.report_hash === report.reportHash &&
+    deliveryReceipt.evidence_hash === report.evidenceHash;
   const disputeOpen = String(deal.dispute_status ?? "").trim().toLowerCase() !== "none";
   const safeConfigurationMatches = liveFacts.valid;
   const releaseAlreadyFinalized = typeof deal.release_tx_hash === "string" && deal.release_tx_hash.trim().length > 0;

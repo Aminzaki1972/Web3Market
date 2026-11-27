@@ -177,7 +177,7 @@ SELECT CASE WHEN
     JOIN public.w3m_test_finalizer_race_fixture f
       ON f.fixture_key=:'fixture_key'
     JOIN public.w3m_safe_execution_attempts a ON a.id=f.attempt_id
-   WHERE e.report_id=a.report_id)=3
+   WHERE e.report_id=a.report_id)=5
   AND (SELECT count(*) FROM public.w3m_safe_execution_attempts a
     JOIN public.w3m_test_finalizer_race_fixture f ON f.fixture_key=:'fixture_key'
    WHERE a.deal_id=f.deal_id AND a.state='CLAIMED')=1
@@ -218,7 +218,7 @@ SELECT CASE WHEN
   (SELECT count(*) FROM public.w3m_acquisition_evidence e
     JOIN public.w3m_test_finalizer_race_fixture f ON f.fixture_key=:'fixture_key'
     JOIN public.w3m_safe_execution_attempts a ON a.id=f.attempt_id
-   WHERE e.report_id=a.report_id)=2
+   WHERE e.report_id=a.report_id)=4
   AND (SELECT count(*) FROM public.w3m_safe_execution_attempts a
     JOIN public.w3m_test_finalizer_race_fixture f ON f.fixture_key=:'fixture_key'
    WHERE a.deal_id=f.deal_id AND a.state='CLAIMED')=1
@@ -261,7 +261,7 @@ SELECT CASE WHEN
   AND t.status='confirmed'
   AND r.status='released'
   AND (SELECT count(*) FROM public.w3m_acquisition_evidence e
-        WHERE e.report_id=a.report_id)=2
+        WHERE e.report_id=a.report_id)=4
   AND (SELECT count(*) FROM public.deal_audit_logs l
         WHERE l.deal_id=d.id AND l.action='safe_release_confirmed')=1
 THEN 'PASS' ELSE 'FAIL' END

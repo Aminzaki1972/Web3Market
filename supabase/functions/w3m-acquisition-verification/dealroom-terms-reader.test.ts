@@ -30,6 +30,7 @@ const row: DealRoomTermsSnapshotRow = {
   payment_status: "confirmed", payment_tx_hash: "0x" + "a".repeat(64),
   delivery_status: "accepted", buyer_approved_at: "2026-11-06T19:00:00+00:00",
   dispute_status: "none", release_tx_hash: null, code_audit: auditFixture,
+  asset_manifest: {"schemaVersion":1,"assets":[{"assetId":"repo-main","kind":"GITHUB_REPOSITORY","provider":"github","providerAssetRef":"https://github.com/Aminzaki1972/Web3Market","sellerIdentity":"seller-1","buyerIdentity":"buyer-1","mandatory":true}]},
   policy_deal_id: "deal-reader-1", policy_deal_amount: "100.00000000",
   policy_fee_percent: "7.5000", policy_fee_amount: "7.50000000",
   policy_seller_net_amount: "92.50000000", policy_chain_id: "56",

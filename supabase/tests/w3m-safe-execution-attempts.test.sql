@@ -88,6 +88,18 @@ begin
     '0x2B15cC63eE3b833F502C065767695Fa2B584f8c9',92.5,7.5,7.5,'USDT'
   );
 
+  insert into public.w3m_deal_asset_manifest_drafts(
+    deal_id,manifest,revision,created_by,updated_by
+  ) values (
+    v_deal,
+    jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+      'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+    ))),
+    1,v_seller,v_seller
+  );
+
   insert into public.deal_multisig_transactions (
     id,deal_id,action,status,safe_tx_hash,chain_id,safe_address,safe_nonce
   ) values (

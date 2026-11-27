@@ -39,6 +39,7 @@ const deal: DealRoomDealRow = {
   payment_status: "confirmed", payment_tx_hash: "0x" + "a".repeat(64),
   delivery_status: "accepted", buyer_approved_at: "2026-11-06T19:00:00.000Z",
   dispute_status: "none", release_tx_hash: null,
+  asset_manifest: {"schemaVersion":1,"assets":[{"assetId":"repo-main","kind":"GITHUB_REPOSITORY","provider":"github","providerAssetRef":"https://github.com/Aminzaki1972/Web3Market","sellerIdentity":"seller-1","buyerIdentity":"buyer-1","mandatory":true}]},
 };
 const codeAudit = {
   auditId: "87000000-0000-4000-8000-000000000007",

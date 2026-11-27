@@ -1,6 +1,6 @@
 import { secp256k1 } from "jsr:@noble/curves@1.8.2/secp256k1";
 import { keccak_256 } from "jsr:@noble/hashes@1.7.1/sha3";
-import { prepareAcquisitionProtocolBatch } from "./protocol-orchestrator.ts";
+import { prepareAcquisitionProtocolBatch, prepareUnsignedAcquisitionProtocolBatch } from "./protocol-orchestrator.ts";
 import type { ProtocolOrchestratorInput } from "./protocol-orchestrator.ts";
 import type { AcquisitionEvidence, EvidenceType } from "./decision-engine.ts";
 import type { AssetTransferEvent } from "./asset-transfer-orchestrator.ts";
@@ -311,4 +311,23 @@ Deno.test("orchestrator evaluates signer validity at report issue time", async (
     rejected = String(error).includes("SIGNER_KEY_EXPIRED");
   }
   if (!rejected) throw new Error("Signer expired at report issue time must not sign the report.");
+});
+
+
+Deno.test("orchestrator prepares the complete unsigned report without requesting a signature", async () => {
+  let signerCalls = 0;
+  const prepared = await prepareUnsignedAcquisitionProtocolBatch(input({
+    signingNonceHash: "e".repeat(64),
+  }));
+  const report = prepared.registryBatch.report as unknown as Record<string, unknown>;
+  if (prepared.aggregation.decision.status !== "PASS" ||
+      prepared.registryBatch.report.report_hash !== prepared.registryBatch.digestToSign ||
+      prepared.registryBatch.report.report_payload.signingNonceHash !== "e".repeat(64) ||
+      prepared.registryBatch.evidence.length === 0 ||
+      prepared.registryBatch.events.length === 0 ||
+      "report_signature" in report || "signer_key_id" in report ||
+      prepared.settlementAuthorized !== false || prepared.executionEnabled !== false ||
+      signerCalls !== 0) {
+    throw new Error("Unsigned orchestrator must prepare all evidence without signing or authorizing settlement.");
+  }
 });

@@ -4,6 +4,7 @@ import { buildFreshBnbDealPaymentContext } from "../w3m-acquisition-verification
 import { verifyBnbDealPaymentReceipt } from "../w3m-acquisition-verification/bnb-deal-payment-receipt-verifier.ts";
 import { finalizeVerifiedDealPayment } from "../w3m-acquisition-verification/deal-payment-finalization-rpc-adapter.ts";
 import { readCanonicalBnbSafeConfigurationFacts } from "../w3m-acquisition-verification/bnb-safe-configuration-facts-reader.ts";
+import { readCanonicalSafeDeploymentBlock } from "../w3m-acquisition-verification/safe-deployment-receipt.ts";
 
 const TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const PLATFORM="0x2B15cC63eE3b833F502C065767695Fa2B584f8c9";
@@ -65,13 +66,18 @@ Deno.serve(async req=>{
   const {data:deals,error}=await db.from("deals").select("id,buyer_id,seller_id,amount,currency,status,chain_id,safe_address,safe_deployment_tx_hash,token_contract,token_symbol,expected_amount,payment_status,payment_tx_hash,platform_fee_percent,payment_scan_last_block").in("status",["accepted","pending","in_progress"]).eq("payment_status","pending").is("payment_tx_hash",null).eq("chain_id",56).not("safe_address","is",null).not("token_contract","is",null).limit(10);
   if(error)throw error; const results=[];
   for(const d of deals||[])try{
+   const {data:agreementGate,error:agreementGateError}=await db.rpc("w3m_read_deal_payment_agreement_gate",{p_deal_id:d.id,p_actor_id:d.buyer_id});
+   if(agreementGateError||agreementGate?.ready!==true){results.push({deal_id:d.id,skipped:"agreement_not_ready"});continue}
    const {data:b}=await db.from("profiles").select("wallet_address,wallet_verified").eq("id",d.buyer_id).maybeSingle();
    const {data:s}=await db.from("profiles").select("wallet_address,wallet_verified").eq("id",d.seller_id).maybeSingle();
    if(!b?.wallet_address||b.wallet_verified!==true||!s?.wallet_address||s.wallet_verified!==true){results.push({deal_id:d.id,skipped:"wallet_not_verified"});continue}
    await safeCheck(p,d.safe_address,b.wallet_address,s.wallet_address);
    if(String(d.token_contract||"").toLowerCase()!=="0x55d398326f99059ff775485246999027b3197955")throw Error("Deal token is not the approved BNB USDT contract");
    const dec=18,expected=units(String(d.expected_amount??d.amount),dec);
-   const dep=String(d.safe_deployment_tx_hash||"");const dr=await rpc(p,"eth_getTransactionReceipt",[dep]);const depBlock=dr?.blockNumber?Number(bi(dr.blockNumber)):latest-10000;
+   const paymentRpc={async request<T>(method:string,params:unknown[]=[]):Promise<T>{return await rpc(p,method,params) as T}};
+   const depBlock=await readCanonicalSafeDeploymentBlock(
+    paymentRpc,String(d.safe_deployment_tx_hash||""),latest
+   );
    const cursor=d.payment_scan_last_block==null?depBlock:Number(d.payment_scan_last_block);
    const from=Math.max(depBlock,cursor+1),to=Math.min(latest,from+199);
    const found=await scanTransferLogs(rpcUrls,d.token_contract,b.wallet_address,d.safe_address,expected,from,to);
@@ -80,8 +86,7 @@ Deno.serve(async req=>{
    for(const h of found){
     try{
      const context=buildFreshBnbDealPaymentContext({actorUserId:d.buyer_id,deal:d,buyer:b,seller:s,transactionHash:h,minConfirmations:3});
-     const receiptRpc={async request<T>(method:string,params:unknown[]=[]):Promise<T>{return await rpc(p,method,params) as T}};
-     const verifiedReceipt=await verifyBnbDealPaymentReceipt(receiptRpc,context.expectation);
+     const verifiedReceipt=await verifyBnbDealPaymentReceipt(paymentRpc,context.expectation);
      const finalized=await finalizeVerifiedDealPayment({async rpc(functionName,args){const {data,error}=await db.rpc(functionName,args);return {data,error}}},{dealId:context.dealId,actorId:d.buyer_id,receipt:verifiedReceipt});
      confirmed=true;results.push({deal_id:d.id,verified:true,tx_hash:h,confirmations:verifiedReceipt.confirmations,idempotent:finalized.idempotent});break;
     }catch(candidateError){

@@ -93,7 +93,7 @@ Deno.test("registrar account control alone is not legal registrant identity proo
   }
 });
 
-Deno.test("seller control requires account membership, active status, no hold and trusted identity match", async () => {
+Deno.test("caller-supplied true identity flag cannot verify seller control", async () => {
   const snapshot = await fetchNiceNicDomainSnapshot({
     username: USERNAME,
     apiSecret: "server-only-secret",
@@ -106,7 +106,9 @@ Deno.test("seller control requires account membership, active status, no hold an
     { domain: DOMAIN, sellerAccountUsername: USERNAME },
     true,
   );
-  if (result.status !== "SELLER_CONTROL_VERIFIED") throw new Error("Expected verified seller domain control.");
+  if (result.status !== "REGISTRANT_IDENTITY_UNVERIFIED") {
+    throw new Error("A caller-supplied true boolean must not verify seller identity.");
+  }
 });
 
 Deno.test("domain absent from a complete account listing is not seller control", async () => {
@@ -143,7 +145,7 @@ Deno.test("inactive or held domains are rejected", async () => {
   }
 });
 
-Deno.test("NiceNIC seller control can emit a W3M ownership event only after identity match", async () => {
+Deno.test("NiceNIC seller event remains disabled without trusted identity verifier", async () => {
   const snapshot = await fetchNiceNicDomainSnapshot({
     username: USERNAME,
     apiSecret: "server-only-secret",
@@ -151,7 +153,9 @@ Deno.test("NiceNIC seller control can emit a W3M ownership event only after iden
     fetchImpl: niceNicFetch(),
     now: NOW,
   });
-  const event = await createNiceNicSellerControlEvent({
+  let rejected = false;
+  try {
+    await createNiceNicSellerControlEvent({
     snapshot,
     expectedDomain: DOMAIN,
     expectedSellerAccountUsername: USERNAME,
@@ -164,11 +168,10 @@ Deno.test("NiceNIC seller control can emit a W3M ownership event only after iden
     registrantVerificationRecordId: "identity-check-seller-1",
     now: NOW,
   });
-  if (event.eventType !== "SELLER_CONTROL_VERIFIED" ||
-      event.sourceProvider !== "nicenic" ||
-      !/^[0-9a-f]{64}$/.test(event.proofHash)) {
-    throw new Error("NiceNIC control evidence was not normalized for W3M.");
+  } catch (error) {
+    rejected = error instanceof NiceNicAdapterError;
   }
+  if (!rejected) throw new Error("A caller-supplied identity boolean must not create seller-control evidence.");
 });
 
 Deno.test("domain details response must match the requested domain", async () => {
@@ -248,7 +251,7 @@ Deno.test("NiceNIC event cannot substitute another registrar account", async () 
 });
 
 
-Deno.test("NiceNIC account transfer evidence requires complete seller absence and buyer presence", async () => {
+Deno.test("NiceNIC account movement cannot prove legal registrant transfer", async () => {
   const sellerMembership = await fetchNiceNicAccountDomainMembership({
     username: USERNAME,
     apiSecret: "server-only-secret",
@@ -263,7 +266,9 @@ Deno.test("NiceNIC account transfer evidence requires complete seller absence an
     fetchImpl: niceNicFetch({ username: BUYER_USERNAME }),
     now: NOW,
   });
-  const event = await createNiceNicTransferConfirmedEvent({
+  let rejected = false;
+  try {
+    await createNiceNicTransferConfirmedEvent({
     sellerMembership,
     buyerSnapshot,
     expectedDomain: DOMAIN,
@@ -279,13 +284,14 @@ Deno.test("NiceNIC account transfer evidence requires complete seller absence an
     buyerRegistrantVerificationRecordId: "identity-check-buyer-1",
     now: NOW,
   });
-  if (event.eventType !== "TRANSFER_CONFIRMED" || event.sourceProvider !== "nicenic") {
-    throw new Error("NiceNIC account-level transfer was not confirmed.");
+  } catch (error) {
+    rejected = error instanceof NiceNicAdapterError;
   }
+  if (!rejected) throw new Error("Account movement alone must not create transfer confirmation.");
 });
 
 
-Deno.test("NiceNIC transfer evidence rejects incomplete seller account listing", async () => {
+Deno.test("incomplete NiceNIC seller listing remains incomplete and cannot prove transfer", async () => {
   const sellerMembership = await fetchNiceNicAccountDomainMembership({
     username: USERNAME,
     apiSecret: "server-only-secret",
@@ -294,6 +300,9 @@ Deno.test("NiceNIC transfer evidence rejects incomplete seller account listing",
     maxPages: 2,
     now: NOW,
   });
+  if (sellerMembership.accountListComplete) {
+    throw new Error("The deliberately truncated seller listing must be marked incomplete.");
+  }
   const buyerSnapshot = await fetchNiceNicDomainSnapshot({
     username: BUYER_USERNAME,
     apiSecret: "server-only-secret",
@@ -326,7 +335,7 @@ Deno.test("NiceNIC transfer evidence rejects incomplete seller account listing",
 });
 
 
-Deno.test("NiceNIC buyer account can emit buyer control evidence after registrant match", async () => {
+Deno.test("NiceNIC buyer event remains disabled without trusted identity verifier", async () => {
   const buyerSnapshot = await fetchNiceNicDomainSnapshot({
     username: BUYER_USERNAME,
     apiSecret: "server-only-secret",
@@ -334,7 +343,9 @@ Deno.test("NiceNIC buyer account can emit buyer control evidence after registran
     fetchImpl: niceNicFetch({ username: BUYER_USERNAME }),
     now: NOW,
   });
-  const event = await createNiceNicBuyerControlEvent({
+  let rejected = false;
+  try {
+    await createNiceNicBuyerControlEvent({
     snapshot: buyerSnapshot,
     expectedDomain: DOMAIN,
     expectedBuyerAccountUsername: BUYER_USERNAME,
@@ -347,7 +358,8 @@ Deno.test("NiceNIC buyer account can emit buyer control evidence after registran
     registrantVerificationRecordId: "identity-check-buyer-1",
     now: NOW,
   });
-  if (event.eventType !== "BUYER_CONTROL_VERIFIED" || event.currentOwnerIdentity !== "buyer-account") {
-    throw new Error("NiceNIC buyer control evidence was not produced.");
+  } catch (error) {
+    rejected = error instanceof NiceNicAdapterError;
   }
+  if (!rejected) throw new Error("A caller-supplied identity boolean must not create buyer-control evidence.");
 });

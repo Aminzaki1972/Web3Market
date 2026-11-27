@@ -100,6 +100,18 @@ begin
     '0x2B15cC63eE3b833F502C065767695Fa2B584f8c9',92.5,7.5,7.5,'USDT'
   );
 
+  insert into public.w3m_deal_asset_manifest_drafts(
+    deal_id,manifest,revision,created_by,updated_by
+  ) values (
+    v_deal,
+    jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+      'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+    ))),
+    1,v_seller,v_seller
+  );
+
   insert into public.deal_multisig_transactions (
     id,deal_id,action,status,safe_tx_hash,chain_id,safe_address,safe_nonce
   ) values (
@@ -158,7 +170,7 @@ begin
     evidence_hash,report_hash,report_payload,signer_key_id,report_signature,issued_at,expires_at
   ) values (
     v_report,v_deal::text,v_project::text,1,null,v_buyer::text,v_seller::text,'PASS','test-engine',
-    repeat('c',64),repeat('d',64),jsonb_build_object('dealTermsHash',v_terms_hash,'evidenceCount',2,'auditId','75000000-0000-4000-8000-000000000001','expectedCommitSha',repeat('1',40)),'attempt-test-key',
+    repeat('c',64),repeat('d',64),jsonb_build_object('dealTermsHash',v_terms_hash,'evidenceCount',4,'auditId','75000000-0000-4000-8000-000000000001','expectedCommitSha',repeat('1',40)),'attempt-test-key',
     '0x' || repeat('e',130),now() - interval '1 minute',now() + interval '1 hour'
   );
 
@@ -183,6 +195,51 @@ begin
       'repositoryName','Web3Market',
       'auditFileCount','1',
       'auditFindingCount','0'
+    )
+  );
+
+  insert into public.w3m_acquisition_evidence (
+    report_id,evidence_type,source_table,source_record_id,source_version,
+    evidence_hash,result,mandatory,observed_at,valid_until,details
+  ) values (
+    v_report,'OWNERSHIP_CONTROL',null,null,null,repeat('b',64),'PASS',true,
+    now(),now() + interval '1 hour',
+    jsonb_build_object(
+      'assetId','repo-main','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,
+      'sellerControlVerified',true,
+      'eventSequence',jsonb_build_array(jsonb_build_object(
+        'eventType','SELLER_CONTROL_VERIFIED',
+        'currentOwnerIdentity',v_seller::text,'sourceProvider','github','proofHash',repeat('b',64)
+      ))
+    )
+  ), (
+    v_report,'ASSET_TRANSFER',null,null,null,repeat('d',64),'PASS',true,
+    now(),now() + interval '1 hour',
+    jsonb_build_object(
+      'assetId','repo-main','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,
+      'buyerControlVerified',true,'transferSequenceHash',repeat('d',64),
+      'eventSequence',jsonb_build_array(
+        jsonb_build_object(
+          'eventType','SELLER_CONTROL_VERIFIED',
+          'currentOwnerIdentity',v_seller::text,'sourceProvider','github','proofHash',repeat('b',64)
+        ),
+        jsonb_build_object(
+          'eventType','TRANSFER_REQUESTED',
+          'fromIdentity',v_seller::text,'toIdentity',v_buyer::text
+        ),
+        jsonb_build_object(
+          'eventType','TRANSFER_CONFIRMED',
+          'fromIdentity',v_seller::text,'toIdentity',v_buyer::text
+        ),
+        jsonb_build_object(
+          'eventType','BUYER_CONTROL_VERIFIED',
+          'currentOwnerIdentity',v_buyer::text,'sourceProvider','github','proofHash',repeat('e',64)
+        )
+      )
     )
   );
 

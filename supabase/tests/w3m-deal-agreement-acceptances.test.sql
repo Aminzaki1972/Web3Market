@@ -40,6 +40,7 @@ declare
   v_version_id uuid;
   v_snapshot jsonb;
   v_context jsonb;
+  v_delivery_snapshot jsonb;
 begin
   insert into public.projects(id,owner_id,status,github_url)
     values (v_project,v_seller,'active','https://github.com/Aminzaki1972/Web3Market');
@@ -49,10 +50,10 @@ begin
       (v_seller,'0x4444444444444444444444444444444444444444',true,now());
   insert into public.deals(
     id,project_id,buyer_id,seller_id,amount,currency,expected_amount,
-    payment_status,delivery_status,chain_id,safe_address,token_contract,token_symbol
+    payment_status,delivery_status,dispute_status,chain_id,safe_address,token_contract,token_symbol
   ) values (
     v_deal,v_project,v_buyer,v_seller,100,'USDT',100,
-    'confirmed','accepted',56,
+    'pending','accepted','none',56,
     '0x2222222222222222222222222222222222222222',
     '0x3333333333333333333333333333333333333333','USDT'
   );
@@ -66,6 +67,18 @@ begin
     '0x4444444444444444444444444444444444444444',
     '0x2B15cC63eE3b833F502C065767695Fa2B584f8c9',
     92.5,7.5,7.5,7,'USDT'
+  );
+
+  insert into public.w3m_deal_asset_manifest_drafts(
+    deal_id,manifest,revision,created_by,updated_by
+  ) values (
+    v_deal,
+    jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+      'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+    ))),
+    1,v_seller,v_seller
   );
 
   -- The first deal starts with no acquisition report. Its completed source
@@ -139,7 +152,7 @@ begin
       '86000000-0000-4000-8000-000000000006',v_deal::text,v_project::text,1,
       v_buyer::text,v_seller::text,'PASS','w3m-acquisition-verification-1.0.0',
       repeat('b',64),repeat('d',64),
-      jsonb_build_object('dealId',v_deal::text,'projectId',v_project::text,
+      jsonb_build_object('status','PASS','dealId',v_deal::text,'projectId',v_project::text,
         'buyerId',v_buyer::text,'sellerId',v_seller::text,'dealTermsHash',v_hash,
         'auditId','87000000-0000-4000-8000-000000000007','expectedCommitSha',repeat('a',40)),
       'test-signer-v1','0x' || repeat('d',130),now(),now()+interval '1 day'
@@ -187,6 +200,11 @@ begin
     'safeAddress','0x2222222222222222222222222222222222222222',
     'tokenContract','0x3333333333333333333333333333333333333333',
     'agreementDocument',jsonb_build_object('documentId','W3M-AGREEMENT','version','1.0','locale','ar','sha256','721aaabcef891b8cdd43cdc34e1980f2166ce32282162d927da942ef8ec10531'),
+    'assetManifest',jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+      'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+    ))),
     'codeAudit',jsonb_build_object(
       'auditId','87000000-0000-4000-8000-000000000007',
       'repositoryOwner','Aminzaki1972',
@@ -224,11 +242,24 @@ begin
     raise exception 'Registered deal terms did not pin the exact approved agreement document version and SHA-256';
   end if;
 
+  v_context := public.w3m_read_deal_payment_agreement_gate(v_deal,v_buyer);
+  if coalesce((v_context->>'ready')::boolean,true) is not false
+     or v_context->>'reason' not in ('BUYER_SIGNATURE_REQUIRED','SELLER_SIGNATURE_REQUIRED') then
+    raise exception 'Payment agreement gate did not fail closed before signatures';
+  end if;
+
   v_version := public.w3m_register_deal_terms_version(v_deal,v_hash,v_canonical);
   if v_version->>'terms_version' <> '1'
      or coalesce((v_version->>'idempotent_replay')::boolean,false) is not true then
     raise exception 'Identical terms did not reuse the same version';
   end if;
+
+  -- The database must reject payment confirmation before the two current APA signatures exist.
+  begin
+    update public.deals set payment_status='confirmed' where id=v_deal;
+    raise exception 'Payment was confirmed before both purchase agreement signatures';
+  exception when check_violation then null;
+  end;
 
   v_accept := public.w3m_insert_deal_agreement_acceptance(
     v_deal,1,'buyer',v_buyer,'0x5555555555555555555555555555555555555555',
@@ -239,12 +270,52 @@ begin
     raise exception 'Buyer agreement signature was not inserted';
   end if;
 
+  -- A single buyer signature is insufficient to unlock Safe funding.
+  begin
+    update public.deals set payment_status='confirmed' where id=v_deal;
+    raise exception 'Payment was confirmed with only the buyer signature';
+  exception when check_violation then null;
+  end;
+
   v_accept := public.w3m_insert_deal_agreement_acceptance(
     v_deal,1,'seller',v_seller,'0x4444444444444444444444444444444444444444',
     v_hash,v_canonical,v_digest_seller,v_sig_seller
   );
   if coalesce((v_accept->>'accepted')::boolean,false) is not true then
     raise exception 'Seller agreement signature was not inserted';
+  end if;
+
+  v_context := public.w3m_read_deal_payment_agreement_gate(v_deal,v_buyer);
+  if coalesce((v_context->>'ready')::boolean,false) is not true
+     or coalesce((v_context->>'buyer_signed')::boolean,false) is not true
+     or coalesce((v_context->>'seller_signed')::boolean,false) is not true then
+    raise exception 'Payment agreement gate did not unlock after both parties signed current terms';
+  end if;
+
+  update public.deals
+     set payment_status='confirmed',
+         payment_tx_hash='0x' || repeat('9',64)
+   where id=v_deal;
+  if (select payment_status from public.deals where id=v_deal) <> 'confirmed' then
+    raise exception 'Payment was not allowed after both current APA signatures were verified';
+  end if;
+
+  -- Funding freezes the manifest so neither party can silently change the assets after payment.
+  begin
+    perform public.w3m_set_deal_asset_manifest_draft(
+      v_deal,v_seller,
+      jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+        'assetId','repo-changed','kind','GITHUB_REPOSITORY','provider','github',
+        'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+        'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+      )))
+    );
+    raise exception 'Asset manifest was changed after confirmed funding';
+  exception when sqlstate '55000' then null;
+  end;
+  if (select manifest->'assets'->0->>'assetId'
+      from public.w3m_deal_asset_manifest_drafts where deal_id=v_deal) <> 'repo-main' then
+    raise exception 'Signed asset manifest changed after confirmed funding';
   end if;
 
   v_accept := public.w3m_insert_deal_agreement_acceptance(
@@ -264,7 +335,7 @@ begin
     '86000000-0000-4000-8000-000000000006',v_deal::text,v_project::text,1,
     v_buyer::text,v_seller::text,'PASS','w3m-acquisition-verification-1.0.0',
     repeat('b',64),repeat('d',64),
-    jsonb_build_object('dealId',v_deal::text,'projectId',v_project::text,
+    jsonb_build_object('status','PASS','dealId',v_deal::text,'projectId',v_project::text,
       'buyerId',v_buyer::text,'sellerId',v_seller::text,'dealTermsHash',v_hash,
       'auditId','87000000-0000-4000-8000-000000000007','expectedCommitSha',repeat('a',40)),
     'test-signer-v1','0x' || repeat('d',130),now(),now()+interval '1 day'
@@ -285,10 +356,107 @@ begin
       'auditFileCount',1,'auditFindingCount',0
     )
   );
+
+  insert into public.w3m_acquisition_evidence(
+    report_id,evidence_type,source_record_id,source_version,evidence_hash,
+    result,mandatory,observed_at,valid_until,details
+  ) values (
+    '86000000-0000-4000-8000-000000000006','OWNERSHIP_CONTROL',
+    'github-record','provider-v1',repeat('1',64),'PASS',true,
+    now()-interval '5 minutes',now()+interval '1 day',
+    jsonb_build_object(
+      'assetId','repo-main','assetKind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,
+      'sellerControlVerified',true,'sourceEventId','seller-control',
+      'eventSequence',jsonb_build_array(
+        jsonb_build_object('eventId','seller-control','eventType','SELLER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','seller-control','proofHash',repeat('1',64),'observedAt',(now()-interval '5 minutes')::text,'validUntil',(now()+interval '1 day')::text,'currentOwnerIdentity',v_seller::text),
+        jsonb_build_object('eventId','transfer-request','eventType','TRANSFER_REQUESTED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-request','proofHash',repeat('2',64),'observedAt',(now()-interval '4 minutes')::text,'validUntil',(now()+interval '1 day')::text,'fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','transfer-confirmed','eventType','TRANSFER_CONFIRMED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-confirmed','proofHash',repeat('3',64),'observedAt',(now()-interval '3 minutes')::text,'validUntil',(now()+interval '1 day')::text,'fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','buyer-control','eventType','BUYER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','buyer-control','proofHash',repeat('4',64),'observedAt',(now()-interval '2 minutes')::text,'validUntil',(now()+interval '1 day')::text,'currentOwnerIdentity',v_buyer::text)
+      )
+    )
+  );
+  insert into public.w3m_acquisition_evidence(
+    report_id,evidence_type,source_record_id,source_version,evidence_hash,
+    result,mandatory,observed_at,valid_until,details
+  ) values (
+    '86000000-0000-4000-8000-000000000006','ASSET_TRANSFER',
+    'github-record','provider-v1',repeat('f',64),'PASS',true,
+    now()-interval '2 minutes',now()+interval '1 day',
+    jsonb_build_object(
+      'assetId','repo-main','assetKind','GITHUB_REPOSITORY','provider','github',
+      'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+      'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,
+      'buyerControlVerified',true,'transferConfirmed',true,
+      'sourceEventId','buyer-control','transferSequenceHash',repeat('f',64),
+      'portfolioEngineStatus','BUYER_CONTROL_VERIFIED',
+      'eventSequence',jsonb_build_array(
+        jsonb_build_object('eventId','seller-control','eventType','SELLER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','seller-control','proofHash',repeat('1',64),'observedAt',(now()-interval '5 minutes')::text,'validUntil',(now()+interval '1 day')::text,'currentOwnerIdentity',v_seller::text),
+        jsonb_build_object('eventId','transfer-request','eventType','TRANSFER_REQUESTED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-request','proofHash',repeat('2',64),'observedAt',(now()-interval '4 minutes')::text,'validUntil',(now()+interval '1 day')::text,'fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','transfer-confirmed','eventType','TRANSFER_CONFIRMED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-confirmed','proofHash',repeat('3',64),'observedAt',(now()-interval '3 minutes')::text,'validUntil',(now()+interval '1 day')::text,'fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','buyer-control','eventType','BUYER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','buyer-control','proofHash',repeat('4',64),'observedAt',(now()-interval '2 minutes')::text,'validUntil',(now()+interval '1 day')::text,'currentOwnerIdentity',v_buyer::text)
+      )
+    )
+  );
+  execute 'set constraints w3m_report_signed_asset_manifest_evidence immediate';
+  execute 'set constraints w3m_report_signed_asset_manifest_evidence deferred';
   execute 'set constraints w3m_acquisition_report_requires_signed_deal_terms immediate';
   if (select count(*) from public.w3m_acquisition_reports where id='86000000-0000-4000-8000-000000000006') <> 1 then
     raise exception 'PASS report was not accepted after both agreement signatures';
   end if;
+  execute 'set constraints w3m_acquisition_report_requires_signed_deal_terms deferred';
+
+  begin
+    perform public.w3m_accept_deal_asset_delivery(v_deal,v_seller);
+    raise exception 'Seller was allowed to acknowledge buyer receipt';
+  exception when insufficient_privilege then null;
+  end;
+
+  v_context := public.w3m_accept_deal_asset_delivery(v_deal,v_buyer);
+  if coalesce((v_context->>'accepted')::boolean,false) is not true
+     or coalesce((v_context->>'idempotent')::boolean,true) is not false
+     or v_context->>'terms_hash' <> v_hash
+     or v_context->>'report_id' <> '86000000-0000-4000-8000-000000000006' then
+    raise exception 'Buyer single asset-delivery receipt was not recorded against the exact signed agreement and PASS report';
+  end if;
+  if (select delivery_status from public.deals where id=v_deal) <> 'accepted'
+     or (select buyer_approved_at from public.deals where id=v_deal) is null
+     or (select delivery_accepted_at from public.deals where id=v_deal) is null then
+    raise exception 'Buyer asset-delivery receipt did not atomically update the deal acceptance state';
+  end if;
+  v_context := public.w3m_accept_deal_asset_delivery(v_deal,v_buyer);
+  if coalesce((v_context->>'idempotent')::boolean,false) is not true then
+    raise exception 'Exact buyer asset-delivery receipt replay was not idempotent';
+  end if;
+  v_delivery_snapshot := public.w3m_read_deal_delivery_receipt_binding(v_deal);
+  if coalesce((v_delivery_snapshot->>'ready')::boolean,false) is not true
+     or v_delivery_snapshot->>'deal_id' <> v_deal::text
+     or v_delivery_snapshot->>'buyer_id' <> v_buyer::text
+     or v_delivery_snapshot->>'terms_hash' <> v_hash
+     or v_delivery_snapshot->>'report_id' <> '86000000-0000-4000-8000-000000000006' then
+    raise exception 'Safe settlement snapshot did not verify the immutable buyer receipt against current terms and PASS report';
+  end if;
+  v_snapshot := public.w3m_read_safe_execution_snapshot(v_deal);
+  if v_snapshot->'delivery_receipt'->>'ready' is distinct from 'true'
+     or v_snapshot->'delivery_receipt'->>'terms_hash' <> v_hash then
+    raise exception 'Safe execution snapshot omitted or weakened the immutable buyer receipt binding';
+  end if;
+  begin
+    update public.deals set buyer_approved_at=now()+interval '1 second' where id=v_deal;
+    raise exception 'Delivery acceptance timestamp was changed without a matching immutable receipt';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.deals set delivery_accepted_at=now()+interval '1 second' where id=v_deal;
+    raise exception 'Delivery accepted timestamp was changed without a matching immutable receipt';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.w3m_deal_delivery_acceptances set terms_hash=repeat('f',64) where deal_id=v_deal;
+    raise exception 'Immutable buyer delivery receipt accepted an update';
+  exception when sqlstate '55000' then null;
+  end;
   execute 'set constraints w3m_acquisition_report_requires_signed_deal_terms deferred';
 
   -- A report with a valid pair of signatures but a mismatched manifest digest
@@ -420,6 +588,15 @@ begin
      or coalesce((v_version->>'idempotent_replay')::boolean,true) then
     raise exception 'Changed terms did not create a new immutable version';
   end if;
+
+  -- Re-confirmation after a material terms change must require fresh signatures.
+  update public.deals set payment_status='pending' where id=v_deal;
+  begin
+    update public.deals set payment_status='confirmed' where id=v_deal;
+    raise exception 'Payment was re-confirmed after the APA terms changed without fresh signatures';
+  exception when check_violation then null;
+  end;
+
   if (select count(*) from public.w3m_deal_agreement_acceptances
       where deal_id=v_deal and terms_version=1) <> 2 then
     raise exception 'Prior signed version was not preserved as immutable history';
@@ -521,6 +698,23 @@ begin
      or has_table_privilege('authenticated','public.w3m_deal_agreement_acceptances','INSERT')
      or has_table_privilege('service_role','public.w3m_deal_agreement_acceptances','INSERT') then
     raise exception 'Direct table access bypasses the restricted agreement RPC';
+  end if;
+  if has_table_privilege('anon','public.w3m_deal_delivery_acceptances','SELECT')
+     or has_table_privilege('authenticated','public.w3m_deal_delivery_acceptances','SELECT')
+     or has_table_privilege('authenticated','public.w3m_deal_delivery_acceptances','INSERT')
+     or has_table_privilege('service_role','public.w3m_deal_delivery_acceptances','INSERT')
+     or not has_table_privilege('service_role','public.w3m_deal_delivery_acceptances','SELECT') then
+    raise exception 'Buyer delivery receipt table privileges are not restricted to the server';
+  end if;
+  if has_function_privilege('anon','public.w3m_accept_deal_asset_delivery(uuid,uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.w3m_accept_deal_asset_delivery(uuid,uuid)','EXECUTE')
+     or not has_function_privilege('service_role','public.w3m_accept_deal_asset_delivery(uuid,uuid)','EXECUTE') then
+    raise exception 'Buyer delivery receipt RPC is not service-role-only';
+  end if;
+  if has_function_privilege('anon','public.w3m_read_deal_delivery_receipt_binding(uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.w3m_read_deal_delivery_receipt_binding(uuid)','EXECUTE')
+     or not has_function_privilege('service_role','public.w3m_read_deal_delivery_receipt_binding(uuid)','EXECUTE') then
+    raise exception 'Buyer delivery receipt snapshot RPC is not service-role-only';
   end if;
 end;
 $test$;

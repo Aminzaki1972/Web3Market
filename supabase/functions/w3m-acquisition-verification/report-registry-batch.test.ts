@@ -1,4 +1,4 @@
-import { buildSignedRegistryBatch, type RegistryBatchInput } from "./report-registry-batch.ts";
+import { buildSignedRegistryBatch, buildUnsignedRegistryBatch, type RegistryBatchInput } from "./report-registry-batch.ts";
 import { buildCanonicalReportEnvelope } from "./report-envelope.ts";
 import { evaluateAcquisition, type AcquisitionEvidence, type EvidenceType } from "./decision-engine.ts";
 
@@ -202,5 +202,52 @@ Deno.test("registry signature digest exactly matches the canonical report envelo
   });
   if (result.digestToSign !== canonical.reportHash || result.report.report_hash !== canonical.reportHash) {
     throw new Error("Registry batch must sign and persist the exact canonical report envelope hash.");
+  }
+});
+
+
+Deno.test("registry batch signs the nonce-bound canonical report digest", async () => {
+  const base = await input();
+  const first = await buildSignedRegistryBatch({ ...base, signingNonceHash: "c".repeat(64) }, mockSigner);
+  const second = await buildSignedRegistryBatch({ ...base, signingNonceHash: "d".repeat(64) }, mockSigner);
+  if (first.report.report_payload.signingNonceHash !== "c".repeat(64) ||
+      second.report.report_payload.signingNonceHash !== "d".repeat(64) ||
+      first.digestToSign === second.digestToSign ||
+      first.report.report_hash !== first.digestToSign) {
+    throw new Error("Registry must sign the report hash that commits to the exact one-use nonce hash.");
+  }
+});
+
+
+Deno.test("unsigned report preparation creates immutable rows without invoking a signer", async () => {
+  const prepared = await buildUnsignedRegistryBatch(await input());
+  const report = prepared.report as unknown as Record<string, unknown>;
+  if (prepared.report.status !== "PASS" ||
+      prepared.report.report_hash !== prepared.digestToSign ||
+      prepared.evidence.length !== 8 || prepared.events.length !== 9 ||
+      "report_signature" in report || "signer_key_id" in report) {
+    throw new Error("Unsigned preparation must return the complete report/evidence/event batch without signature fields.");
+  }
+});
+
+
+Deno.test("registry batch allocates child row UUIDs when server preparation supplies empty ID lists", async () => {
+  const base = await input();
+  const result = await buildUnsignedRegistryBatch({
+    ...base,
+    evidenceRowIds: [],
+    eventRowIds: [],
+  });
+  const ids = [
+    ...result.evidence.map((row) => row.id),
+    ...result.events.map((row) => row.id),
+  ];
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (result.evidence.length !== base.evidence.length ||
+      result.events.length !== base.evidence.length + 1 ||
+      ids.some((id) => !uuid.test(id)) ||
+      new Set(ids).size !== ids.length ||
+      ids.includes(base.reportId)) {
+    throw new Error("Server-generated registry child row IDs must be unique UUIDs.");
   }
 });

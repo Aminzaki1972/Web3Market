@@ -2,6 +2,13 @@
 do $$
 declare
   v record;
+  v_manifest_result jsonb;
+  v_manifest jsonb := jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+    'assetId','repo-main','kind','GITHUB_REPOSITORY','provider','github',
+    'providerAssetRef','https://github.com/example/project',
+    'sellerIdentity','40000000-0000-0000-0000-000000000001',
+    'buyerIdentity','30000000-0000-0000-0000-000000000001','mandatory',true
+  )));
 begin
   if not has_function_privilege('service_role',
       'public.w3m_read_dealroom_terms_snapshot(uuid)', 'EXECUTE')
@@ -46,6 +53,32 @@ begin
     '0x2B15cC63eE3b833F502C065767695Fa2B584f8c9', 7
   );
 
+  if has_table_privilege('authenticated','public.w3m_deal_asset_manifest_drafts','SELECT')
+     or has_table_privilege('service_role','public.w3m_deal_asset_manifest_drafts','SELECT')
+     or has_table_privilege('authenticated','public.w3m_deal_asset_manifest_drafts','INSERT')
+     or has_table_privilege('service_role','public.w3m_deal_asset_manifest_drafts','INSERT')
+     or not has_function_privilege('service_role','public.w3m_set_deal_asset_manifest_draft(uuid,uuid,jsonb)','EXECUTE')
+     or has_function_privilege('authenticated','public.w3m_set_deal_asset_manifest_draft(uuid,uuid,jsonb)','EXECUTE') then
+    raise exception 'Asset manifest draft table/RPC privileges are not least-privilege';
+  end if;
+  v_manifest_result := public.w3m_set_deal_asset_manifest_draft(
+    '20000000-0000-0000-0000-000000000001',
+    '40000000-0000-0000-0000-000000000001',
+    v_manifest
+  );
+  if (v_manifest_result->>'revision')::bigint <> 1 then
+    raise exception 'Seller manifest draft was not created at revision one';
+  end if;
+  begin
+    perform public.w3m_set_deal_asset_manifest_draft(
+      '20000000-0000-0000-0000-000000000001',
+      '30000000-0000-0000-0000-000000000001',
+      v_manifest
+    );
+    raise exception 'Buyer was allowed to edit the seller asset manifest draft';
+  exception when insufficient_privilege then null;
+  end;
+
   select * into v
   from public.w3m_read_dealroom_terms_snapshot('20000000-0000-0000-0000-000000000001'::uuid);
 
@@ -63,7 +96,10 @@ begin
      or v.seller_wallet_verified <> 'true'
      or v.buyer_wallet_verified_at is null
      or v.seller_wallet_verified_at is null
-     or v.code_audit is not null then
+     or v.code_audit is not null
+     or v.asset_manifest->>'schemaVersion' <> '1'
+     or jsonb_array_length(v.asset_manifest->'assets') <> 1
+     or v.asset_manifest->'assets'->0->>'assetId' <> 'repo-main' then
     raise exception 'Exact-text Deal Room snapshot did not preserve canonical values';
   end if;
 end;
