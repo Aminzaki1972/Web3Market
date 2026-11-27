@@ -15,7 +15,7 @@ This is the isolated Solidity static-analysis step for W3M AI Code Audit, using 
 
 ## Run it
 
-1. Open GitHub → Actions → **W3M Slither Contract Analysis**.
+1. Open GitHub → Actions → **W3M Solidity Static Analysis**.
 2. Choose **Run workflow**.
 3. Enter a public GitHub repository URL.
 4. Optionally provide an exact 40-character commit SHA. Leave blank to resolve the repository's current default-branch HEAD at run start.
