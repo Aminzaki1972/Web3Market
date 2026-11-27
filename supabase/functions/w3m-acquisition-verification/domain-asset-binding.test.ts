@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { canonicalizeDomainAssetReference, evaluateDomainRegistrarPolicy } from "./domain-asset-binding.ts";
+import { canonicalizeDomainAssetReference, classifyDomainTldPolicyGuard, evaluateDomainRegistrarPolicy } from "./domain-asset-binding.ts";
 
 Deno.test("canonical domain references require an exact lowercase IDNA FQDN", () => {
   assertEquals(canonicalizeDomainAssetReference("nicenic", "example.com"), "example.com");
@@ -8,6 +8,14 @@ Deno.test("canonical domain references require an exact lowercase IDNA FQDN", ()
     assertThrows(() => canonicalizeDomainAssetReference("nicenic", value));
   }
   assertThrows(() => canonicalizeDomainAssetReference("unknown", "example.com"));
+});
+
+
+Deno.test(".eg namespaces require Egyptian registry-specific review", () => {
+  for (const domain of ["example.eg", "example.com.eg", "example.edu.eg", "xn--mgbh0fb.eg"]) {
+    assertEquals(classifyDomainTldPolicyGuard(domain), "EG_REGISTRY_CONFIRMATION_REQUIRED");
+  }
+  assertEquals(classifyDomainTldPolicyGuard("example.com"), "STANDARD_POLICY_LOOKUP_REQUIRED");
 });
 
 Deno.test("caller-supplied authoritative labels and IANA IDs never create registrar proof", () => {
