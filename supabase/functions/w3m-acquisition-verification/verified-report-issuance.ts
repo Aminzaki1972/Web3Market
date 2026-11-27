@@ -17,7 +17,10 @@ import {
 import { verifyPersistedW3MReport } from "./persisted-report-guard.ts";
 import { verifySnapshotDealAgreement } from "./report-agreement-snapshot-verifier.ts";
 import { loadW3MAcquisitionSourceSnapshot } from "./report-source-snapshot-loader.ts";
-import { evaluateSignedAssetManifestPortfolio } from "./signed-asset-manifest.ts";
+import {
+  composeW3MServerVerifiedAssetEvidence,
+  type W3MServerEvidenceComposerDependencies,
+} from "./server-evidence-composer.ts";
 import { canonicalJson, sha256Hex, type AcquisitionEvidence } from "./decision-engine.ts";
 
 export interface VerifiedReportIssuanceResult {
@@ -32,6 +35,7 @@ export async function issuePersistAndVerifyW3MReport(
   input: ProtocolOrchestratorInput,
   signDigest: (digestHex: string) => Promise<RegistrySigner>,
   serviceClient: W3MRpcClient & W3MRegistryReadClient,
+  evidenceDependencies: W3MServerEvidenceComposerDependencies,
 ): Promise<VerifiedReportIssuanceResult> {
   // Rebuild the report's deal/party/terms context from service-role database
   // rows and cryptographically verify both current party acceptances before
@@ -40,13 +44,15 @@ export async function issuePersistAndVerifyW3MReport(
     serviceClient,
     input.acquisition.dealId,
   );
-  const assetPortfolio = evaluateSignedAssetManifestPortfolio({
-    manifest: source.assetManifest,
-    dealId: input.acquisition.dealId,
-    projectId: input.acquisition.projectId,
-    events: input.acquisition.assetTransferEvents ?? [],
+  // Never trust assetTransferEvents carried in the caller's orchestration
+  // input. Re-fetch each mandatory asset through injected server-only adapters
+  // and evaluate only that fresh, provider-authenticated sequence.
+  const composedAssets = await composeW3MServerVerifiedAssetEvidence({
+    source,
     now: input.acquisition.now,
+    dependencies: evidenceDependencies,
   });
+  const assetPortfolio = composedAssets.portfolio;
   if (assetPortfolio.decision.status !== "PASS") {
     throw new Error("W3M signed asset portfolio is not complete: " + assetPortfolio.decision.status +
       "; pending=" + assetPortfolio.decision.pendingAssetIds.join(",") +
@@ -169,6 +175,7 @@ export async function issuePersistAndVerifyW3MReport(
     ...input,
     acquisition: {
       ...input.acquisition,
+      assetTransferEvents: composedAssets.events,
       assetPortfolioEvidence,
     },
   };
