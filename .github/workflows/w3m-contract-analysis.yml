@@ -192,11 +192,20 @@ jobs:
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
         run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/wake-venv"
-          "$RUNNER_TEMP/wake-venv/bin/pip" install --disable-pip-version-check "eth-wake==4.21.0"
-          "$RUNNER_TEMP/wake-venv/bin/wake" --version
-          "$RUNNER_TEMP/wake-venv/bin/wake" detect --help > "$GITHUB_WORKSPACE/wake-detect-help.txt"
+          set -uo pipefail
+          if ! python3 -m venv "$RUNNER_TEMP/wake-venv"; then
+            echo "Wake virtual environment setup failed; Slither remains available."
+            exit 0
+          fi
+          if ! "$RUNNER_TEMP/wake-venv/bin/pip" install --disable-pip-version-check "eth-wake==4.21.0"; then
+            echo "Wake installation failed; Slither remains available."
+            exit 0
+          fi
+          if ! "$RUNNER_TEMP/wake-venv/bin/wake" --version; then
+            echo "Wake executable verification failed; Slither remains available."
+            exit 0
+          fi
+          "$RUNNER_TEMP/wake-venv/bin/wake" detect --help > "$GITHUB_WORKSPACE/wake-detect-help.txt" || true
 
       - name: Smoke-test Slither on the intentionally vulnerable fixture
         shell: bash
