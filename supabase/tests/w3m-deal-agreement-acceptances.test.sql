@@ -241,6 +241,12 @@ begin
     raise exception 'Registered deal terms did not pin the exact approved agreement document version and SHA-256';
   end if;
 
+  v_context := public.w3m_read_deal_payment_agreement_gate(v_deal,v_buyer);
+  if coalesce((v_context->>'ready')::boolean,true) is not false
+     or v_context->>'reason' not in ('BUYER_SIGNATURE_REQUIRED','SELLER_SIGNATURE_REQUIRED') then
+    raise exception 'Payment agreement gate did not fail closed before signatures';
+  end if;
+
   v_version := public.w3m_register_deal_terms_version(v_deal,v_hash,v_canonical);
   if v_version->>'terms_version' <> '1'
      or coalesce((v_version->>'idempotent_replay')::boolean,false) is not true then
@@ -263,12 +269,26 @@ begin
     raise exception 'Buyer agreement signature was not inserted';
   end if;
 
+  -- A single buyer signature is insufficient to unlock Safe funding.
+  begin
+    update public.deals set payment_status='confirmed' where id=v_deal;
+    raise exception 'Payment was confirmed with only the buyer signature';
+  exception when check_violation then null;
+  end;
+
   v_accept := public.w3m_insert_deal_agreement_acceptance(
     v_deal,1,'seller',v_seller,'0x4444444444444444444444444444444444444444',
     v_hash,v_canonical,v_digest_seller,v_sig_seller
   );
   if coalesce((v_accept->>'accepted')::boolean,false) is not true then
     raise exception 'Seller agreement signature was not inserted';
+  end if;
+
+  v_context := public.w3m_read_deal_payment_agreement_gate(v_deal,v_buyer);
+  if coalesce((v_context->>'ready')::boolean,false) is not true
+     or coalesce((v_context->>'buyer_signed')::boolean,false) is not true
+     or coalesce((v_context->>'seller_signed')::boolean,false) is not true then
+    raise exception 'Payment agreement gate did not unlock after both parties signed current terms';
   end if;
 
   update public.deals set payment_status='confirmed' where id=v_deal;
