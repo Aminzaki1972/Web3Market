@@ -71,12 +71,18 @@ export function validateStaticAnalysisReport(
   }
 
   const wake = report.engines?.wake;
-  if (!wake ||
-      wake.version !== "4.21.0" ||
-      wake.status !== "completed" ||
-      ![0, 3].includes(wake.process_exit_code) ||
-      !Number.isInteger(wake.process_exit_code)) {
-    throw new Error("Static-analysis report does not prove a completed Wake 4.21.0 detector run.");
+  const wakeStatuses = ["completed", "failed", "skipped", "timed_out"];
+  const wakeExitIsInteger = Number.isInteger(wake?.process_exit_code);
+  const wakeStateIsValid = wake?.status === "completed"
+    ? [0, 3].includes(wake.process_exit_code)
+    : wake?.status === "failed"
+      ? wakeExitIsInteger && ![0, 3, -1].includes(wake.process_exit_code)
+      : wake?.status === "skipped"
+        ? wake.process_exit_code === -1
+        : wake?.status === "timed_out" && wake.process_exit_code === 124;
+  if (!wake || wake.version !== "4.21.0" || !wakeStatuses.includes(wake.status) ||
+      !wakeExitIsInteger || !wakeStateIsValid) {
+    throw new Error("Static-analysis report contains invalid Wake 4.21.0 execution metadata.");
   }
 
   const aderyn = report.engines?.aderyn;
@@ -89,6 +95,7 @@ export function validateStaticAnalysisReport(
   if (!Array.isArray(report.findings) ||
       report.findings.some((item: any) => !item || typeof item !== "object" ||
         item.confirmed !== false || item.triage_status !== "needs_ai_triage" ||
+        (item.engine === "wake" && wake.status !== "completed") ||
         typeof item.fingerprint !== "string" || !item.fingerprint)) {
     throw new Error("Static-analysis report contains invalid or pre-confirmed findings.");
   }
