@@ -106,7 +106,9 @@ Deno.test("seller control requires account membership, active status, no hold an
     { domain: DOMAIN, sellerAccountUsername: USERNAME },
     true,
   );
-  if (result.status !== "SELLER_CONTROL_VERIFIED") throw new Error("Expected verified seller domain control.");
+  if (result.status !== "REGISTRANT_IDENTITY_UNVERIFIED") {
+    throw new Error("A caller-supplied true boolean must not verify seller identity.");
+  }
 });
 
 Deno.test("domain absent from a complete account listing is not seller control", async () => {
@@ -151,7 +153,9 @@ Deno.test("NiceNIC seller control can emit a W3M ownership event only after iden
     fetchImpl: niceNicFetch(),
     now: NOW,
   });
-  const event = await createNiceNicSellerControlEvent({
+  let rejected = false;
+  try {
+    await createNiceNicSellerControlEvent({
     snapshot,
     expectedDomain: DOMAIN,
     expectedSellerAccountUsername: USERNAME,
@@ -164,11 +168,10 @@ Deno.test("NiceNIC seller control can emit a W3M ownership event only after iden
     registrantVerificationRecordId: "identity-check-seller-1",
     now: NOW,
   });
-  if (event.eventType !== "SELLER_CONTROL_VERIFIED" ||
-      event.sourceProvider !== "nicenic" ||
-      !/^[0-9a-f]{64}$/.test(event.proofHash)) {
-    throw new Error("NiceNIC control evidence was not normalized for W3M.");
+  } catch (error) {
+    rejected = error instanceof NiceNicAdapterError;
   }
+  if (!rejected) throw new Error("A caller-supplied identity boolean must not create seller-control evidence.");
 });
 
 Deno.test("domain details response must match the requested domain", async () => {
@@ -263,7 +266,9 @@ Deno.test("NiceNIC account transfer evidence requires complete seller absence an
     fetchImpl: niceNicFetch({ username: BUYER_USERNAME }),
     now: NOW,
   });
-  const event = await createNiceNicTransferConfirmedEvent({
+  let rejected = false;
+  try {
+    await createNiceNicTransferConfirmedEvent({
     sellerMembership,
     buyerSnapshot,
     expectedDomain: DOMAIN,
@@ -279,9 +284,10 @@ Deno.test("NiceNIC account transfer evidence requires complete seller absence an
     buyerRegistrantVerificationRecordId: "identity-check-buyer-1",
     now: NOW,
   });
-  if (event.eventType !== "TRANSFER_CONFIRMED" || event.sourceProvider !== "nicenic") {
-    throw new Error("NiceNIC account-level transfer was not confirmed.");
+  } catch (error) {
+    rejected = error instanceof NiceNicAdapterError;
   }
+  if (!rejected) throw new Error("Account movement alone must not create transfer confirmation.");
 });
 
 
@@ -334,7 +340,9 @@ Deno.test("NiceNIC buyer account can emit buyer control evidence after registran
     fetchImpl: niceNicFetch({ username: BUYER_USERNAME }),
     now: NOW,
   });
-  const event = await createNiceNicBuyerControlEvent({
+  let rejected = false;
+  try {
+    await createNiceNicBuyerControlEvent({
     snapshot: buyerSnapshot,
     expectedDomain: DOMAIN,
     expectedBuyerAccountUsername: BUYER_USERNAME,
@@ -347,7 +355,8 @@ Deno.test("NiceNIC buyer account can emit buyer control evidence after registran
     registrantVerificationRecordId: "identity-check-buyer-1",
     now: NOW,
   });
-  if (event.eventType !== "BUYER_CONTROL_VERIFIED" || event.currentOwnerIdentity !== "buyer-account") {
-    throw new Error("NiceNIC buyer control evidence was not produced.");
+  } catch (error) {
+    rejected = error instanceof NiceNicAdapterError;
   }
+  if (!rejected) throw new Error("A caller-supplied identity boolean must not create buyer-control evidence.");
 });
