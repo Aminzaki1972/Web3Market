@@ -16,6 +16,7 @@ export type RegistrarProviderId =
 
 export type RegistrarIntegrationStatus =
   | "READ_ONLY_VERIFIED"
+  | "WRITE_CAPABILITIES_VERIFIED"
   | "PLANNED_NOT_INTEGRATED"
   | "UNSUPPORTED";
 
@@ -144,7 +145,9 @@ function normalizeProviderLabel(value: string): string {
 export function resolveRegistrarProvider(input: {
   registrarName: string;
   registrarIanaId?: string | null;
+  identitySource: "AUTHORITATIVE_REGISTRY" | "SELLER_DECLARATION";
 }): RegistrarProviderId {
+  if (input.identitySource !== "AUTHORITATIVE_REGISTRY") return "unknown";
   const name = normalizeProviderLabel(input.registrarName);
   return ALIASES[name] ?? "unknown";
 }
@@ -187,8 +190,9 @@ export function evaluateRegistrarCapability(
   capability: RegistrarCapability,
 ): RegistrarCapabilityDecision {
   const profile = getRegistrarIntegrationProfile(providerId);
-  const allowed = profile.integrationStatus === "READ_ONLY_VERIFIED" &&
-    profile.capabilities[capability] === true;
+  const integrationVerified = profile.integrationStatus === "READ_ONLY_VERIFIED" ||
+    profile.integrationStatus === "WRITE_CAPABILITIES_VERIFIED";
+  const allowed = integrationVerified && profile.capabilities[capability] === true;
   return {
     allowed,
     providerId,
