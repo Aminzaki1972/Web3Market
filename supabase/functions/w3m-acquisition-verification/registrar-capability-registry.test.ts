@@ -3,17 +3,24 @@ import {
   getRegistrarIntegrationProfile,
   resolveRegistrarPolicyScope,
   resolveRegistrarProvider,
+  resolveRegistrarProviderCandidate,
 } from "./registrar-capability-registry.ts";
 
-Deno.test("exact registrar labels resolve without confusing DNS providers with registrars", () => {
-  if (resolveRegistrarProvider({ registrarName: "GoDaddy", identitySource: "AUTHORITATIVE_REGISTRY" }) !== "godaddy" ||
-      resolveRegistrarProvider({ registrarName: "Cloudflare Registrar", identitySource: "AUTHORITATIVE_REGISTRY" }) !== "cloudflare" ||
-      resolveRegistrarProvider({ registrarName: "Nice NIC", identitySource: "AUTHORITATIVE_REGISTRY" }) !== "nicenic" ||
-      resolveRegistrarProvider({ registrarName: "Unknown DNS Host", identitySource: "AUTHORITATIVE_REGISTRY" }) !== "unknown") {
-    throw new Error("Registrar label resolution is not exact and deterministic.");
+Deno.test("registrar labels are candidates only; no caller metadata establishes authority", () => {
+  if (resolveRegistrarProviderCandidate("GoDaddy") !== "godaddy" ||
+      resolveRegistrarProviderCandidate("Cloudflare Registrar") !== "cloudflare" ||
+      resolveRegistrarProviderCandidate("Nice NIC") !== "nicenic" ||
+      resolveRegistrarProviderCandidate("Unknown DNS Host") !== "unknown") {
+    throw new Error("Diagnostic registrar candidate mapping is not exact and deterministic.");
   }
-  if (resolveRegistrarProvider({ registrarName: "GoDaddy", identitySource: "SELLER_DECLARATION" }) !== "unknown") {
-    throw new Error("Seller-declared registrar identity must never be treated as authoritative.");
+  for (const identitySource of ["AUTHORITATIVE_REGISTRY", "SELLER_DECLARATION"] as const) {
+    if (resolveRegistrarProvider({
+      registrarName: "GoDaddy",
+      registrarIanaId: "999999",
+      identitySource,
+    }) !== "unknown") {
+      throw new Error("Caller-provided name, source label, or IANA ID must never establish authoritative identity.");
+    }
   }
 });
 
