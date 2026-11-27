@@ -42,7 +42,7 @@ export type StaticAnalysisReport = {
   commit_sha: string;
   audit_id: string;
   analysis_scope: "solidity_static_analysis";
-  engines: Record<"slither" | "aderyn", { version: string; status: string; process_exit_code: number }>;
+  engines: Record<"slither" | "wake" | "aderyn", { version: string; status: string; process_exit_code: number }>;
   findings: Array<Record<string, unknown>>;
 };
 
@@ -68,6 +68,15 @@ export function validateStaticAnalysisReport(
       ![0, 255].includes(slither.process_exit_code) ||
       !Number.isInteger(slither.process_exit_code)) {
     throw new Error("Static-analysis report does not prove a completed Slither 0.11.6 run.");
+  }
+
+  const wake = report.engines?.wake;
+  if (!wake ||
+      wake.version !== "4.21.0" ||
+      wake.status !== "completed" ||
+      ![0, 3].includes(wake.process_exit_code) ||
+      !Number.isInteger(wake.process_exit_code)) {
+    throw new Error("Static-analysis report does not prove a completed Wake 4.21.0 detector run.");
   }
 
   const aderyn = report.engines?.aderyn;
