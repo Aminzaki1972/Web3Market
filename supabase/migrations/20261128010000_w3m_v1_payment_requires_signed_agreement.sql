@@ -168,8 +168,7 @@ begin
     if tg_op = 'INSERT' then
       raise exception 'W3M_PAYMENT_REQUIRES_EXISTING_DEAL_AND_BOTH_CURRENT_AGREEMENT_SIGNATURES'
         using errcode = '23514';
-    elsif old.payment_status is distinct from 'confirmed'
-       and not public.w3m_deal_payment_agreement_ready(new.id) then
+    elsif not public.w3m_deal_payment_agreement_ready(new.id) then
       raise exception 'W3M_PAYMENT_REQUIRES_BOTH_CURRENT_AGREEMENT_SIGNATURES'
         using errcode = '23514';
     end if;
