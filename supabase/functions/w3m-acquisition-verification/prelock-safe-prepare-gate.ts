@@ -65,9 +65,10 @@ export async function authorizePrelockSafePrepare(
         !Number.isFinite(Date.parse(now))) {
       return { authorized: false, issues: ["W3M_PRELOCK_PREPARE_INPUT_INVALID"], phase: "PREPARE", dealId };
     }
-    const [snapshotResult, policyResult] = await Promise.all([
+    const [snapshotResult, policyResult, deliveryReceiptResult] = await Promise.all([
       dependencies.database.rpc("w3m_read_dealroom_terms_snapshot", { p_deal_id: dealId }),
       dependencies.database.rpc("w3m_read_validated_release_policy", { p_deal_id: dealId }),
+      dependencies.database.rpc("w3m_read_deal_delivery_receipt_binding", { p_deal_id: dealId }),
     ]);
     if (snapshotResult.error || !Array.isArray(snapshotResult.data) ||
         snapshotResult.data.length !== 1 || !record(snapshotResult.data[0])) {
@@ -79,6 +80,15 @@ export async function authorizePrelockSafePrepare(
     }
     const row = snapshotResult.data[0] as unknown as DealRoomTermsSnapshotRow;
     const validated = policyResult.data[0] as Record<string, unknown>;
+    const deliveryReceipt = record(deliveryReceiptResult.data)
+      ? deliveryReceiptResult.data
+      : null;
+    const deliveryReceiptReady = !deliveryReceiptResult.error &&
+      deliveryReceipt?.ready === true &&
+      deliveryReceipt.deal_id === dealId &&
+      deliveryReceipt.buyer_id === row.buyer_id &&
+      typeof deliveryReceipt.accepted_at === "string" &&
+      deliveryReceipt.accepted_at === row.buyer_approved_at;
     if (row.deal_id !== dealId) {
       return { authorized: false, issues: ["W3M_PRELOCK_DEAL_BINDING_MISMATCH"], phase: "PREPARE", dealId };
     }
@@ -141,8 +151,7 @@ export async function authorizePrelockSafePrepare(
 
     const paymentConfirmed = row.payment_status === "confirmed" &&
       typeof row.payment_tx_hash === "string" && HASH.test(row.payment_tx_hash);
-    const deliveryAccepted = row.delivery_status === "accepted" &&
-      typeof row.buyer_approved_at === "string" && row.buyer_approved_at.trim().length > 0;
+    const deliveryAccepted = row.delivery_status === "accepted" && deliveryReceiptReady;
     const gate = await checkDealRoomWithW3M({
       client: dependencies.database,
       terms: {
