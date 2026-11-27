@@ -23,10 +23,9 @@
     if(pq.error){console.warn("Optional project review fields unavailable; retrying core project fields:",pq.error);pq=await sb.from("projects").select("id,title,status,asking_price,currency,created_at").eq("owner_id",user.id).order("created_at",{ascending:false});}
     if(pq.error){console.error("Seller projects query failed:",pq.error);error("تعذر تحميل مشاريعك حاليًا. بيانات الحساب لم تتغير؛ يرجى إعادة المحاولة.");return;}
     const projects=pq.data||[];
-    let dq=await sb.from("deals").select("id,project_id,buyer_id,seller_id,amount,currency,status,created_at,platform_fee_percent,platform_fee_amount,seller_net_amount,payment_tx_hash").eq("seller_id",user.id).order("created_at",{ascending:false});
-    if(dq.error){console.warn("Optional deal accounting fields unavailable; retrying core deal fields:",dq.error);dq=await sb.from("deals").select("id,project_id,buyer_id,seller_id,amount,currency,status,created_at").eq("seller_id",user.id).order("created_at",{ascending:false});}
-    if(dq.error)console.error("Seller deals query failed:",dq.error);
-    const deals=dq.data||[];
+    const dq=await sb.rpc("w3m_nda_list_offer_previews",{p_project_id:null});
+    if(dq.error)console.error("Seller deal preview query failed:",dq.error);
+    const deals=(Array.isArray(dq.data)?dq.data:[]).filter(d=>String(d.seller_id)===String(user.id));
     const esc=v=>String(v??"").replace(/[&<>\"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"}[m]));
     const money=(v,c)=>`${Number(v||0).toLocaleString(undefined,{maximumFractionDigits:2})} ${c||"USD"}`;
     const shortWallet=a=>a?a.slice(0,8)+"…"+a.slice(-6):"Not connected";
