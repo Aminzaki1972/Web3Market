@@ -38,12 +38,20 @@ jobs:
     name: Isolated Solidity static analysis
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    permissions: {}
+    permissions:
+      contents: read
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       GIT_TERMINAL_PROMPT: "0"
     steps:
+      - name: Checkout trusted W3M source at workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: w3m-tools
+          persist-credentials: false
+
       - name: Validate target and resolve immutable commit
         id: target
         shell: bash
@@ -104,6 +112,11 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "has_solidity=false" >> "$GITHUB_OUTPUT"
+            echo "Pull-request runs use checked-out W3M fixtures only; target-repository scans are dispatch-only."
+            exit 0
+          fi
           mkdir -p target
           git -C target init
           git -C target remote add origin "$REPOSITORY_URL"
@@ -113,11 +126,6 @@ jobs:
           COUNT="$(find target -type f -not -path 'target/.git/*' | wc -l)"
           SOL_COUNT="$(find target -type f -name '*.sol' -not -path 'target/.git/*' | wc -l)"
           echo "Repository files: $COUNT; Solidity files: $SOL_COUNT"
-          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
-            echo "has_solidity=false" >> "$GITHUB_OUTPUT"
-            echo "Push/PR runs execute fixture smoke tests only; customer-target scans are manual-dispatch only."
-            exit 0
-          fi
           if [ "$COUNT" -gt 5000 ] || [ "$SOL_COUNT" -gt 1000 ]; then
             echo "Repository exceeds the W3M static-analysis safety limits."
             exit 1
@@ -128,18 +136,6 @@ jobs:
             exit 0
           fi
           echo "has_solidity=true" >> "$GITHUB_OUTPUT"
-
-      - name: Fetch trusted W3M normalizer source at workflow commit
-        shell: bash
-        env:
-          TOOLS_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          set -euo pipefail
-          git init w3m-tools
-          git -C w3m-tools remote add origin "https://github.com/${{ github.repository }}.git"
-          git -C w3m-tools fetch --depth=1 --no-tags origin "$TOOLS_SHA"
-          git -C w3m-tools checkout --detach FETCH_HEAD
-          test "$(git -C w3m-tools rev-parse HEAD)" = "$TOOLS_SHA"
 
       - name: Install Foundry (forge) required by Foundry-based repositories
         uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09
@@ -183,13 +179,13 @@ jobs:
           # The fixture selects 0.8.20 separately. Target compilers are selected per source file below.
 
       - name: Set up Python for Wake
-        if: steps.source.outputs.has_solidity == 'true'
+        if: steps.source.outputs.has_solidity == 'true' || github.event_name == 'pull_request'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install pinned Wake detector
-        if: steps.source.outputs.has_solidity == 'true'
+        if: steps.source.outputs.has_solidity == 'true' || github.event_name == 'pull_request'
         shell: bash
         run: |
           set -uo pipefail
@@ -248,6 +244,49 @@ jobs:
               print(f"Slither returned process exit {sys.argv[2]} despite a successful JSON report; exit code is retained for review.")
           PY
 
+
+      - name: Smoke-test Wake on the intentionally vulnerable fixture
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd w3m-tools/tests/w3m-contract-analysis/fixtures
+          set +e
+          "$RUNNER_TEMP/wake-venv/bin/wake" detect --export json all src > "$GITHUB_WORKSPACE/wake-fixture.stdout.log" 2> "$GITHUB_WORKSPACE/wake-fixture.stderr.log"
+          CODE=$?
+          set -e
+          if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 3 ]; then
+            cat "$GITHUB_WORKSPACE/wake-fixture.stderr.log"
+            echo "Wake fixture smoke test failed with exit $CODE."
+            exit 1
+          fi
+          REPORT="$PWD/.wake/detections.json"
+          if [ ! -s "$REPORT" ] || ! python3 -m json.tool "$REPORT" > /dev/null 2>&1; then
+            echo "Wake fixture smoke test did not produce valid structured JSON."
+            exit 1
+          fi
+          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py \
+            --slither "$GITHUB_WORKSPACE/smoke-slither.json" \
+            --wake "$REPORT" \
+            --wake-exit "$CODE" \
+            --wake-status completed \
+            --repository "w3m-fixture/solidity" \
+            --commit "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+            --aderyn-status retired \
+            --output "$GITHUB_WORKSPACE/wake-fixture-report.json"
+          python3 - "$GITHUB_WORKSPACE/wake-fixture-report.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          wake = report["engines"]["wake"]
+          assert wake["version"] == "4.21.0", wake
+          assert wake["status"] == "completed", wake
+          assert wake["process_exit_code"] in (0, 3), wake
+          assert all(row["engine"] != "wake" or (
+              row["confirmed"] is False and row["triage_status"] == "needs_ai_triage"
+          ) for row in report["findings"])
+          print(f"Wake fixture export parsed successfully; candidates: {report['summary']['by_engine']['wake']}")
+          PY
 
       - name: Smoke-test compiler resolver and Slither on Solidity 0.6 fixture
         shell: bash
