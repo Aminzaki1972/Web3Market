@@ -359,17 +359,17 @@ begin
   ) values (
     '86000000-0000-4000-8000-000000000006','OWNERSHIP_CONTROL',
     'github-record','provider-v1',repeat('1',64),'PASS',true,
-    '2026-11-26T10:00:00Z','2026-11-27T00:00:00Z',
+    (now()-interval '5 minutes')::text,(now()+interval '1 day')::text,
     jsonb_build_object(
       'assetId','repo-main','assetKind','GITHUB_REPOSITORY','provider','github',
       'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
       'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,
       'sellerControlVerified',true,'sourceEventId','seller-control',
       'eventSequence',jsonb_build_array(
-        jsonb_build_object('eventId','seller-control','eventType','SELLER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','seller-control','proofHash',repeat('1',64),'observedAt','2026-11-26T10:00:00Z','validUntil','2026-11-27T00:00:00Z','currentOwnerIdentity',v_seller::text),
-        jsonb_build_object('eventId','transfer-request','eventType','TRANSFER_REQUESTED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-request','proofHash',repeat('2',64),'observedAt','2026-11-26T10:01:00Z','validUntil','2026-11-27T00:00:00Z','fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
-        jsonb_build_object('eventId','transfer-confirmed','eventType','TRANSFER_CONFIRMED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-confirmed','proofHash',repeat('3',64),'observedAt','2026-11-26T10:02:00Z','validUntil','2026-11-27T00:00:00Z','fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
-        jsonb_build_object('eventId','buyer-control','eventType','BUYER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','buyer-control','proofHash',repeat('4',64),'observedAt','2026-11-26T10:03:00Z','validUntil','2026-11-27T00:00:00Z','currentOwnerIdentity',v_buyer::text)
+        jsonb_build_object('eventId','seller-control','eventType','SELLER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','seller-control','proofHash',repeat('1',64),'observedAt',(now()-interval '5 minutes')::text,'validUntil',(now()+interval '1 day')::text,'currentOwnerIdentity',v_seller::text),
+        jsonb_build_object('eventId','transfer-request','eventType','TRANSFER_REQUESTED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-request','proofHash',repeat('2',64),'observedAt',(now()-interval '4 minutes')::text,'validUntil',(now()+interval '1 day')::text,'fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','transfer-confirmed','eventType','TRANSFER_CONFIRMED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-confirmed','proofHash',repeat('3',64),'observedAt',(now()-interval '3 minutes')::text,'validUntil',(now()+interval '1 day')::text,'fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','buyer-control','eventType','BUYER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','buyer-control','proofHash',repeat('4',64),'observedAt',(now()-interval '2 minutes')::text,'validUntil',(now()+interval '1 day')::text,'currentOwnerIdentity',v_buyer::text)
       )
     )
   );
@@ -379,7 +379,7 @@ begin
   ) values (
     '86000000-0000-4000-8000-000000000006','ASSET_TRANSFER',
     'github-record','provider-v1',repeat('f',64),'PASS',true,
-    '2026-11-26T10:03:00Z','2026-11-27T00:00:00Z',
+    (now()-interval '2 minutes')::text,(now()+interval '1 day')::text,
     jsonb_build_object(
       'assetId','repo-main','assetKind','GITHUB_REPOSITORY','provider','github',
       'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
@@ -388,10 +388,10 @@ begin
       'sourceEventId','buyer-control','transferSequenceHash',repeat('f',64),
       'portfolioEngineStatus','BUYER_CONTROL_VERIFIED',
       'eventSequence',jsonb_build_array(
-        jsonb_build_object('eventId','seller-control','eventType','SELLER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','seller-control','proofHash',repeat('1',64),'observedAt','2026-11-26T10:00:00Z','validUntil','2026-11-27T00:00:00Z','currentOwnerIdentity',v_seller::text),
-        jsonb_build_object('eventId','transfer-request','eventType','TRANSFER_REQUESTED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-request','proofHash',repeat('2',64),'observedAt','2026-11-26T10:01:00Z','validUntil','2026-11-27T00:00:00Z','fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
-        jsonb_build_object('eventId','transfer-confirmed','eventType','TRANSFER_CONFIRMED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-confirmed','proofHash',repeat('3',64),'observedAt','2026-11-26T10:02:00Z','validUntil','2026-11-27T00:00:00Z','fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
-        jsonb_build_object('eventId','buyer-control','eventType','BUYER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','buyer-control','proofHash',repeat('4',64),'observedAt','2026-11-26T10:03:00Z','validUntil','2026-11-27T00:00:00Z','currentOwnerIdentity',v_buyer::text)
+        jsonb_build_object('eventId','seller-control','eventType','SELLER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','seller-control','proofHash',repeat('1',64),'observedAt',(now()-interval '5 minutes')::text,'validUntil',(now()+interval '1 day')::text,'currentOwnerIdentity',v_seller::text),
+        jsonb_build_object('eventId','transfer-request','eventType','TRANSFER_REQUESTED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-request','proofHash',repeat('2',64),'observedAt',(now()-interval '4 minutes')::text,'validUntil',(now()+interval '1 day')::text,'fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','transfer-confirmed','eventType','TRANSFER_CONFIRMED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','transfer-confirmed','proofHash',repeat('3',64),'observedAt',(now()-interval '3 minutes')::text,'validUntil',(now()+interval '1 day')::text,'fromIdentity',v_seller::text,'toIdentity',v_buyer::text),
+        jsonb_build_object('eventId','buyer-control','eventType','BUYER_CONTROL_VERIFIED','sourceProvider','github','sourceRecordId','github-record','sourceVersion','provider-v1','sourceEventId','buyer-control','proofHash',repeat('4',64),'observedAt',(now()-interval '2 minutes')::text,'validUntil',(now()+interval '1 day')::text,'currentOwnerIdentity',v_buyer::text)
       )
     )
   );
@@ -401,6 +401,40 @@ begin
   if (select count(*) from public.w3m_acquisition_reports where id='86000000-0000-4000-8000-000000000006') <> 1 then
     raise exception 'PASS report was not accepted after both agreement signatures';
   end if;
+  execute 'set constraints w3m_acquisition_report_requires_signed_deal_terms deferred';
+
+  begin
+    perform public.w3m_accept_deal_asset_delivery(v_deal,v_seller);
+    raise exception 'Seller was allowed to acknowledge buyer receipt';
+  exception when insufficient_privilege then null;
+  end;
+
+  v_context := public.w3m_accept_deal_asset_delivery(v_deal,v_buyer);
+  if coalesce((v_context->>'accepted')::boolean,false) is not true
+     or coalesce((v_context->>'idempotent')::boolean,true) is not false
+     or v_context->>'terms_hash' <> v_hash
+     or v_context->>'report_id' <> '86000000-0000-4000-8000-000000000006' then
+    raise exception 'Buyer single asset-delivery receipt was not recorded against the exact signed agreement and PASS report';
+  end if;
+  if (select delivery_status from public.deals where id=v_deal) <> 'accepted'
+     or (select buyer_approved_at from public.deals where id=v_deal) is null
+     or (select delivery_accepted_at from public.deals where id=v_deal) is null then
+    raise exception 'Buyer asset-delivery receipt did not atomically update the deal acceptance state';
+  end if;
+  v_context := public.w3m_accept_deal_asset_delivery(v_deal,v_buyer);
+  if coalesce((v_context->>'idempotent')::boolean,false) is not true then
+    raise exception 'Exact buyer asset-delivery receipt replay was not idempotent';
+  end if;
+  begin
+    update public.deals set buyer_approved_at=now()+interval '1 second' where id=v_deal;
+    raise exception 'Delivery acceptance timestamp was changed without a matching immutable receipt';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.w3m_deal_delivery_acceptances set terms_hash=repeat('f',64) where deal_id=v_deal;
+    raise exception 'Immutable buyer delivery receipt accepted an update';
+  exception when sqlstate '55000' then null;
+  end;
   execute 'set constraints w3m_acquisition_report_requires_signed_deal_terms deferred';
 
   -- A report with a valid pair of signatures but a mismatched manifest digest
