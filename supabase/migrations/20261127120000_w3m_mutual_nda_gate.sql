@@ -6,7 +6,7 @@
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS nda_required boolean NOT NULL DEFAULT true;
 UPDATE public.deals SET nda_required = false;
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS offer_message text;
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -18,7 +18,7 @@ BEGIN
       CHECK (offer_message IS NULL OR length(btrim(offer_message)) <= 2000) NOT VALID;
   END IF;
 END;
-$;
+$$;
 ALTER TABLE public.deals VALIDATE CONSTRAINT deals_offer_message_length_check;
 
 create table if not exists public.w3m_nda_offer_acceptances (
@@ -361,7 +361,7 @@ begin
 
   return v_dispute;
 end;
-$;
+$$;
 
 -- Apply the same pre-room gate to deal assets, evidence, events, terms and Safe metadata.
 drop policy if exists deal_assets_participants_select on public.deal_assets;
