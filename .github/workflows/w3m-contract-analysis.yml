@@ -195,14 +195,21 @@ jobs:
           set -uo pipefail
           if ! python3 -m venv "$RUNNER_TEMP/wake-venv"; then
             echo "Wake virtual environment setup failed; Slither remains available."
+            mkdir -p "$RUNNER_TEMP/wake-venv/bin"
+            printf '#!/usr/bin/env bash\nexit 1\n' > "$RUNNER_TEMP/wake-venv/bin/wake"
+            chmod +x "$RUNNER_TEMP/wake-venv/bin/wake"
             exit 0
           fi
           if ! "$RUNNER_TEMP/wake-venv/bin/pip" install --disable-pip-version-check "eth-wake==4.21.0"; then
             echo "Wake installation failed; Slither remains available."
+            printf '#!/usr/bin/env bash\nexit 1\n' > "$RUNNER_TEMP/wake-venv/bin/wake"
+            chmod +x "$RUNNER_TEMP/wake-venv/bin/wake"
             exit 0
           fi
           if ! "$RUNNER_TEMP/wake-venv/bin/wake" --version; then
             echo "Wake executable verification failed; Slither remains available."
+            printf '#!/usr/bin/env bash\nexit 1\n' > "$RUNNER_TEMP/wake-venv/bin/wake"
+            chmod +x "$RUNNER_TEMP/wake-venv/bin/wake"
             exit 0
           fi
           "$RUNNER_TEMP/wake-venv/bin/wake" detect --help > "$GITHUB_WORKSPACE/wake-detect-help.txt" || true
