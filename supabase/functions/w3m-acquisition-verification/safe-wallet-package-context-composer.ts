@@ -109,8 +109,9 @@ export async function loadFreshSafeWalletPackageContext(
 
   const paymentConfirmed = deal.payment_status === "confirmed" &&
     typeof deal.payment_tx_hash === "string" && HASH.test(deal.payment_tx_hash);
-  const deliveryAccepted = deal.delivery_status === "accepted" &&
-    typeof deal.buyer_approved_at === "string" && deal.buyer_approved_at.trim().length > 0;
+  const deliveryAccepted = databaseSnapshot.deliveryReceipt?.ready === true &&
+    databaseSnapshot.deliveryReceipt.deal_id === dealId &&
+    databaseSnapshot.deliveryReceipt.buyer_id === deal.buyer_id;
   const disputeOpen = String(deal.dispute_status ?? "").trim().toLowerCase() !== "none";
   const safeConfigurationMatches = liveFacts.valid;
   const releaseAlreadyFinalized = typeof deal.release_tx_hash === "string" && deal.release_tx_hash.trim().length > 0;
