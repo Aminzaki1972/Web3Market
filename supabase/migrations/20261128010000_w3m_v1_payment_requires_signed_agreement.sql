@@ -428,7 +428,8 @@ declare
 begin
   if new.delivery_status = 'accepted'
      and (old.delivery_status is distinct from 'accepted'
-       or new.buyer_approved_at is distinct from old.buyer_approved_at) then
+       or new.buyer_approved_at is distinct from old.buyer_approved_at
+       or new.delivery_accepted_at is distinct from old.delivery_accepted_at) then
     select a.* into v_acceptance
       from public.w3m_deal_delivery_acceptances a
      where a.deal_id = new.id
@@ -443,7 +444,8 @@ begin
           where r.deal_id = new.id::text
           order by r.report_version desc, r.issued_at desc limit 1
        );
-    if not found then
+    if not found
+       or new.delivery_accepted_at is distinct from new.buyer_approved_at then
       raise exception 'W3M_DELIVERY_REQUIRES_SINGLE_BUYER_ASSET_RECEIPT_FOR_CURRENT_TERMS_AND_REPORT'
         using errcode = '23514';
     end if;
@@ -456,7 +458,7 @@ revoke all on function public.w3m_guard_deal_delivery_receipt_required()
   from public, anon, authenticated, service_role;
 drop trigger if exists w3m_deal_delivery_requires_receipt on public.deals;
 create trigger w3m_deal_delivery_requires_receipt
-before update of delivery_status, buyer_approved_at on public.deals
+before update of delivery_status, buyer_approved_at, delivery_accepted_at on public.deals
 for each row execute function public.w3m_guard_deal_delivery_receipt_required();
 
 commit;
