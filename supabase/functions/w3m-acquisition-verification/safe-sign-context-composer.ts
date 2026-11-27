@@ -35,12 +35,24 @@ export async function loadAndAuthorizeFreshSafeSignContext(
     verifyEthereumRawDigestSignature,
     input.safeTransactionHash,
   );
+  const receipt = fresh.databaseSnapshot.deliveryReceipt;
+  const receiptMatchesVerifiedReport = receipt?.ready === true &&
+    receipt.deal_id === input.dealId &&
+    receipt.buyer_id === fresh.databaseSnapshot.deal.buyer_id &&
+    receipt.terms_hash === decision.dealTermsHash &&
+    receipt.report_id === decision.reportId &&
+    Number(receipt.report_version) === decision.reportVersion;
   const authorization = {
-    authorized: decision.authorized,
+    authorized: decision.authorized === true && receiptMatchesVerifiedReport,
     phase: "SIGN" as const,
     dealId: decision.dealId,
     safeTransactionHash: decision.safeTransactionHash ?? null,
-    issues: decision.issues,
+    issues: [
+      ...decision.issues,
+      ...(decision.authorized === true && !receiptMatchesVerifiedReport
+        ? ["BUYER_DELIVERY_RECEIPT_REPORT_BINDING_MISMATCH"]
+        : []),
+    ],
     reportId: decision.reportId ?? undefined,
     reportVersion: decision.reportVersion ?? undefined,
   };
