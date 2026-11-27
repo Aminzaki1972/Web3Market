@@ -10,20 +10,24 @@ Deno.test("canonical domain references require an exact lowercase IDNA FQDN", ()
   assertThrows(() => canonicalizeDomainAssetReference("unknown", "example.com"));
 });
 
-Deno.test("domain registrar policy fails closed on seller claims and unresolved ccTLD policy", () => {
-  const authoritative = evaluateDomainRegistrarPolicy({
+Deno.test("caller-supplied authoritative labels and IANA IDs never create registrar proof", () => {
+  const labelledAuthoritative = evaluateDomainRegistrarPolicy({
     expectedProviderId: "nicenic",
     registrarName: "NiceNIC",
+    registrarIanaId: "12345",
     identitySource: "AUTHORITATIVE_REGISTRY",
     tldCategory: "GTLD",
     registryPolicyVerified: false,
   });
-  assertEquals(authoritative.status, "READ_ONLY_EVIDENCE_ELIGIBLE");
-  assertEquals(authoritative.policyScope, "ICANN_GTLDS");
+  assertEquals(labelledAuthoritative.providerId, "nicenic");
+  assertEquals(labelledAuthoritative.status, "REVIEW_REQUIRED");
+  assertEquals(labelledAuthoritative.identityProofStatus, "MISSING_TRUSTED_PROOF");
+  assertEquals(labelledAuthoritative.policyScope, "ICANN_GTLDS");
 
   const sellerClaim = evaluateDomainRegistrarPolicy({
     expectedProviderId: "nicenic",
     registrarName: "NiceNIC",
+    registrarIanaId: "12345",
     identitySource: "SELLER_DECLARATION",
     tldCategory: "GTLD",
     registryPolicyVerified: false,
