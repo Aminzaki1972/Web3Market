@@ -44,6 +44,37 @@ Deno.test("caller-supplied authoritative labels and IANA IDs never create regist
   assertEquals(unresolvedCcTld.status, "REVIEW_REQUIRED");
   assertEquals(unresolvedCcTld.policyScope, "UNRESOLVED");
 
+  const forgedCcTldPolicyFlag = evaluateDomainRegistrarPolicy({
+    expectedProviderId: "nicenic",
+    registrarName: "NiceNIC",
+    identitySource: "AUTHORITATIVE_REGISTRY",
+    tldCategory: "CCTLD",
+    registryPolicyVerified: true,
+  });
+  assertEquals(forgedCcTldPolicyFlag.status, "REVIEW_REQUIRED");
+  assertEquals(forgedCcTldPolicyFlag.policyScope, "UNRESOLVED");
+
+  const mismatchedRegistrar = evaluateDomainRegistrarPolicy({
+    expectedProviderId: "nicenic",
+    registrarName: "GoDaddy",
+    identitySource: "AUTHORITATIVE_REGISTRY",
+    tldCategory: "GTLD",
+    registryPolicyVerified: true,
+  });
+  assertEquals(mismatchedRegistrar.providerId, "godaddy");
+  assertEquals(mismatchedRegistrar.status, "REVIEW_REQUIRED");
+
+  const unknownRegistrar = evaluateDomainRegistrarPolicy({
+    expectedProviderId: "nicenic",
+    registrarName: "Unknown DNS Provider",
+    identitySource: "AUTHORITATIVE_REGISTRY",
+    tldCategory: "UNKNOWN",
+    registryPolicyVerified: true,
+  });
+  assertEquals(unknownRegistrar.providerId, "unknown");
+  assertEquals(unknownRegistrar.status, "REVIEW_REQUIRED");
+  assertEquals(unknownRegistrar.policyScope, "UNRESOLVED");
+
   const plannedRegistrar = evaluateDomainRegistrarPolicy({
     expectedProviderId: "godaddy",
     registrarName: "GoDaddy",
