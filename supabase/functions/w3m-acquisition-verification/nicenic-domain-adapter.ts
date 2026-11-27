@@ -1,4 +1,5 @@
 import type { AssetTransferEvent } from "./asset-transfer-orchestrator.ts";
+import { NICENIC_PROVIDER_ID } from "./registrar-capability-registry.ts";
 
 // NiceNIC Domain API v2 — read-only domain/account adapter.
 // No registrant/contact update, domain transfer, DNS change, or paid operation is issued.
@@ -338,7 +339,7 @@ export async function createNiceNicSellerControlEvent(input: {
     assetId: input.assetId,
     dealId: input.dealId,
     projectId: input.projectId,
-    sourceProvider: "nicenic",
+    sourceProvider: NICENIC_PROVIDER_ID,
     sourceRecordId: input.snapshot.domain,
     sourceVersion: version,
     sourceEventId,
@@ -430,7 +431,7 @@ export async function createNiceNicTransferConfirmedEvent(input: {
     assetId: input.assetId,
     dealId: input.dealId,
     projectId: input.projectId,
-    sourceProvider: "nicenic",
+    sourceProvider: NICENIC_PROVIDER_ID,
     sourceRecordId: buyer.domain,
     sourceVersion: version,
     sourceEventId,
@@ -504,7 +505,7 @@ export async function createNiceNicBuyerControlEvent(input: {
     assetId: input.assetId,
     dealId: input.dealId,
     projectId: input.projectId,
-    sourceProvider: "nicenic",
+    sourceProvider: NICENIC_PROVIDER_ID,
     sourceRecordId: snapshot.domain,
     sourceVersion: version,
     sourceEventId,
