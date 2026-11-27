@@ -156,3 +156,48 @@ Deno.test("server evidence composer rejects stale, cross-deal, and forged-party 
     if (!rejected) throw new Error("invalid provider evidence sequence was accepted");
   }
 });
+
+Deno.test("server evidence composer blocks mandatory DOMAIN assets before any registrar adapter call", async () => {
+  const domainDefinition: AssetTransferDefinition = {
+    ...DEFINITION,
+    assetId: "domain-primary",
+    kind: "DOMAIN",
+    sourceProvider: "nicenic",
+    sourceAssetRef: "example.com",
+  };
+  const domainSource = {
+    ...source(),
+    assetManifest: {
+      schemaVersion: 1 as const,
+      assets: [{
+        assetId: domainDefinition.assetId,
+        kind: "DOMAIN" as const,
+        provider: "nicenic",
+        providerAssetRef: "example.com",
+        sellerIdentity: SELLER,
+        buyerIdentity: BUYER,
+        mandatory: true,
+      }],
+    },
+    assetTransferDefinitions: [domainDefinition],
+  } as unknown as W3MAcquisitionSourceSnapshot;
+  let adapterCalled = false;
+  let rejected = false;
+  try {
+    await composeW3MServerVerifiedAssetEvidence({
+      source: domainSource,
+      now: NOW,
+      dependencies: {
+        async loadFreshAssetEvents() {
+          adapterCalled = true;
+          return validEvents();
+        },
+      },
+    });
+  } catch (error) {
+    rejected = String(error).includes("signed manifest binds the transfer route");
+  }
+  if (!rejected || adapterCalled) {
+    throw new Error("mandatory domain asset was sent to a registrar adapter before its signed route was ready");
+  }
+});
