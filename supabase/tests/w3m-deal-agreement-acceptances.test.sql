@@ -434,6 +434,11 @@ begin
   exception when check_violation then null;
   end;
   begin
+    update public.deals set delivery_accepted_at=now()+interval '1 second' where id=v_deal;
+    raise exception 'Delivery accepted timestamp was changed without a matching immutable receipt';
+  exception when check_violation then null;
+  end;
+  begin
     update public.w3m_deal_delivery_acceptances set terms_hash=repeat('f',64) where deal_id=v_deal;
     raise exception 'Immutable buyer delivery receipt accepted an update';
   exception when sqlstate '55000' then null;
