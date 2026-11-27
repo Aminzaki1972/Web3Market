@@ -48,3 +48,15 @@ No IANA IDs are guessed or added in this change. No live RDAP endpoint is assume
 ## Explicit non-actions
 
 No RDAP/network lookup, provider API call, registrar credential, Auth-Code, registrar write scope, transfer, Change of Registrant, DNS mutation, migration, schema-v2 change, Safe action, production write, deployment, or paid provider operation was performed or authorized.
+
+## Follow-up hardening — 2026-11-27
+
+The code boundary now separates two different operations:
+
+- `resolveRegistrarProviderCandidate(registrarName)` maps a display label to a possible adapter for diagnostics only.
+- `resolveRegistrarProvider(...)` always returns `unknown` because no trusted server-side proof issuer exists. A caller cannot make the result authoritative by setting `identitySource`, supplying an IANA ID, or choosing a known registrar name.
+- `evaluateDomainRegistrarPolicy()` uses the candidate mapping only to explain which adapter might apply; its trusted-proof gate remains closed and the result remains `REVIEW_REQUIRED`.
+
+Regression tests cover both claimed source labels, a fabricated IANA ID, known registrar labels, and diagnostic candidate mapping. The NiceNIC adapter remains read-only and its seller/buyer/transfer evidence constructors remain disabled.
+
+This is a code-level fail-closed improvement, not a completed authoritative lookup integration. CI runs associated with the latest branch head reported failure, but GitHub exposed no job steps and the job-log endpoint returned missing-log errors; the cause is therefore undetermined. No successful test run is claimed.
