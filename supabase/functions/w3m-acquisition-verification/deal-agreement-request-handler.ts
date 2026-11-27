@@ -7,6 +7,7 @@ export interface W3MDealAgreementRequestDependencies {
   authenticate(token: string): Promise<string | null>;
   prepareWithAuditSnapshot(input: { dealId: string; actorId: string }): Promise<unknown>;
   acceptWithAuditSnapshot(input: { dealId: string; actorId: string; signature: string }): Promise<unknown>;
+  readPaymentGate(input: { dealId: string; actorId: string }): Promise<unknown>;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SIGNATURE = /^0x[0-9a-f]{130}$/i;
@@ -38,6 +39,14 @@ export async function handleW3MDealAgreementRequest(
   const value = body as Record<string, unknown>;
   if (typeof value.deal_id !== "string" || !UUID.test(value.deal_id)) {
     return json(400, { ok: false, error: "INVALID_DEAL_ID" });
+  }
+  if (value.mode === "payment_gate") {
+    try {
+      const result = await dependencies.readPaymentGate({ dealId: value.deal_id, actorId });
+      return json(200, { ok: true, result });
+    } catch {
+      return json(409, { ok: false, error: "W3M_AGREEMENT_PAYMENT_GATE_UNAVAILABLE" });
+    }
   }
   if (value.mode === "prepare") {
     try {
