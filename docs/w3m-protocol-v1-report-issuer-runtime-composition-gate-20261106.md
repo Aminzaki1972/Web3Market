@@ -111,3 +111,17 @@ This work does not select a key custody vendor, create or store a private key, r
 6. Only after those pass, perform a BNB testnet lifecycle and independent security review.
 
 **Readiness rule:** the pure report engine is not a trusted live issuer. A report cannot be treated as settlement authorization merely because its decision status is PASS.
+
+
+## 2026-11-27 continuation — report issuer asset evidence hardening
+
+The isolated `verified-report-issuance.ts` boundary now requires an explicit server-only `W3MServerEvidenceComposerDependencies` argument. It no longer evaluates `input.acquisition.assetTransferEvents` as its evidence source. Instead it:
+
+1. Loads the immutable signed manifest and deal context through the service-role source snapshot.
+2. Calls `composeW3MServerVerifiedAssetEvidence` to re-fetch each mandatory asset through the injected server-side provider adapter.
+3. Uses only the resulting fresh provider-authenticated event stream and derived portfolio evidence when preparing the report batch.
+4. Replaces any caller-supplied asset event list in the authoritative orchestrator input with the composed server result.
+
+The composer now rejects mandatory `DOMAIN` assets before invoking any registrar adapter while schema v1 lacks a signed transfer route and registry-policy snapshot. This prevents a report caller from causing unsupported registrar calls or treating a generic event sequence as a completed domain acquisition.
+
+**Still not complete:** there is no reviewed deployed Edge Function entrypoint that wires the authenticated HTTP handler, complete authoritative deal/evidence source composition, current trusted signer registry, protected hardware/key-custody signer, atomic persistence, and read-back into one runtime. The new composition dependency remains injected; provider adapter coverage is incomplete. No real signer, production data access, deployment, Safe call, or funds movement was enabled.
