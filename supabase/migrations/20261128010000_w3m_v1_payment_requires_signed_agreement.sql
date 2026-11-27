@@ -519,9 +519,11 @@ begin
   end if;
 
   v_manifest := v_terms.canonical_terms->'assetManifest';
-  if jsonb_typeof(v_manifest->'assets') is distinct from 'array'
-     or jsonb_array_length(v_manifest->'assets') < 1 then
+  if jsonb_typeof(v_manifest->'assets') is distinct from 'array' then
     return pg_catalog.jsonb_build_object('ready',false,'reason','SIGNED_ASSET_MANIFEST_MISSING');
+  end if;
+  if jsonb_array_length(v_manifest->'assets') < 1 then
+    return pg_catalog.jsonb_build_object('ready',false,'reason','SIGNED_ASSET_MANIFEST_EMPTY');
   end if;
 
   v_manifest_hash := pg_catalog.encode(
