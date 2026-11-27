@@ -40,6 +40,7 @@ const validReport = () => ({
   analysis_scope: "solidity_static_analysis",
   engines: {
     slither: { version: "0.11.6", status: "completed", process_exit_code: 255 },
+    wake: { version: "4.21.0", status: "completed", process_exit_code: 3 },
     aderyn: { version: "retired", status: "retired", process_exit_code: -1 },
   },
   findings: [{
@@ -103,6 +104,25 @@ Deno.test("rejects a report from an unexpected Slither version", () => {
   assertThrows(() => validateStaticAnalysisReport(report, {
     repository: "owner/repo",
     commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("rejects a report when Wake did not complete", () => {
+  const report: any = validReport();
+  report.engines.wake.status = "failed";
+  report.engines.wake.process_exit_code = 2;
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo", commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("rejects a report from an unexpected Wake version", () => {
+  const report: any = validReport();
+  report.engines.wake.version = "4.22.0";
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo", commitSha: "a".repeat(40),
     auditId: "123e4567-e89b-42d3-a456-426614174000",
   }));
 });
