@@ -16,11 +16,8 @@
  const auth=await sb.auth.getUser();user=auth?.data?.user;
  if(!user){location.replace("login.html?next="+encodeURIComponent("nda.html?deal="+dealId));return}
  if(!dealId){say("Open this document from an accepted marketplace offer to sign it.");return}
- const dealResult=await sb.from("deals").select("id,buyer_id,seller_id,status").eq("id",dealId).maybeSingle();
- if(dealResult.error||!dealResult.data){say("Offer not found or you do not have access to it.","error");return}
- deal=dealResult.data;
- role=String(deal.buyer_id)===String(user.id)?"buyer":String(deal.seller_id)===String(user.id)?"seller":null;
- if(!role){say("You are not a party to this offer.","error");return}
+ // Do not read public.deals before NDA completion. The authenticated Edge Function
+ // returns the limited offer preview and verifies the current user is a party.
  const profileResult=await sb.from("profiles").select("display_name,wallet_address,wallet_verified").eq("id",user.id).maybeSingle();
  profile=profileResult.data||{};
  async function invoke(action,extra={}){
@@ -55,6 +52,8 @@
  }
  async function refresh(){
   state=await invoke("status");
+  role=state.party_role;
+  if(!role)throw new Error("You are not a party to this offer.");
   updateDocument();
   const offerNote=$("ndaOfferNote"),offerNoteText=$("ndaOfferNoteText");
   if(offerNote&&offerNoteText){
