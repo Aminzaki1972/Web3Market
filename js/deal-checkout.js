@@ -8,6 +8,10 @@
  if(!(await waitForClient())){root.innerHTML='<div class="status">Database connection unavailable. Please refresh the page.</div>';return;}
  const {data:{user},error:authError}=await sb.auth.getUser();
  if(authError||!user){root.innerHTML='<div class="status">Please sign in.</div>';return;}
+ // Enforce the NDA gate before requesting the protected deals row.
+ const nda=await sb.functions.invoke('w3m-mutual-nda',{body:{action:'status',deal_id:dealId}});
+ if(nda.error||!nda.data?.ok){root.innerHTML='<div class="status">NDA status could not be verified. Deal access remains locked; please retry.</div>';return;}
+ if(nda.data.unlocked!==true){location.replace('nda.html?deal='+encodeURIComponent(dealId));return;}
  // Canonical deal source: public.deals. The Deal Room and payment verifier use this table too.
  let {data:deal,error}=await sb.from('deals').select('id,project_id,buyer_id,seller_id,amount,currency,status,platform_fee_percent,platform_fee_amount,platform_fee,seller_net_amount,payment_tx_hash,payment_status,chain_id,safe_address,token_contract,token_symbol,expected_amount,safe_deployment_status').eq('id',dealId).maybeSingle();
  if(error||!deal){root.innerHTML='<div class="status">Deal not found.</div>';return;}
