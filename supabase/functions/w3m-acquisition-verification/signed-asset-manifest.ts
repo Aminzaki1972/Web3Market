@@ -59,7 +59,7 @@ const ASSET_KINDS = new Set<SignedAssetKind>([
   "OTHER",
 ]);
 export const W3M_SIGNED_ASSET_PROVIDER_ALLOWLIST = new Set([
-  "github", "nicenic", "cloudflare", "namecheap", "godaddy", "porkbun",
+  "github", "nicenic", "cloudflare", "namecheap", "godaddy", "porkbun", "dynadot", "namecom",
   "aws", "vercel", "netlify", "bnb-chain",
 ]);
 const ENTRY_KEYS = new Set([
