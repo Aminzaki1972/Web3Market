@@ -514,6 +514,15 @@ begin
      or coalesce((v_version->>'idempotent_replay')::boolean,true) then
     raise exception 'Changed terms did not create a new immutable version';
   end if;
+
+  -- Re-confirmation after a material terms change must require fresh signatures.
+  update public.deals set payment_status='pending' where id=v_deal;
+  begin
+    update public.deals set payment_status='confirmed' where id=v_deal;
+    raise exception 'Payment was re-confirmed after the APA terms changed without fresh signatures';
+  exception when check_violation then null;
+  end;
+
   if (select count(*) from public.w3m_deal_agreement_acceptances
       where deal_id=v_deal and terms_version=1) <> 2 then
     raise exception 'Prior signed version was not preserved as immutable history';
