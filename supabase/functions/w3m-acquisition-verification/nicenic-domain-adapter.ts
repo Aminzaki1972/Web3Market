@@ -268,14 +268,17 @@ export function verifyNiceNicSellerControl(
   if (snapshot.status !== "active" || snapshot.hold !== false) {
     return { status: "DOMAIN_INACTIVE", snapshot, reason: "The domain is not confirmed active and free of registrar hold." };
   }
-  if (!snapshot.registrantContactPresent || !registrantIdentityMatched) {
-    return {
-      status: "REGISTRANT_IDENTITY_UNVERIFIED",
-      snapshot,
-      reason: "Registrar account control is visible, but registrant identity has not been independently matched to the seller.",
-    };
-  }
-  return { status: "SELLER_CONTROL_VERIFIED", snapshot };
+  // A boolean supplied by the caller is not an independently verifiable identity proof.
+  // Until a server-side proof verifier is integrated, account membership can never
+  // be promoted to legal registrant identity or seller-control evidence.
+  void registrantIdentityMatched;
+  return {
+    status: "REGISTRANT_IDENTITY_UNVERIFIED",
+    snapshot,
+    reason: snapshot.registrantContactPresent
+      ? "NiceNIC account membership is visible, but no trusted server-issued registrant identity proof is integrated."
+      : "NiceNIC account membership is visible, but registrant contact data and trusted identity proof are unavailable.",
+  };
 }
 
 // This event proves seller control only when a trusted server-side identity
@@ -371,6 +374,10 @@ export async function createNiceNicTransferConfirmedEvent(input: {
   buyerRegistrantVerificationRecordId: string;
   now: string;
 }): Promise<AssetTransferEvent> {
+  // Seller/buyer account membership snapshots are not legal registrant identity proofs.
+  // Fail closed until both parties have server-issued, independently verifiable identity proofs.
+  void input;
+  throw new NiceNicAdapterError("NiceNIC transfer confirmation is disabled: trusted seller and buyer registrant identity proof verification is not integrated.");
   const seller = input.sellerMembership;
   const buyer = input.buyerSnapshot;
   const observedMs = Date.parse(input.now);
@@ -457,6 +464,11 @@ export async function createNiceNicBuyerControlEvent(input: {
   registrantVerificationRecordId: string;
   now: string;
 }): Promise<AssetTransferEvent> {
+  // A caller-supplied boolean and record ID cannot establish registrant identity.
+  // Keep this read-only adapter from asserting buyer ownership until a trusted
+  // server-side identity proof verifier is integrated.
+  void input;
+  throw new NiceNicAdapterError("NiceNIC buyer-control evidence is disabled: trusted registrant identity proof verification is not integrated.");
   const snapshot = input.snapshot;
   const observedMs = Date.parse(input.now);
   if (
