@@ -120,3 +120,18 @@ A seller/buyer click is useful as party acknowledgment but is not provider proof
 This branch adds a typed capability registry and tests only. NiceNIC remains read-only. Other providers are explicitly marked planned and expose no executable capabilities. There is no transfer API call, registrant change, DNS mutation, credential setup, paid registrar operation, production write, or deployment in this change.
 
 The previously agreed W3M Domain Transfer Engine implementation plan must be presented for approval before any provider write/transfer implementation begins. This architecture does not bypass that gate.
+
+
+## 2026-11-27 implementation continuation — signed domain asset boundary
+
+The V1 schema-1 manifest now applies stricter semantics to `DOMAIN` entries:
+
+- `provider` is the canonical registrar provider ID, not a DNS host, nameserver provider, or web host.
+- `providerAssetRef` is the exact lowercase ASCII FQDN in canonical IDNA A-label form (punycode where applicable), not a URL, dashboard link, nameserver, wildcard, or path.
+- The same canonical FQDN/provider validation is applied in the TypeScript manifest canonicalizer and the isolated SQL draft-manifest canonicalizer.
+- A separate policy evaluator requires authoritative registrar identity, a match with the registrar ID bound in the manifest, a verified adapter, and a resolved TLD policy scope before read-only evidence collection can be considered eligible.
+- Seller-declared registrar identity and unresolved ccTLD registry policy remain `REVIEW_REQUIRED`. A verified registrar read adapter does not imply transfer capability.
+
+**Important V1 limitation / fail-closed rule:** schema version 1 does not yet bind the agreed transfer route (Change of Registrant vs Inter-Registrar Transfer) or a versioned registry-policy snapshot into the signed manifest. Therefore every mandatory `DOMAIN` asset is forced to `REVIEW_REQUIRED` by the TypeScript portfolio evaluator, and the SQL PASS-report guard independently rejects a PASS report containing a mandatory DOMAIN asset. This is deliberate: a generic transfer event sequence must not silently decide which domain transfer mechanism the buyer and seller agreed to.
+
+No registrar write API, Auth-Code flow, registrant update, DNS/nameserver mutation, credential storage, or paid provider operation was added. The next domain milestone is a separately reviewed signed-manifest schema extension for transfer route and registry-policy binding; implementation of registrar write/transfer operations remains gated on presenting and approving their own plan.
