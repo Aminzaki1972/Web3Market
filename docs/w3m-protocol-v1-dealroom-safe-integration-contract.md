@@ -236,9 +236,11 @@ V1 deliberately returns `REVIEW_REQUIRED` for organization-owned repositories un
 
 The branch now contains `nicenic-domain-adapter.ts`, its tests, and `docs/w3m-protocol-v1-nicenic-domain-adapter.md`.
 
-The adapter uses only NiceNIC API v2 read operations: domain details and paginated account-domain inventory. It binds the exact deal-pinned domain to the expected seller or buyer registrar account, checks active/hold state, and requires a separate trusted registrant-identity verification record before emitting seller/buyer control evidence.
+The adapter uses only NiceNIC API v2 read operations: domain details and paginated account-domain inventory. It can observe an exact FQDN in an authenticated registrar account and record active/hold state, but this proves account-level access only.
 
-NiceNIC's published API currently documents transfer-in from another registrar and contact updates, but the documented contact update is not treated as ownership transfer and no account-to-account push/outbound transfer endpoint has been established. The adapter therefore does not issue any domain write request. It can confirm account-level control transition only after the seller's complete account listing no longer contains the domain and the buyer's fresh listing does, with registrant identity separately verified. Legal registrant transfer still requires the registrar's supported process and independent confirmation.
+A security review found that earlier event constructors accepted caller-provided identity booleans and record IDs. These are not trusted identity proofs. Seller-control, buyer-control, and transfer-confirmation event constructors now fail closed; the registry's `verifyBuyerControl` capability is false. Re-enable only after a server-side, independently verifiable registrant-identity proof service is integrated and bound to the exact FQDN, deal, party, and role.
+
+NiceNIC's documented API does not establish an account-to-account push/outbound ownership-transfer endpoint. No domain write request is issued. Legal registrant transfer still requires the registrar's supported process and independent confirmation.
 
 
 ## 16. Unified evidence aggregator — isolated composition layer
