@@ -6,6 +6,7 @@ export interface W3MAssetManifestRequestDependencies {
   authenticate(token: string): Promise<string | null>;
   saveManifest(input: { dealId: string; actorId: string; manifest: unknown }): Promise<unknown>;
   readManifest(input: { dealId: string; actorId: string }): Promise<unknown>;
+  acceptDelivery(input: { dealId: string; actorId: string }): Promise<unknown>;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function json(status: number, body: Record<string, unknown>): Response {
@@ -44,6 +45,14 @@ export async function handleW3MAssetManifestRequest(
       return json(200, { ok: true, result });
     } catch {
       return json(404, { ok: false, error: "W3M_ASSET_MANIFEST_READ_BLOCKED" });
+    }
+  }
+  if (mode === "accept_delivery") {
+    try {
+      const result = await dependencies.acceptDelivery({ dealId: value.deal_id, actorId });
+      return json(200, { ok: true, result });
+    } catch {
+      return json(409, { ok: false, error: "W3M_BUYER_DELIVERY_ACCEPTANCE_BLOCKED" });
     }
   }
   if (mode !== "save") return json(400, { ok: false, error: "INVALID_MODE" });
