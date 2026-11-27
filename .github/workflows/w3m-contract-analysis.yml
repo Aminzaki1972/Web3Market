@@ -322,6 +322,9 @@ jobs:
             smoke-slither.json
             smoke-slither.stdout.log
             smoke-slither.stderr.log
+            wake-fixture-report.json
+            wake-fixture.stdout.log
+            wake-fixture.stderr.log
           if-no-files-found: error
           retention-days: 14
       - name: Prepare per-file Solidity compiler selection
