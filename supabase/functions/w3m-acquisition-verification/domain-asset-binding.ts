@@ -5,7 +5,7 @@
 import {
   getRegistrarIntegrationProfile,
   resolveRegistrarPolicyScope,
-  resolveRegistrarProvider,
+  resolveRegistrarProviderCandidate,
   type RegistrarPolicyScope,
   type RegistrarProviderId,
 } from "./registrar-capability-registry.ts";
@@ -69,12 +69,8 @@ export interface DomainRegistrarPolicyDecision {
 export function evaluateDomainRegistrarPolicy(
   input: DomainRegistrarPolicyInput,
 ): DomainRegistrarPolicyDecision {
-  // This is only a candidate mapping for diagnostics. It is not authenticated identity.
-  const providerId = resolveRegistrarProvider({
-    registrarName: input.registrarName,
-    registrarIanaId: input.registrarIanaId,
-    identitySource: input.identitySource,
-  });
+  // Candidate mapping is diagnostic only; the trusted proof gate below remains closed.
+  const providerId = resolveRegistrarProviderCandidate(input.registrarName);
   const profile = getRegistrarIntegrationProfile(providerId);
   const policyScope = resolveRegistrarPolicyScope({
     tldCategory: input.tldCategory,
