@@ -41,3 +41,7 @@ verify_jwt = true
 
 [functions.github-app-setup]
 verify_jwt = false
+
+# Mutual NDA signature verification requires an authenticated Web3Market session.
+[functions.w3m-mutual-nda]
+verify_jwt = true

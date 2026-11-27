@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Web3Market Mutual Non-Disclosure Agreement for buyer and seller confidentiality.">
+<meta name="theme-color" content="#080d1d">
+<title>Mutual NDA | Web3Market</title>
+<style>
+:root{color-scheme:light;--ink:#172033;--muted:#687386;--line:#e2e7ef;--paper:#fff;--bg:#f3f5f9;--brand:#6657e8;--brand-dark:#4d40c4;--navy:#0b1224}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.topbar{background:var(--navy);color:#fff;padding:15px max(18px,calc((100vw - 1120px)/2));display:flex;align-items:center;justify-content:space-between;gap:14px}
+.brand{font-weight:900;letter-spacing:-.3px;font-size:18px}.brand-mark{display:inline-grid;place-items:center;width:30px;height:30px;margin-right:8px;border-radius:9px;background:linear-gradient(135deg,#8c7cff,#5144d5);font-size:12px}
+.top-note{color:#aeb8ce;font-size:11px}
+.shell{max-width:1120px;margin:28px auto;padding:0 18px 40px}
+.intro{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:18px}.eyebrow{font-size:10px;letter-spacing:1.5px;font-weight:900;color:var(--brand);text-transform:uppercase}
+h1{font-size:clamp(25px,4vw,36px);line-height:1.15;letter-spacing:-1px;margin:5px 0}.intro p{max-width:690px;margin:8px 0 0;color:var(--muted)}
+.status{white-space:nowrap;border:1px solid #d8d3ff;background:#f0eeff;color:#4d40c4;padding:7px 11px;border-radius:99px;font-size:10px;font-weight:900}
+.layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start}
+.panel,.document{background:var(--paper);border:1px solid var(--line);border-radius:15px;box-shadow:0 8px 28px rgba(20,30,55,.045)}
+.panel{padding:17px;position:sticky;top:14px}.panel h2{font-size:14px;margin:0 0 12px}
+.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:11px;font-weight:800;color:#465168}.field input{width:100%;min-width:0;padding:11px 12px;border:1px solid #d8deea;border-radius:9px;background:#fff;color:var(--ink);font:inherit;outline:none}.field input:focus{border-color:var(--brand);box-shadow:0 0 0 3px #6657e81c}
+.hint{font-size:10px;color:var(--muted);line-height:1.5}
+.actions{display:grid;gap:8px;margin-top:16px}.flow-panel{margin-top:16px;padding:13px;border:1px solid #dcd8ff;border-radius:11px;background:#f7f6ff}.flow-panel h3{font-size:12px;margin:0 0 8px}.flow-panel .flow-status{font-size:11px;line-height:1.5;color:#4b5563;margin:0 0 10px}.flow-panel .flow-status[data-kind=error]{color:#b91c1c}.flow-panel .flow-status[data-kind=success]{color:#166534}.flow-panel .field{margin:10px 0}.flow-panel .agree{display:flex;gap:8px;align-items:flex-start;font-size:10px;line-height:1.5;color:#465168;margin:10px 0}.flow-panel .agree input{margin-top:2px}.flow-panel [hidden]{display:none!important}.btn{display:inline-flex;justify-content:center;align-items:center;min-height:42px;padding:10px 13px;border:1px solid #d8deea;border-radius:9px;background:#fff;color:#354056;font:inherit;font-size:12px;font-weight:900;cursor:pointer}.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}.btn.primary:hover{background:var(--brand-dark)}.btn:focus-visible{outline:3px solid #6657e844;outline-offset:2px}
+.document{padding:clamp(22px,4vw,48px);min-width:0}.doc-head{text-align:center;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:22px}.doc-brand{font-size:12px;letter-spacing:3px;font-weight:950;color:var(--brand)}.doc-head h2{font-size:clamp(20px,3vw,27px);line-height:1.2;margin:10px 0 5px;letter-spacing:-.5px}.doc-subtitle{font-size:12px;color:var(--muted)}
+.doc-meta{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:18px 0 24px}.meta-item{padding:10px 12px;background:#f7f8fc;border:1px solid #edf0f5;border-radius:9px}.meta-item small{display:block;color:var(--muted);font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.8px}.meta-item strong{display:block;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.parties{padding:15px 16px;border:1px solid var(--line);border-radius:10px;background:#fcfcfe;margin:18px 0}.parties p{margin:5px 0}
+section.clause{margin:20px 0}section.clause h3{font-size:13px;margin:0 0 7px;color:#1b2540}section.clause p{margin:6px 0;color:#354056}section.clause ol{padding-left:22px;margin:7px 0}section.clause li{padding:3px 0;color:#354056}
+.signatures{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:28px}.sig{border:1px solid var(--line);border-radius:11px;padding:15px;min-width:0}.sig h3{font-size:12px;margin:0 0 12px}.sig-line{border-bottom:1px solid #aeb7c7;min-height:27px;margin:10px 0 4px;overflow-wrap:anywhere}.sig-label{font-size:9px;color:var(--muted)}
+.footer{border-top:1px solid var(--line);margin-top:24px;padding-top:15px;text-align:center;color:var(--muted);font-size:10px}
+@media(max-width:820px){.layout{grid-template-columns:1fr}.panel{position:static}.intro{display:block}.status{display:inline-block;margin-top:12px}.actions{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.shell{margin:18px auto;padding:0 11px 25px}.topbar{padding:12px 14px}.top-note{display:none}.document{padding:20px 16px}.doc-meta,.signatures{grid-template-columns:1fr}.actions{grid-template-columns:1fr}}
+@media print{
+ @page{size:A4;margin:16mm}
+ body{background:#fff;color:#111;font-size:10pt}
+ .topbar,.intro,.panel{display:none!important}
+ .shell{max-width:none;margin:0;padding:0}
+ .layout{display:block}
+ .document{border:0;box-shadow:none;border-radius:0;padding:0}
+ .doc-head{padding-bottom:14px;margin-bottom:14px}
+ .doc-head h2{font-size:19pt}
+ .doc-meta{margin:12px 0 16px}
+ .parties,.sig,.meta-item{break-inside:avoid}
+ section.clause{break-inside:avoid;margin:13px 0}
+ section.clause h3{font-size:10pt}
+ section.clause p,section.clause li{font-size:9pt;line-height:1.45}
+ .signatures{break-inside:avoid}
+ .footer{font-size:8pt}
+}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="brand"><span class="brand-mark">W3</span>Web3Market</div><div class="top-note">Mutual confidentiality document</div></header>
+<main class="shell">
+ <div class="intro"><div><div class="eyebrow">Web3Market · Document Center</div><h1>Mutual Non-Disclosure Agreement</h1><p>A simple, mutual confidentiality agreement for a buyer and seller discussing a potential digital project acquisition through Web3Market.</p></div><span class="status">Independent document · W3M-NDA</span></div>
+ <div class="layout">
+  <aside class="panel">
+   <h2>Fill in the document</h2>
+   <div class="field"><label for="sellerName">Seller full name</label><input id="sellerName" autocomplete="name" placeholder="Seller's full legal name"></div>
+   <div class="field"><label for="buyerName">Buyer full name</label><input id="buyerName" autocomplete="name" placeholder="Buyer's full legal name"></div>
+   <div class="field"><label for="agreementDate">Agreement date</label><input id="agreementDate" type="date"></div>
+   <div class="field"><label for="jurisdiction">State / country</label><input id="jurisdiction" placeholder="Agreed state / country"></div>
+   <p class="hint">Your entries are saved locally on this device. The document does not ask for a price, asset list, wallet key, or payment details.</p>
+   <div id="ndaFlow" class="flow-panel">
+    <h3>Offer acceptance & NDA signature</h3>
+    <p id="ndaFlowStatus" class="flow-status" role="status" aria-live="polite">Loading offer status…</p>
+    <div id="ndaOfferNote" hidden style="margin:9px 0;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;font-size:11px;line-height:1.5"><strong>Buyer offer note</strong><p id="ndaOfferNoteText" style="margin:5px 0 0;white-space:pre-wrap"></p></div>
+    <button id="ndaAcceptBtn" class="btn primary" type="button" hidden>Accept buyer offer</button>
+    <div class="field"><label for="ndaSigner">Your full name for the signature</label><input id="ndaSigner" autocomplete="name" placeholder="Full name" maxlength="160"></div>
+    <label class="agree"><input id="ndaAgree" type="checkbox"><span>I have read this Mutual NDA and agree to its confidentiality obligations. I am signing with my verified wallet.</span></label>
+    <button id="ndaSignBtn" class="btn primary" type="button" hidden>Sign NDA with wallet</button>
+    <p class="hint">Wallet signature is free and does not send a blockchain transaction or move funds.</p>
+   </div>
+   <div class="actions"><button class="btn primary" id="printBtn" type="button">Print / Save as PDF</button><button class="btn" id="clearBtn" type="button">Clear fields</button></div>
+   <p class="hint" style="margin-top:12px">Use the wallet-signing controls above to record both parties’ signatures. Printing the PDF creates a printable copy only; it does not create a new signature.</p>
+  </aside>
+  <article class="document" id="ndaDocument">
+   <header class="doc-head"><div class="doc-brand">WEB3MARKET</div><h2>MUTUAL NON-DISCLOSURE AGREEMENT</h2><div class="doc-subtitle">Confidentiality Agreement for Digital Project Acquisition</div></header>
+   <div class="doc-meta">
+    <div class="meta-item"><small>Document reference</small><strong>W3M-NDA</strong></div>
+    <div class="meta-item"><small>Agreement date</small><strong id="outDate">[DATE]</strong></div>
+    <div class="meta-item"><small>Confidentiality term</small><strong>Two (2) years from each disclosure</strong></div>
+    <div class="meta-item"><small>Platform</small><strong>Web3Market · web3market.xyz</strong></div>
+   </div>
+   <p>This Mutual Non-Disclosure Agreement ("Agreement") is made between:</p>
+   <div class="parties"><p><strong>Seller / Party A:</strong> <span id="outSeller">[SELLER FULL NAME]</span></p><p><strong>Buyer / Party B:</strong> <span id="outBuyer">[BUYER FULL NAME]</span></p><p><strong>Governing state / country:</strong> <span id="outJurisdiction">[STATE / COUNTRY]</span></p></div>
+   <p>Each Party may act as either a Disclosing Party or a Receiving Party, depending on which Party provides the Confidential Information. Together they are referred to as the "Parties".</p>
+   <p>The Parties wish to exchange certain non-public information to evaluate and discuss a potential acquisition of a digital project or business through Web3Market. This Agreement governs the confidentiality and permitted use of that information only.</p>
+
+   <section class="clause"><h3>1. PURPOSE</h3><p>1.1. The Parties may use Confidential Information exclusively to evaluate a potential acquisition of a digital project or business introduced through Web3Market, conduct due diligence, and discuss the proposed transaction (the "Purpose").</p><p>1.2. Neither Party may use Confidential Information for any purpose unrelated to the Purpose, including building, commissioning or improving a competing product, soliciting the other Party's customers or users, or supporting an investment in a competitor through use of that information.</p></section>
+
+   <section class="clause"><h3>2. WHAT COUNTS AS CONFIDENTIAL INFORMATION</h3><p>2.1. "Confidential Information" means all non-public information disclosed by or on behalf of either Party in connection with the Purpose, in any form, whether or not marked confidential. It includes in particular:</p><ol type="a"><li>Source code, repositories, software architecture, database schemas, build and deployment configuration, technical documentation, credentials and API keys.</li><li>Smart contracts, blockchain integrations, wallet infrastructure, security mechanisms and proprietary technical systems.</li><li>AI technologies, algorithms, AI Code Audit methodologies, AI Passport information and unpublished product development plans.</li><li>Revenue, costs, margins, financial records, business models, pricing and commercial strategies.</li><li>Website traffic, analytics, conversion data, customer, user and subscriber information, including personal data.</li><li>Marketing performance, acquisition channels, partnerships, contractors, suppliers and business relationships.</li><li>The existence and contents of discussions between the Parties and the fact that a potential acquisition is being considered.</li></ol></section>
+
+   <section class="clause"><h3>3. WHAT IS NOT CONFIDENTIAL INFORMATION</h3><p>3.1. The obligations in this Agreement do not apply to information the Receiving Party can demonstrate:</p><ol type="a"><li>Was lawfully in its possession before disclosure, without a duty of confidence.</li><li>Is or becomes publicly available other than through a breach of this Agreement.</li><li>Is lawfully received from a third party free to disclose it.</li><li>Was independently developed without use of or reference to Confidential Information.</li></ol><p>3.2. If disclosure is required by law, regulation or court order, the Receiving Party may disclose only the required portion and shall notify the Disclosing Party first where legally permitted.</p></section>
+
+   <section class="clause"><h3>4. THE PARTIES' OBLIGATIONS</h3><p>4.1. Each Receiving Party must:</p><ol type="a"><li>Keep Confidential Information secret and protect it with at least reasonable care.</li><li>Use it only for the Purpose.</li><li>Not copy or reproduce it except as reasonably necessary for the Purpose.</li><li>Not reverse-engineer, decompile or attempt to derive the underlying source of software provided in compiled or hosted form, except where applicable law expressly permits otherwise.</li><li>Keep credentials and access information secure and use them only for authorized evaluation.</li><li>Not alter, delete, damage or disrupt systems or information to which it is given access.</li><li>Promptly notify the Disclosing Party of any known unauthorized access, use or disclosure.</li></ol></section>
+
+   <section class="clause"><h3>5. SHARING WITH ADVISERS</h3><p>5.1. A Party may share Confidential Information with its employees, professional advisers, technical auditors or financing partners only where they genuinely need it for the Purpose and are bound by confidentiality obligations at least as protective as these.</p><p>5.2. The Receiving Party remains responsible for a breach by anyone to whom it discloses Confidential Information, to the extent permitted by applicable law.</p></section>
+
+   <section class="clause"><h3>6. NO LICENCE AND NO OBLIGATION TO PROCEED</h3><p>6.1. Nothing in this Agreement transfers ownership, a licence or any other right in Confidential Information, software, technology or intellectual property. All rights remain with their respective owners unless expressly transferred under a separate signed agreement.</p><p>6.2. Neither Party is obliged to proceed with any transaction. Either may withdraw from discussions at any time, subject to its continuing obligations under this Agreement.</p><p>6.3. This Agreement governs confidentiality only. It is not an agreement to sell or buy, an asset-transfer agreement, or a payment or settlement agreement.</p><p>6.4. Confidential Information is provided for evaluation purposes. Any transaction warranties or representations must be addressed separately.</p></section>
+
+   <section class="clause"><h3>7. NON-CIRCUMVENTION</h3><p>7.1. The Parties acknowledge that the specific acquisition opportunity was introduced through Web3Market. For twelve (12) months from the date of this Agreement, neither Party shall knowingly structure or arrange that specific opportunity for the purpose of deliberately circumventing Web3Market or avoiding applicable platform transaction obligations.</p><p>7.2. This clause does not prohibit unrelated business activities, independently established relationships or transactions unrelated to the specific opportunity.</p><p>7.3. Any applicable marketplace fees and transaction obligations remain governed by the separate Web3Market platform terms.</p></section>
+
+   <section class="clause"><h3>8. RETURNING OR DESTROYING INFORMATION</h3><p>8.1. On written request, or when a Party decides not to proceed, the Receiving Party must stop using the Confidential Information and either return or securely delete it, including copies under its control, and confirm completion in writing upon reasonable request.</p><p>8.2. A Party may retain information where required by law or held in routine backups that cannot reasonably be isolated, provided it remains protected by this Agreement.</p></section>
+
+   <section class="clause"><h3>9. HOW LONG THIS LASTS</h3><p>9.1. This Agreement starts when both Parties have signed it.</p><p>9.2. Confidentiality obligations apply to each item of Confidential Information for two (2) years from the date it was disclosed.</p><p>9.3. Information qualifying as a trade secret remains protected for as long as it continues to qualify as a trade secret under applicable law.</p><p>9.4. Ending discussions does not terminate existing confidentiality obligations.</p></section>
+
+   <section class="clause"><h3>10. REMEDIES</h3><p>10.1. The Parties acknowledge that unauthorized disclosure or misuse of Confidential Information may cause substantial harm.</p><p>10.2. An affected Party may seek appropriate remedies available under applicable law, including injunctive relief, specific performance or compensation for legally recoverable damages.</p><p>10.3. Each Party is responsible for its own breach of this Agreement.</p></section>
+
+   <section class="clause"><h3>11. GENERAL</h3><p>11.1. This Agreement is the entire agreement between the Parties about confidentiality for the Purpose and replaces prior discussions about that subject.</p><p>11.2. Any amendment must be in writing and accepted by both Parties.</p><p>11.3. If any provision is unenforceable, the remaining provisions continue to apply to the extent permitted by applicable law.</p><p>11.4. Neither Party may assign this Agreement without the other's written consent, except where permitted by applicable law.</p><p>11.5. Electronic records and signatures may be used where recognized by applicable law.</p><p>11.6. Web3Market facilitates the marketplace process but is not automatically a Party to this Agreement.</p><p>11.7. This Agreement does not create an employment, agency, partnership or joint venture relationship between the Parties.</p><p>11.8. This Agreement is governed by the laws of <strong id="outLaw">[STATE / COUNTRY]</strong>, and the competent courts of <strong id="outCourt">[STATE / COUNTRY]</strong> shall have jurisdiction, subject to applicable law. It may be signed in counterparts, and electronic signatures count as originals where legally recognized.</p></section>
+
+   <h3 style="margin-top:28px">SIGNED BY THE PARTIES</h3>
+   <p>By signing below, each Party confirms that it has read, understood and accepted this Agreement.</p>
+   <div class="signatures">
+    <div class="sig"><h3>SELLER — PARTY A</h3><div class="sig-label">Full name</div><div class="sig-line" id="sigSellerName">[SELLER FULL NAME]</div><div class="sig-label">Signature</div><div class="sig-line" id="sigSellerSignature" style="min-height:42px">Awaiting wallet signature</div><div class="sig-label">Date</div><div class="sig-line" id="sigSellerDate">[DATE]</div></div>
+    <div class="sig"><h3>BUYER — PARTY B</h3><div class="sig-label">Full name</div><div class="sig-line" id="sigBuyerName">[BUYER FULL NAME]</div><div class="sig-label">Signature</div><div class="sig-line" id="sigBuyerSignature" style="min-height:42px">Awaiting wallet signature</div><div class="sig-label">Date</div><div class="sig-line" id="sigBuyerDate">[DATE]</div></div>
+   </div>
+   <div class="footer">Web3Market · W3M Mutual Non-Disclosure Agreement · W3M-NDA</div>
+  </article>
+ </div>
+</main>
+<script>
+(function(){
+ const ids=['sellerName','buyerName','agreementDate','jurisdiction'];
+ const $=id=>document.getElementById(id);
+ const key='w3m-mutual-nda-draft-v1';
+ const fields=ids.map(id=>$(id));
+ try{
+  const saved=JSON.parse(localStorage.getItem(key)||'{}');
+  fields.forEach(el=>{if(saved[el.id])el.value=saved[el.id]});
+ }catch(e){}
+ if(!$('agreementDate').value){$('agreementDate').value=new Date().toISOString().slice(0,10)}
+ const formatDate=value=>{if(!value)return '[DATE]';const d=new Date(value+'T00:00:00');return d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})};
+ function render(){
+  const seller=$('sellerName').value.trim()||'[SELLER FULL NAME]';
+  const buyer=$('buyerName').value.trim()||'[BUYER FULL NAME]';
+  const jurisdiction=$('jurisdiction').value.trim()||'[STATE / COUNTRY]';
+  const date=formatDate($('agreementDate').value);
+  $('outSeller').textContent=seller;$('outBuyer').textContent=buyer;
+  $('outDate').textContent=date;$('outJurisdiction').textContent=jurisdiction;
+  $('outLaw').textContent=jurisdiction;$('outCourt').textContent=jurisdiction;
+  $('sigSellerName').textContent=seller;$('sigBuyerName').textContent=buyer;
+  $('sigSellerDate').textContent=date;$('sigBuyerDate').textContent=date;
+  try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(fields.map(el=>[el.id,el.value]))))}catch(e){}
+ }
+ fields.forEach(el=>el.addEventListener('input',render));
+ $('printBtn').addEventListener('click',()=>{render();window.print()});
+ $('clearBtn').addEventListener('click',()=>{fields.forEach(el=>el.value='');try{localStorage.removeItem(key)}catch(e){};render()});
+ render();
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" crossorigin="anonymous" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK"></script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.15.0/dist/ethers.umd.min.js" crossorigin="anonymous" integrity="sha384-OwtfwhPoP4aGLIw192UbPWjNbSkb7AllEbIhEJ01Yp8MxhNLLNUMA+DSjh6Zct05"></script>
+<script src="js/supabase.js?v=20260917-connectionfix1"></script>
+<script src="js/wallet-manager.js?v=20260920-account-wallet4"></script>
+<script src="js/w3m-nda-flow.js?v=20261127-nda-flow3"></script>
+</body>
+</html>

@@ -12,6 +12,10 @@ on:
     paths:
       - ".github/workflows/w3m-protocol-v1-isolated.yml"
       - "supabase/functions/w3m-acquisition-verification/**"
+      - "supabase/functions/w3m-mutual-nda/**"
+      - "supabase/migrations/20261127120000_w3m_mutual_nda_gate.sql"
+      - "supabase/tests/w3m-mutual-nda-gate.test.sql"
+      - "js/w3m-nda-flow.js"
       - "supabase/functions/w3m-protocol-v1-buyer-refund-request/**"
       - "supabase/functions/verify-deal-payment/**"
       - "supabase/functions/deal-payment-monitor/**"
@@ -102,6 +106,10 @@ on:
     paths:
       - ".github/workflows/w3m-protocol-v1-isolated.yml"
       - "supabase/functions/w3m-acquisition-verification/**"
+      - "supabase/functions/w3m-mutual-nda/**"
+      - "supabase/migrations/20261127120000_w3m_mutual_nda_gate.sql"
+      - "supabase/tests/w3m-mutual-nda-gate.test.sql"
+      - "js/w3m-nda-flow.js"
       - "supabase/functions/w3m-protocol-v1-buyer-refund-request/**"
       - "supabase/functions/verify-deal-payment/**"
       - "supabase/functions/deal-payment-monitor/**"
@@ -399,6 +407,8 @@ jobs:
             supabase/functions/w3m-acquisition-verification/fresh-safe-handler-context.test.ts \
             supabase/functions/w3m-protocol-v1-finalize-safe-release/index.ts \
             supabase/functions/w3m-protocol-v1-dispute-decision/index.ts
+      - name: Type-check mutual NDA Edge Function
+        run: deno check supabase/functions/w3m-mutual-nda/index.ts
       - name: Test decision engine
         run: deno test supabase/functions/w3m-acquisition-verification/decision-engine.test.ts
       - name: Test settlement gate
@@ -642,6 +652,8 @@ jobs:
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107060000_w3m_protocol_v1_prepare_policy_reader.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107070000_w3m_protocol_v1_atomic_safe_prepare.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261107080000_w3m_protocol_v1_atomic_safe_sign.sql
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261127120000_w3m_mutual_nda_gate.sql
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/w3m-mutual-nda-gate.test.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/w3m-protocol-v1-schema.test.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/w3m-protocol-v1-trusted-signer-schema.test.sql
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/w3m-protocol-v1-append-only-registry.test.sql
