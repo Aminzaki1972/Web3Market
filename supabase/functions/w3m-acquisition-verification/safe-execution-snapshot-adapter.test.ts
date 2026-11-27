@@ -94,6 +94,16 @@ const snapshot = {
   dispute_decision: null,
   agreement_binding_supported: false,
   asset_manifest: currentAssetManifest,
+  delivery_receipt: {
+    ready: true, id: "78000000-0000-4000-8000-000000000008",
+    deal_id: dealId, buyer_id: buyerId,
+    terms_version_id: "77000000-0000-4000-8000-000000000007",
+    terms_version: 1, terms_hash: "e".repeat(64),
+    asset_manifest_hash: "f".repeat(64),
+    report_id: "86000000-0000-4000-8000-000000000006",
+    report_version: 1, report_hash: "d".repeat(64),
+    evidence_hash: "b".repeat(64), accepted_at: "2026-11-06T19:00:00Z",
+  },
 };
 
 function client(data: unknown, error: unknown = null): W3MRpcClient {
@@ -136,6 +146,14 @@ Deno.test("snapshot rejects signer rows bound to another Safe transaction hash",
     ...snapshot, signers: snapshot.signers.map((row, index) =>
       index === 0 ? { ...row, safe_tx_hash: "0x" + "f".repeat(64) } : row),
   }), dealId));
+});
+
+Deno.test("legacy buyer timestamps cannot authorize Safe settlement without the immutable asset receipt", async () => {
+  const result = await loadSafeExecutionDatabaseSnapshot(client({
+    ...snapshot,
+    delivery_receipt: null,
+  }), dealId);
+  assertEquals(result.blockers.includes("BUYER_DELIVERY_ACCEPTANCE_MISSING"), true);
 });
 
 Deno.test("snapshot records dispute, payment, delivery, and wallet blockers", async () => {
@@ -265,6 +283,11 @@ async function snapshotWithSignedAgreements() {
       ...row, wallet_address: index === 0 ? buyer.wallet : seller.wallet,
     })),
     agreement_binding_supported: true,
+    delivery_receipt: {
+      ...snapshot.delivery_receipt,
+      terms_version_id: termsVersionId,
+      terms_hash: terms.dealTermsHash,
+    },
     terms_version: {
       id: termsVersionId, deal_id: dealId, terms_version: "1",
       project_id: String(deal.project_id), buyer_id: buyerId, seller_id: sellerId,
