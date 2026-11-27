@@ -245,7 +245,47 @@ as $$
         )
       )
   );
-$$;
+$;
+
+-- Return only the pre-room offer summary to participants. Sensitive settlement
+-- fields remain null until both parties have signed the NDA.
+create or replace function public.w3m_nda_list_offer_previews(p_project_id uuid default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $
+declare
+  v_actor uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_actor is null then
+    raise exception 'authentication_required' using errcode = '42501';
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d.id,
+    'project_id', d.project_id,
+    'buyer_id', d.buyer_id,
+    'seller_id', d.seller_id,
+    'amount', d.amount,
+    'currency', d.currency,
+    'status', d.status,
+    'created_at', d.created_at,
+    'nda_unlocked', public.w3m_nda_is_unlocked(d.id),
+    'platform_fee_amount', case when public.w3m_nda_is_unlocked(d.id) then d.platform_fee_amount else null end,
+    'seller_net_amount', case when public.w3m_nda_is_unlocked(d.id) then d.seller_net_amount else null end,
+    'payment_tx_hash', case when public.w3m_nda_is_unlocked(d.id) then d.payment_tx_hash else null end
+  ) order by d.created_at desc), '[]'::jsonb)
+  into v_result
+  from public.deals d
+  where (d.buyer_id = v_actor or d.seller_id = v_actor)
+    and (p_project_id is null or d.project_id = p_project_id);
+
+  return v_result;
+end;
+$;
 
 revoke all on function public.w3m_nda_accept_offer(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.w3m_nda_record_signature(uuid,uuid,text,text,text,text,text,text,text,timestamptz) from public, anon, authenticated;
@@ -253,7 +293,16 @@ revoke all on function public.w3m_nda_is_unlocked(uuid) from public, anon;
 grant execute on function public.w3m_nda_accept_offer(uuid,uuid) to service_role;
 grant execute on function public.w3m_nda_record_signature(uuid,uuid,text,text,text,text,text,text,text,timestamptz) to service_role;
 grant execute on function public.w3m_nda_is_unlocked(uuid) to authenticated, service_role;
+revoke all on function public.w3m_nda_list_offer_previews(uuid) from public, anon;
+grant execute on function public.w3m_nda_list_offer_previews(uuid) to authenticated, service_role;
 revoke all on function public.w3m_nda_reject_mutation() from public, anon, authenticated;
+
+-- The deals row itself is hidden until the NDA is complete. Participants use
+-- w3m_nda_list_offer_previews() for the limited pre-room offer summary.
+drop policy if exists deals_nda_select_gate on public.deals;
+create policy deals_nda_select_gate on public.deals
+as restrictive for select to authenticated
+using (nda_required is false or public.w3m_nda_is_unlocked(id));
 
 -- A buyer cannot opt out of the NDA requirement when creating a new offer.
 drop policy if exists deals_restrictive_buyer_insert_integrity on public.deals;
