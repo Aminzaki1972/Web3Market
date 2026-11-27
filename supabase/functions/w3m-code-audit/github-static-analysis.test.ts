@@ -108,6 +108,15 @@ Deno.test("rejects a report from an unexpected Slither version", () => {
   }));
 });
 
+Deno.test("rejects a report with missing Wake engine evidence", () => {
+  const report: any = validReport();
+  delete report.engines.wake;
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo", commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
 Deno.test("rejects a report when Wake did not complete", () => {
   const report: any = validReport();
   report.engines.wake.status = "failed";
