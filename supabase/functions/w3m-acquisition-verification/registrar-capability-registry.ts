@@ -135,7 +135,7 @@ const ALIASES: Record<string, RegistrarProviderId> = {
 };
 
 function normalizeProviderLabel(value: string): string {
-  return value.trim().toLowerCase().replace(/\\s+/g, " ");
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 /**
