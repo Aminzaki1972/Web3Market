@@ -156,6 +156,16 @@ Deno.test("legacy buyer timestamps cannot authorize Safe settlement without the 
   assertEquals(result.blockers.includes("BUYER_DELIVERY_ACCEPTANCE_MISSING"), true);
 });
 
+Deno.test("Safe execution rejects a receipt bound to a different signed agreement hash", async () => {
+  const data = await snapshotWithSignedAgreements();
+  data.delivery_receipt = {
+    ...data.delivery_receipt,
+    terms_hash: "f".repeat(64),
+  };
+  const result = await loadSafeExecutionDatabaseSnapshot(client(data), dealId);
+  assertEquals(result.blockers.includes("BUYER_DELIVERY_ACCEPTANCE_MISSING"), true);
+});
+
 Deno.test("snapshot records dispute, payment, delivery, and wallet blockers", async () => {
   const result = await loadSafeExecutionDatabaseSnapshot(client({
     ...snapshot,
