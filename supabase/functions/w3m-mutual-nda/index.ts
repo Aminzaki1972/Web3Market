@@ -3,7 +3,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { verifyMessage } from "npm:ethers@6.15.0";
 
 const DOCUMENT_VERSION = "1.0";
-const DOCUMENT_HASH = "c81c2610ce6bf00bb4cce12515abdc07ec36afacc59e822f64592b03a1cb4cf1";
+const DOCUMENT_HASH = "c4b3f35d782d04382b7d1f97cf462d1afefe97671bdcc08f5f64d3f5b77d347e";
 const ALLOWED_ORIGINS = new Set(["https://web3market.xyz", "https://www.web3market.xyz"]);
 const cors = (origin: string) => ({
   "Access-Control-Allow-Origin": origin,
