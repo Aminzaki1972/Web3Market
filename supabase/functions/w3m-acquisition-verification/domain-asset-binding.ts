@@ -46,7 +46,7 @@ export interface DomainRegistrarPolicyInput {
 }
 
 export interface DomainRegistrarPolicyDecision {
-  status: "READ_ONLY_EVIDENCE_ELIGIBLE" | "REVIEW_REQUIRED";
+  status: "REVIEW_REQUIRED";
   providerId: RegistrarProviderId;
   integrationStatus: string;
   policyScope: RegistrarPolicyScope;
@@ -72,27 +72,19 @@ export function evaluateDomainRegistrarPolicy(
   // Candidate mapping is diagnostic only; the trusted proof gate below remains closed.
   const providerId = resolveRegistrarProviderCandidate(input.registrarName);
   const profile = getRegistrarIntegrationProfile(providerId);
+  // A caller-supplied boolean is not proof that a TLD policy was verified.
+  // Until a server-issued registry-policy snapshot exists, ccTLD policy stays unresolved.
   const policyScope = resolveRegistrarPolicyScope({
     tldCategory: input.tldCategory,
-    registryPolicyVerified: input.registryPolicyVerified,
+    registryPolicyVerified: false,
   });
 
-  // Fail closed until a real server-issued authoritative identity proof exists.
-  const trustedIdentityProofAvailable = false;
-  const eligible = trustedIdentityProofAvailable &&
-    providerId !== "unknown" &&
-    providerId === input.expectedProviderId &&
-    profile.integrationStatus === "READ_ONLY_VERIFIED" &&
-    policyScope !== "UNRESOLVED";
-
   return {
-    status: eligible ? "READ_ONLY_EVIDENCE_ELIGIBLE" : "REVIEW_REQUIRED",
+    status: "REVIEW_REQUIRED",
     providerId,
     integrationStatus: profile.integrationStatus,
     policyScope,
     identityProofStatus: "MISSING_TRUSTED_PROOF",
-    reason: eligible
-      ? "Registrar identity and TLD policy are resolved for read-only evidence collection only."
-      : "A caller-supplied identity label or IANA ID is not an authoritative proof; domain acquisition remains review-required until a trusted server-side lookup verifies the exact FQDN and registrar identity.",
+    reason: "Registrar identity and TLD policy have no trusted server-issued proof; caller labels, IANA IDs, and booleans are ignored. Domain acquisition remains review-required.",
   };
 }
