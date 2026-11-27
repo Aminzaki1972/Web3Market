@@ -54,5 +54,5 @@ python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
 
 - Wake is pinned to 4.21.0 for reproducibility; update only with fixture regression evidence and parser compatibility review.
 - Wake detections marked `suppressed` are excluded. Every remaining Wake detection stays unconfirmed and requires the existing AI/human triage path.
-- A Wake compile failure or missing `.wake/detections.json` fails the static-analysis stage; it is never represented as a clean scan.
+- Wake has an 8-minute execution budget. A Wake timeout, non-success exit, missing/invalid JSON, or malformed detection payload is recorded as `timed_out` or `failed`; the valid Slither candidates are still published as a degraded-coverage report. Wake candidates are accepted only when Wake completed and its structured payload passed normalization.
 - Wake runs on the same credential-free, immutable public source snapshot as Slither. The scanner does not execute repository scripts or install target dependencies.
