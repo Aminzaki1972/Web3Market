@@ -263,6 +263,27 @@ Deno.test("portfolio passes only when every mandatory signed asset reaches buyer
   assertEquals(incomplete.decision.buyerVerifiedAssetCount, 1);
 });
 
+Deno.test("mandatory DOMAIN asset remains review-required until transfer route is part of signed terms", () => {
+  const manifest = canonicalizeSignedAssetManifest({
+    schemaVersion: 1,
+    assets: [asset({
+      assetId: "domain-primary",
+      kind: "DOMAIN",
+      provider: "nicenic",
+      providerAssetRef: "example.com",
+    })],
+  }, parties);
+  const result = evaluateSignedAssetManifestPortfolio({
+    manifest,
+    dealId: "deal-1",
+    projectId: "project-1",
+    events: transferEvents("domain-primary", "nicenic"),
+    now: "2026-11-26T11:00:00.000Z",
+  });
+  assertEquals(result.decision.status, "REVIEW_REQUIRED");
+  assertEquals(result.decision.reviewAssetIds, ["domain-primary"]);
+});
+
 Deno.test("portfolio does not treat transfer confirmation as buyer ownership", () => {
   const manifest = canonicalizeSignedAssetManifest({
     schemaVersion: 1, assets: [asset()],
