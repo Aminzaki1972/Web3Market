@@ -70,6 +70,16 @@ Deno.test("both payment entrypoints fail closed until the exact current APA is s
   if (manualGate < 0 || manualReceipt < 0 || manualGate > manualReceipt) {
     throw new Error("Manual payment verification must check the current APA before accepting a receipt");
   }
+  const monitorGate = monitorPayment.indexOf("w3m_read_deal_payment_agreement_gate");
+  const monitorScan = monitorPayment.indexOf("scanTransferLogs(");
+  if (monitorGate < 0 || monitorScan < 0 || monitorGate > monitorScan) {
+    throw new Error("Automatic payment monitoring must check the current APA before scanning for funding");
+  }
+  const checkoutGate = checkoutPayment.indexOf("latestGate.ready!==true");
+  const checkoutSend = checkoutPayment.indexOf("eth_sendTransaction");
+  if (checkoutGate < 0 || checkoutSend < 0 || checkoutGate > checkoutSend) {
+    throw new Error("Checkout must recheck the signed APA before opening the wallet transaction");
+  }
 });
 
 Deno.test("automatic payment monitor checks BNB chain identity before scanning", () => {
