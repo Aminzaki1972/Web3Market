@@ -44,7 +44,7 @@ Deno.serve(async (request) => {
     readManifest: async ({ dealId, actorId }) => {
       const { data: deal, error: dealError } = await supabase
         .from("deals")
-        .select("buyer_id,seller_id,payment_status,payment_tx_hash,delivery_status,buyer_approved_at")
+        .select("buyer_id,seller_id,payment_status,payment_tx_hash,delivery_status,buyer_approved_at,dispute_status")
         .eq("id", dealId).maybeSingle();
       if (dealError || !deal) throw new Error("Deal not found.");
       const isParty = actorId === deal.buyer_id || actorId === deal.seller_id;
@@ -134,6 +134,7 @@ Deno.serve(async (request) => {
         paymentTxHash: deal.payment_tx_hash,
         deliveryAccepted: deal.delivery_status === "accepted" && Boolean(deal.buyer_approved_at),
         deliveryAcceptedAt: deal.buyer_approved_at,
+        disputeStatus: deal.dispute_status,
         termsVersion: terms?.terms_version ?? null,
         termsHash: terms?.terms_hash ?? null,
         reportMatchesCurrentAgreement,
