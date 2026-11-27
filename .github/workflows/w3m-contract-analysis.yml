@@ -394,8 +394,40 @@ jobs:
         run: |
           set -uo pipefail
           cd "$GITHUB_WORKSPACE/target"
+          mapfile -t WAKE_PATHS < <(python3 - "$GITHUB_WORKSPACE/target" <<'PY'
+          import os, sys, tomllib
+          root = os.path.realpath(sys.argv[1])
+          config_path = os.path.join(root, "foundry.toml")
+          if os.path.isfile(config_path):
+              with open(config_path, "rb") as handle:
+                  config = tomllib.load(handle)
+              profile = config.get("profile", {}).get("default", {})
+              source_roots = profile.get("src", config.get("src", "src"))
+              if isinstance(source_roots, str):
+                  source_roots = [source_roots]
+              if not isinstance(source_roots, list) or not source_roots:
+                  raise SystemExit("Foundry src must be a non-empty path or list of paths.")
+              roots = []
+              for item in source_roots:
+                  path = os.path.realpath(os.path.join(root, item))
+                  if os.path.commonpath([root, path]) != root:
+                      raise SystemExit(f"Foundry source path escapes repository root: {item}")
+                  if os.path.isdir(path):
+                      roots.append(path)
+              if not roots:
+                  raise SystemExit("No configured Foundry source directories were found.")
+          else:
+              roots = [root]
+          for path in sorted(set(roots)):
+              print(os.path.relpath(path, root))
+          PY
+          )
+          if [ "${#WAKE_PATHS[@]}" -eq 0 ]; then
+            echo "No configured Solidity source roots were available for Wake."
+            exit 1
+          fi
           set +e
-          $RUNNER_TEMP/wake-venv/bin/wake detect --export json all . > "$GITHUB_WORKSPACE/wake.stdout.log" 2> "$GITHUB_WORKSPACE/wake.stderr.log"
+          $RUNNER_TEMP/wake-venv/bin/wake detect --export json all "${WAKE_PATHS[@]}" > "$GITHUB_WORKSPACE/wake.stdout.log" 2> "$GITHUB_WORKSPACE/wake.stderr.log"
           CODE=$?
           set -e
           echo "Wake process exit: $CODE"
