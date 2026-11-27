@@ -22,7 +22,7 @@ Deno.test("NiceNIC exposes only currently implemented read-only capabilities", (
   if (profile.integrationStatus !== "READ_ONLY_VERIFIED" ||
       !evaluateRegistrarCapability("nicenic", "readDomainDetails").allowed ||
       !evaluateRegistrarCapability("nicenic", "readAccountMembership").allowed ||
-      !evaluateRegistrarCapability("nicenic", "verifyBuyerControl").allowed ||
+      evaluateRegistrarCapability("nicenic", "verifyBuyerControl").allowed ||
       evaluateRegistrarCapability("nicenic", "requestInterRegistrarTransfer").allowed ||
       evaluateRegistrarCapability("nicenic", "confirmInterRegistrarTransfer").allowed ||
       evaluateRegistrarCapability("nicenic", "changeRegistrant").allowed ||
