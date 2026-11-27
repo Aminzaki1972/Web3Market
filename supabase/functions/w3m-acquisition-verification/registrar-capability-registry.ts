@@ -68,7 +68,7 @@ const PROFILES: Record<Exclude<RegistrarProviderId, "unknown">, RegistrarIntegra
       requestInterRegistrarTransfer: false,
       confirmInterRegistrarTransfer: false,
       changeRegistrant: false,
-      verifyBuyerControl: true,
+      verifyBuyerControl: false,
       updateNameservers: false,
     },
     notes: [
