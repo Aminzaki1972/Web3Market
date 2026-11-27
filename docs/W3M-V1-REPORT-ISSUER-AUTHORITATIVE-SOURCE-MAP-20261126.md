@@ -142,3 +142,17 @@ A code-level review of the current isolated branch confirms the signed-manifest 
 **Release gate:** do not expose or deploy a report-issuance endpoint, do not issue a settlement-candidate PASS, and do not connect this result to Safe preparation until the server-only composition exists and has integration tests proving: request body accepts only `deal_id`; all evidence is freshly fetched by trusted adapters; every mandatory signed asset receives seller-control, transfer, and buyer-control proof; payment is independently re-verified on canonical BNB Chain; disputes and signed terms are reloaded; signer custody is protected; the exact persisted report is reloaded and verified; and every failure returns a non-PASS/blocking result.
 
 This review is documentation-only. It does not change provider permissions, deploy functions, apply migrations, write production data, operate registrars, sign, or move funds.
+
+### Server evidence composer boundary — 2026-11-27
+
+Added `server-evidence-composer.ts` with a narrow server-only contract and regression tests:
+
+- The composer receives the source snapshot loaded by the service-role reader and a server-injected provider adapter dispatcher. It has no HTTP request or browser payload input.
+- Every mandatory signed asset must return exactly four fresh, strictly ordered events: seller control, transfer requested, transfer confirmed, and buyer control.
+- Every event is checked against the signed asset/deal/project/provider binding, exact seller/buyer identities, authoritative flag, unique identifiers, SHA-256 proof, monotonic observation times, and a still-valid expiry.
+- Missing adapter, missing event, stale event, cross-deal event, forged party identity, or incomplete sequence throws and cannot produce a PASS portfolio.
+- Tests cover a valid sequence and fail-closed cases for missing dependencies, incomplete sequence, stale evidence, wrong deal, wrong party, non-authoritative event, and out-of-order events.
+
+The isolated workflow now type-checks and runs these tests. The latest commit is `e77e0461ca37d0a53aa39ee59e82661f07156ce6`.
+
+**Important remaining integration gate:** this is a composition boundary, not a deployed issuer. It is not yet wired to concrete GitHub/NiceNIC transfer adapters, the BNB receipt verifier, server-loaded base evidence, dispute revalidation, protected signing, and report persistence. Until a dedicated server Edge Function composes those sources and tests the full request-to-persisted-report path, this helper alone must not be treated as production-ready or as permission to settle.
