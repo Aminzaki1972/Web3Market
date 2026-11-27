@@ -49,10 +49,10 @@ begin
       (v_seller,'0x4444444444444444444444444444444444444444',true,now());
   insert into public.deals(
     id,project_id,buyer_id,seller_id,amount,currency,expected_amount,
-    payment_status,delivery_status,chain_id,safe_address,token_contract,token_symbol
+    payment_status,delivery_status,dispute_status,chain_id,safe_address,token_contract,token_symbol
   ) values (
     v_deal,v_project,v_buyer,v_seller,100,'USDT',100,
-    'pending','accepted',56,
+    'pending','accepted','none',56,
     '0x2222222222222222222222222222222222222222',
     '0x3333333333333333333333333333333333333333','USDT'
   );
@@ -359,7 +359,7 @@ begin
   ) values (
     '86000000-0000-4000-8000-000000000006','OWNERSHIP_CONTROL',
     'github-record','provider-v1',repeat('1',64),'PASS',true,
-    (now()-interval '5 minutes')::text,(now()+interval '1 day')::text,
+    now()-interval '5 minutes',now()+interval '1 day',
     jsonb_build_object(
       'assetId','repo-main','assetKind','GITHUB_REPOSITORY','provider','github',
       'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
@@ -379,7 +379,7 @@ begin
   ) values (
     '86000000-0000-4000-8000-000000000006','ASSET_TRANSFER',
     'github-record','provider-v1',repeat('f',64),'PASS',true,
-    (now()-interval '2 minutes')::text,(now()+interval '1 day')::text,
+    now()-interval '2 minutes',now()+interval '1 day',
     jsonb_build_object(
       'assetId','repo-main','assetKind','GITHUB_REPOSITORY','provider','github',
       'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
