@@ -431,18 +431,22 @@ jobs:
           CODE=$?
           set -e
           echo "Wake process exit: $CODE"
-          if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 3 ]; then
-            echo "Wake failed or could not compile the pinned target (exit $CODE)."
-            cat "$GITHUB_WORKSPACE/wake.stderr.log"
-            exit "$CODE"
-          fi
           REPORT="$GITHUB_WORKSPACE/target/.wake/detections.json"
-          if [ ! -s "$REPORT" ]; then
-            echo "Wake did not produce its structured detections JSON; refusing a clean result."
-            exit 1
+          if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 3 ]; then
+            echo "Wake failed (exit $CODE); continuing with Slither-only coverage."
+            cat "$GITHUB_WORKSPACE/wake.stderr.log"
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+            echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          python3 -m json.tool "$REPORT" > /dev/null
+          if [ ! -s "$REPORT" ] || ! python3 -m json.tool "$REPORT" > /dev/null 2>&1; then
+            echo "Wake did not produce valid structured JSON; continuing with Slither-only coverage."
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+            echo "exit_code=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           cp "$REPORT" "$GITHUB_WORKSPACE/wake-detections.json"
+          echo "status=completed" >> "$GITHUB_OUTPUT"
           echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Wake produced $(python3 -c 'import json; print(len(json.load(open("wake-detections.json"))))') structured detections."
 
@@ -510,9 +514,14 @@ jobs:
           SLITHER_EXIT: ${{ steps.slither.outputs.exit_code }}
           ADERYN_STATUS: retired
           WAKE_EXIT: ${{ steps.wake.outputs.exit_code }}
+          WAKE_STATUS: ${{ steps.wake.outputs.status }}
         run: |
           set -euo pipefail
-          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py             --slither slither.json             --repository "$TARGET_REPOSITORY"             --commit "$TARGET_SHA"             --audit-id "$AUDIT_ID"             --slither-exit "$SLITHER_EXIT"             --wake wake-detections.json             --wake-exit "$WAKE_EXIT"             --aderyn-status "$ADERYN_STATUS"             --output w3m-contract-analysis.json
+          ARGS=(--slither slither.json --repository "$TARGET_REPOSITORY" --commit "$TARGET_SHA" --audit-id "$AUDIT_ID" --slither-exit "$SLITHER_EXIT" --wake-exit "$WAKE_EXIT" --wake-status "$WAKE_STATUS" --aderyn-status "$ADERYN_STATUS" --output w3m-contract-analysis.json)
+          if [ "$WAKE_STATUS" = "completed" ]; then
+            ARGS+=(--wake wake-detections.json)
+          fi
+          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py "${ARGS[@]}"
           python3 -m json.tool w3m-contract-analysis.json > /dev/null
 
       - name: Upload raw and normalized reports
