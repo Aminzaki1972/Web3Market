@@ -3,6 +3,7 @@
 // reveal credentials, request authorization codes, change registrants, or transfer domains.
 
 export const W3M_REGISTRAR_REGISTRY_VERSION = "w3m-registrar-capability-registry-1.0.0";
+export const NICENIC_PROVIDER_ID = "nicenic" as const;
 
 export type RegistrarProviderId =
   | "nicenic"
