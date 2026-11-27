@@ -81,6 +81,7 @@
   const providers = [
     ["github", "GitHub"], ["nicenic", "NiceNIC"], ["cloudflare", "Cloudflare"],
     ["namecheap", "Namecheap"], ["godaddy", "GoDaddy"], ["porkbun", "Porkbun"],
+    ["dynadot", "Dynadot"], ["namecom", "Name.com"],
     ["aws", "AWS"], ["vercel", "Vercel"], ["netlify", "Netlify"], ["bnb-chain", "BNB Chain"],
   ];
 
