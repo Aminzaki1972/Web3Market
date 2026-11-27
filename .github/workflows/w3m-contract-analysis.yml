@@ -182,6 +182,12 @@ jobs:
           command -v solc-select
           # The fixture selects 0.8.20 separately. Target compilers are selected per source file below.
 
+      - name: Set up Python for Wake
+        if: steps.source.outputs.has_solidity == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Install pinned Wake detector
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
