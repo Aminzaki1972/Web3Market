@@ -256,7 +256,7 @@ def main() -> None:
     parser.add_argument("--aderyn", default=None)
     parser.add_argument("--wake", default=None)
     parser.add_argument("--wake-exit", type=int, default=0)
-    parser.add_argument("--wake-status", choices=("completed", "failed"), default="completed")
+    parser.add_argument("--wake-status", choices=("completed", "failed", "skipped", "timed_out"), default="completed")
     parser.add_argument("--repository", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--audit-id", default=None)
@@ -266,14 +266,25 @@ def main() -> None:
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
-    if args.wake is None and args.wake_status != "failed":
-        parser.error("--wake is required unless --wake-status is failed")
+    if args.wake is None and args.wake_status == "completed":
+        parser.error("--wake is required when --wake-status is completed")
     if args.aderyn is None and args.aderyn_status != "retired":
         parser.error("--aderyn is required unless --aderyn-status is retired")
     slither_data = read_json(args.slither)
     aderyn_data = read_json(args.aderyn) if args.aderyn else {}
-    wake_data = read_json(args.wake) if args.wake else []
-    findings = normalize_slither(slither_data) + normalize_wake(wake_data) + normalize_aderyn(aderyn_data)
+    wake_findings: list[dict[str, Any]] = []
+    if args.wake_status == "completed" and args.wake:
+        try:
+            wake_data = read_json(args.wake)
+            wake_findings = normalize_wake(wake_data)
+        except (OSError, json.JSONDecodeError, ValueError, TypeError) as exc:
+            # Reject the entire optional Wake payload, but preserve valid Slither output.
+            args.wake_status = "failed"
+            if args.wake_exit in (0, 3):
+                args.wake_exit = 1
+            import sys
+            print(f"Wake report rejected; continuing with Slither-only candidates: {exc}", file=sys.stderr)
+    findings = normalize_slither(slither_data) + wake_findings + normalize_aderyn(aderyn_data)
     # Put the most actionable candidates first so downstream AI prompts and
     # bounded database persistence do not get crowded out by informational noise.
     findings = prioritize_findings(findings)
