@@ -46,6 +46,8 @@ const manualPaymentUrl = new URL("../verify-deal-payment/index.ts", import.meta.
 const monitorPaymentUrl = new URL("../deal-payment-monitor/index.ts", import.meta.url);
 const manualPayment = await Deno.readTextFile(manualPaymentUrl);
 const monitorPayment = await Deno.readTextFile(monitorPaymentUrl);
+const checkoutUrl = new URL("../../../js/deal-checkout.js", import.meta.url);
+const checkoutPayment = await Deno.readTextFile(checkoutUrl);
 
 Deno.test("manual and automatic payment paths share strict receipt verification and atomic finalization", () => {
   for (const [label, source] of [["manual verifier", manualPayment], ["automatic monitor", monitorPayment]] as const) {
@@ -54,6 +56,19 @@ Deno.test("manual and automatic payment paths share strict receipt verification 
     requireText(source, /finalizeVerifiedDealPayment\(/, label + " atomic payment finalization RPC");
     requireText(source, /readCanonicalBnbSafeConfigurationFacts\(/, label + " canonical 2-of-3 Safe configuration");
     forbidText(source, /from\(["']blockchain_transactions["']\)\.(insert|update|upsert|delete)\s*\(/, label + " direct blockchain transaction table writes");
+  }
+});
+
+Deno.test("both payment entrypoints fail closed until the exact current APA is signed by both parties", () => {
+  requireText(checkoutPayment, /mode:'payment_gate'/, "checkout reads the server-side agreement gate before showing payment");
+  requireText(checkoutPayment, /latestGate\.ready!==true/, "checkout rechecks agreement immediately before wallet interaction");
+  requireText(manualPayment, /w3m_read_deal_payment_agreement_gate/, "manual payment verifier reloads current signed APA state");
+  requireText(monitorPayment, /w3m_read_deal_payment_agreement_gate/, "automatic payment monitor reloads current signed APA state");
+  requireText(monitorPayment, /skipped:"agreement_not_ready"/, "automatic payment scan is skipped until the APA gate is ready");
+  const manualGate = manualPayment.indexOf("w3m_read_deal_payment_agreement_gate");
+  const manualReceipt = manualPayment.indexOf("verifyBnbDealPaymentReceipt(");
+  if (manualGate < 0 || manualReceipt < 0 || manualGate > manualReceipt) {
+    throw new Error("Manual payment verification must check the current APA before accepting a receipt");
   }
 });
 
