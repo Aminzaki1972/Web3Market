@@ -254,5 +254,18 @@ export function evaluateSignedAssetManifestPortfolio(input: {
   }
   const states = definitions.map((definition) => byId.get(definition.assetId)!);
   const decision = evaluateAssetPortfolio(states);
+
+  // Schema v1 binds the exact FQDN and registrar provider, but does not yet
+  // bind the agreed transfer route (registrant change vs inter-registrar move)
+  // or the registry-specific policy snapshot. A DOMAIN asset therefore stays
+  // REVIEW_REQUIRED even if generic transfer events appear complete.
+  const domainRouteNotSigned = input.manifest.assets
+    .filter((asset) => asset.kind === "DOMAIN" && asset.mandatory)
+    .map((asset) => asset.assetId);
+  if (domainRouteNotSigned.length > 0) {
+    decision.status = "REVIEW_REQUIRED";
+    decision.reviewAssetIds = [...new Set([...decision.reviewAssetIds, ...domainRouteNotSigned])];
+    decision.pendingAssetIds = decision.pendingAssetIds.filter((assetId) => !domainRouteNotSigned.includes(assetId));
+  }
   return { decision, states };
 }
