@@ -265,7 +265,7 @@ jobs:
             echo "Wake fixture smoke test did not produce valid structured JSON."
             exit 1
           fi
-          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py \
+          python3 "$GITHUB_WORKSPACE/w3m-tools/scripts/w3m-contract-analysis/normalize.py" \
             --slither "$GITHUB_WORKSPACE/smoke-slither.json" \
             --wake "$REPORT" \
             --wake-exit "$CODE" \
