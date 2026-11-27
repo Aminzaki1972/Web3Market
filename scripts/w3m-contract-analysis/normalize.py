@@ -132,16 +132,20 @@ def normalize_slither(data: Any) -> list[dict[str, Any]]:
 def normalize_wake(data: Any) -> list[dict[str, Any]]:
     """Normalize Wake 4.x JSON detections; suppressed findings are never candidates."""
     if not isinstance(data, list):
-        return []
+        raise ValueError("Wake detections JSON must be an array.")
     findings: list[dict[str, Any]] = []
     seen: set[str] = set()
     for row in data:
-        if not isinstance(row, dict) or row.get("suppressed") is True:
+        if not isinstance(row, dict):
+            raise ValueError("Wake detections JSON contains a non-object entry.")
+        if row.get("suppressed") is True:
             continue
         detection = row.get("detection")
-        detection = detection if isinstance(detection, dict) else {}
+        if not isinstance(detection, dict):
+            raise ValueError("Wake detection is missing its structured detection object.")
         location = detection.get("location")
-        location = location if isinstance(location, dict) else {}
+        if not isinstance(location, dict):
+            raise ValueError("Wake detection is missing its structured source location.")
         file_path = first_text(location, ("relative_path", "path"))
         title = first_text(row, ("detector_name",)) or "Wake detector"
         message = first_text(detection, ("message",)) or title
