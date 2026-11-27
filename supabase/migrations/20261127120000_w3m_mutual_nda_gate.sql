@@ -245,7 +245,7 @@ as $$
         )
       )
   );
-$;
+$$;
 
 -- Return only the pre-room offer summary to participants. Sensitive settlement
 -- fields remain null until both parties have signed the NDA.
@@ -255,7 +255,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_actor uuid := auth.uid();
   v_result jsonb;
@@ -285,7 +285,7 @@ begin
 
   return v_result;
 end;
-$;
+$$;
 
 revoke all on function public.w3m_nda_accept_offer(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.w3m_nda_record_signature(uuid,uuid,text,text,text,text,text,text,text,timestamptz) from public, anon, authenticated;
@@ -358,7 +358,7 @@ returns public.deal_disputes
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_actor_id uuid := auth.uid();
   v_deal public.deals%rowtype;
