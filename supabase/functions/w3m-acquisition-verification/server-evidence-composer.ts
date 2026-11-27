@@ -117,6 +117,13 @@ export async function composeW3MServerVerifiedAssetEvidence(input: {
   if (mandatory.length === 0) {
     throw new Error("The signed Asset Manifest contains no mandatory assets.");
   }
+  const domainAssets = mandatory.filter((item) => item.kind === "DOMAIN");
+  if (domainAssets.length > 0) {
+    throw new Error(
+      "Mandatory domain assets remain REVIEW_REQUIRED until the signed manifest binds the transfer route and registry-policy snapshot: " +
+      domainAssets.map((item) => item.assetId).join(","),
+    );
+  }
 
   const events: AssetTransferEvent[] = [];
   for (const definition of mandatory) {
