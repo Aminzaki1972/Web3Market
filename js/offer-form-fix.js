@@ -29,11 +29,20 @@
    if(role!=='buyer')throw new Error('A Buyer account is required to make an offer.');
    const amount=Number(form.elements.amount.value);
    if(!Number.isFinite(amount)||amount<=0)throw new Error('Enter a valid amount.');
-   // One active deal per buyer/project: reuse the existing Deal Room rather than inserting duplicates.
-   const existing=await client.from('deals').select('id,status').eq('project_id',p.id).eq('buyer_id',user.id).in('status',['pending','accepted','funded','in_progress','disputed']).order('created_at',{ascending:false}).limit(1).maybeSingle();
+   const message=String(form.elements.message.value||'').trim();
+   // The preview RPC supports duplicate detection without exposing the full deals row.
+   const existing=await client.rpc('w3m_nda_list_offer_previews',{p_project_id:p.id});
    if(existing.error)throw existing.error;
-   if(existing.data){
-    if(out)out.innerHTML='You already have an active offer for this project. <a href="nda.html?deal='+encodeURIComponent(existing.data.id)+'">Open NDA document →</a>';
+   const active=(Array.isArray(existing.data)?existing.data:[]).find(x=>String(x.buyer_id)===String(user.id)&&['pending','accepted','funded','in_progress','disputed'].includes(String(x.status||'').toLowerCase()));
+   if(active){
+    const target=active.nda_unlocked?'deal-room.html':'nda.html';
+    if(out)out.innerHTML='You already have an active offer for this project. <a href="'+target+'?deal='+encodeURIComponent(active.id)+'">Continue your offer →</a>';
+    return;
+   }
+   const {data:deal,error:de}=await client.from('deals').insert({project_id:p.id,buyer_id:user.id,seller_id:p.owner_id,amount,currency:p.currency||'USD',status:'pending',nda_required:true,offer_message:message||null}).select('id').single();
+   if(de)throw de;
+   created=true;
+   if(out)out.innerHTML='You already have an active offer for this project. <a href="nda.html?deal='+encodeURIComponent(existing.data.id)+'">Open NDA document →</a>';
     return;
    }
    const message=String(form.elements.message.value||'').trim();
