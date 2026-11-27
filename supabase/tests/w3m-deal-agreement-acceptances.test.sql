@@ -291,7 +291,10 @@ begin
     raise exception 'Payment agreement gate did not unlock after both parties signed current terms';
   end if;
 
-  update public.deals set payment_status='confirmed' where id=v_deal;
+  update public.deals
+     set payment_status='confirmed',
+         payment_tx_hash='0x' || repeat('9',64)
+   where id=v_deal;
   if (select payment_status from public.deals where id=v_deal) <> 'confirmed' then
     raise exception 'Payment was not allowed after both current APA signatures were verified';
   end if;
