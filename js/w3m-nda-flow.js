@@ -5,7 +5,7 @@
  if(!panel)return;
  const params=new URLSearchParams(location.search);
  const dealId=params.get("deal");
- const hash="c81c2610ce6bf00bb4cce12515abdc07ec36afacc59e822f64592b03a1cb4cf1";
+ const hash="c4b3f35d782d04382b7d1f97cf462d1afefe97671bdcc08f5f64d3f5b77d347e";
  const version="1.0";
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const say=(message,kind="info")=>{const el=$("ndaFlowStatus");if(el){el.textContent=message;el.dataset.kind=kind}};
