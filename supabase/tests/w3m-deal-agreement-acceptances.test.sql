@@ -40,6 +40,7 @@ declare
   v_version_id uuid;
   v_snapshot jsonb;
   v_context jsonb;
+  v_delivery_snapshot jsonb;
 begin
   insert into public.projects(id,owner_id,status,github_url)
     values (v_project,v_seller,'active','https://github.com/Aminzaki1972/Web3Market');
@@ -428,6 +429,14 @@ begin
   if coalesce((v_context->>'idempotent')::boolean,false) is not true then
     raise exception 'Exact buyer asset-delivery receipt replay was not idempotent';
   end if;
+  v_delivery_snapshot := public.w3m_read_deal_delivery_receipt_binding(v_deal);
+  if coalesce((v_delivery_snapshot->>'ready')::boolean,false) is not true
+     or v_delivery_snapshot->>'deal_id' <> v_deal::text
+     or v_delivery_snapshot->>'buyer_id' <> v_buyer::text
+     or v_delivery_snapshot->>'terms_hash' <> v_hash
+     or v_delivery_snapshot->>'report_id' <> '86000000-0000-4000-8000-000000000006' then
+    raise exception 'Safe settlement snapshot did not verify the immutable buyer receipt against current terms and PASS report';
+  end if;
   begin
     update public.deals set buyer_approved_at=now()+interval '1 second' where id=v_deal;
     raise exception 'Delivery acceptance timestamp was changed without a matching immutable receipt';
@@ -696,6 +705,11 @@ begin
      or has_function_privilege('authenticated','public.w3m_accept_deal_asset_delivery(uuid,uuid)','EXECUTE')
      or not has_function_privilege('service_role','public.w3m_accept_deal_asset_delivery(uuid,uuid)','EXECUTE') then
     raise exception 'Buyer delivery receipt RPC is not service-role-only';
+  end if;
+  if has_function_privilege('anon','public.w3m_read_deal_delivery_receipt_binding(uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.w3m_read_deal_delivery_receipt_binding(uuid)','EXECUTE')
+     or not has_function_privilege('service_role','public.w3m_read_deal_delivery_receipt_binding(uuid)','EXECUTE') then
+    raise exception 'Buyer delivery receipt snapshot RPC is not service-role-only';
   end if;
 end;
 $test$;
