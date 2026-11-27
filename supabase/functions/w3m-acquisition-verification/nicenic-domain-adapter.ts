@@ -35,7 +35,6 @@ export interface NiceNicDomainMembership {
 
 export interface NiceNicDomainOwnershipResult {
   status:
-    | "SELLER_CONTROL_VERIFIED"
     | "DOMAIN_NOT_IN_ACCOUNT"
     | "DOMAIN_INACTIVE"
     | "REGISTRANT_IDENTITY_UNVERIFIED"
@@ -283,7 +282,12 @@ export function verifyNiceNicSellerControl(
 
 // This event proves seller control only when a trusted server-side identity
 // verifier has matched the registrant to the seller. It does not alter the domain.
-export async function createNiceNicSellerControlEvent(input: {
+/**
+ * Deliberately disabled: NiceNIC account membership and caller-provided booleans
+ * are not independently verifiable registrant identity evidence. Keep the
+ * adapter read-only until a trusted server-side identity proof verifier exists.
+ */
+export async function createNiceNicSellerControlEvent(_input: {
   snapshot: NiceNicDomainSnapshot;
   expectedDomain: string;
   expectedSellerAccountUsername: string;
@@ -296,69 +300,17 @@ export async function createNiceNicSellerControlEvent(input: {
   registrantVerificationRecordId: string;
   now: string;
 }): Promise<AssetTransferEvent> {
-  const result = verifyNiceNicSellerControl(
-    input.snapshot,
-    { domain: input.expectedDomain, sellerAccountUsername: input.expectedSellerAccountUsername },
-    input.registrantIdentityMatched,
-  );
-  const observedMs = Date.parse(input.now);
-  if (result.status !== "SELLER_CONTROL_VERIFIED" ||
-      input.snapshot.observedAt !== input.now ||
-      input.snapshot.domain !== normalizeDomain(input.expectedDomain) ||
-      input.snapshot.accountUsername !== input.expectedSellerAccountUsername ||
-      !Number.isFinite(observedMs) || !nonEmpty(input.dealId) ||
-      !nonEmpty(input.projectId) || !nonEmpty(input.assetId) ||
-      !nonEmpty(input.sellerIdentity) || !nonEmpty(input.buyerIdentity) ||
-      !nonEmpty(input.registrantVerificationRecordId) ||
-      input.sellerIdentity === input.buyerIdentity) {
-    throw new NiceNicAdapterError("NiceNIC seller-control event requires a fresh account read and verified registrant identity.");
-  }
-
-  const proof = {
-    schema: "w3m-nicenic-domain-control-v1",
-    domain: input.snapshot.domain,
-    accountUsername: input.snapshot.accountUsername,
-    expectedSellerAccountUsername: input.expectedSellerAccountUsername,
-    status: input.snapshot.status,
-    hold: input.snapshot.hold,
-    createdDate: input.snapshot.createdDate,
-    expiredDate: input.snapshot.expiredDate,
-    nameservers: input.snapshot.nameservers,
-    accountHasDomain: input.snapshot.accountHasDomain,
-    registrantIdentityMatched: true,
-    registrantVerificationRecordId: input.registrantVerificationRecordId,
-    dealId: input.dealId,
-    projectId: input.projectId,
-    assetId: input.assetId,
-  };
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(proof)));
-  const proofHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const version = `${input.snapshot.accountUsername}:${input.snapshot.expiredDate ?? "unknown"}:${input.snapshot.status}:${input.registrantVerificationRecordId}`;
-  const sourceEventId = `nicenic:${input.snapshot.domain}:SELLER_CONTROL_VERIFIED:${version}`;
-
-  return {
-    eventId: sourceEventId,
-    eventType: "SELLER_CONTROL_VERIFIED",
-    assetId: input.assetId,
-    dealId: input.dealId,
-    projectId: input.projectId,
-    sourceProvider: NICENIC_PROVIDER_ID,
-    sourceRecordId: input.snapshot.domain,
-    sourceVersion: version,
-    sourceEventId,
-    proofHash,
-    observedAt: input.now,
-    validUntil: new Date(observedMs + 5 * 60 * 1000).toISOString(),
-    authoritative: true,
-    currentOwnerIdentity: input.sellerIdentity,
-  };
+  throw new NiceNicAdapterError("NiceNIC seller-control evidence is disabled until trusted server-side registrant identity proof verification is integrated.");
 }
-
 
 // Confirms account-level transfer only when a complete seller-account listing no
 // longer contains the domain and a fresh buyer-account read contains it, with a
 // separately trusted registrant identity match. It does not initiate a transfer.
-export async function createNiceNicTransferConfirmedEvent(input: {
+/**
+ * Deliberately disabled: account departure/arrival is not legal registrant
+ * transfer proof. Require independent, server-issued proofs for both parties.
+ */
+export async function createNiceNicTransferConfirmedEvent(_input: {
   sellerMembership: NiceNicDomainMembership;
   buyerSnapshot: NiceNicDomainSnapshot;
   expectedDomain: string;
@@ -374,84 +326,29 @@ export async function createNiceNicTransferConfirmedEvent(input: {
   buyerRegistrantVerificationRecordId: string;
   now: string;
 }): Promise<AssetTransferEvent> {
-  // Seller/buyer account membership snapshots are not legal registrant identity proofs.
-  // Fail closed until both parties have server-issued, independently verifiable identity proofs.
-  void input;
-  throw new NiceNicAdapterError("NiceNIC transfer confirmation is disabled: trusted seller and buyer registrant identity proof verification is not integrated.");
-  const seller = input.sellerMembership;
-  const buyer = input.buyerSnapshot;
-  const observedMs = Date.parse(input.now);
-  if (
-    seller.domain !== buyer.domain ||
-    seller.domain !== normalizeDomain(input.expectedDomain) ||
-    seller.accountUsername !== input.expectedSellerAccountUsername ||
-    buyer.accountUsername !== input.expectedBuyerAccountUsername ||
-    seller.accountHasDomain ||
-    !seller.accountListComplete ||
-    !buyer.accountHasDomain ||
-    buyer.status !== "active" ||
-    buyer.hold !== false ||
-    !buyer.registrantContactPresent ||
-    !input.buyerRegistrantIdentityMatched ||
-    !nonEmpty(input.sellerRegistrantVerificationRecordId) ||
-    !nonEmpty(input.buyerRegistrantVerificationRecordId) ||
-    seller.observedAt !== input.now ||
-    buyer.observedAt !== input.now ||
-    !Number.isFinite(observedMs) ||
-    !nonEmpty(input.dealId) ||
-    !nonEmpty(input.projectId) ||
-    !nonEmpty(input.assetId) ||
-    !nonEmpty(input.sellerIdentity) ||
-    !nonEmpty(input.buyerIdentity) ||
-    input.sellerIdentity === input.buyerIdentity
-  ) {
-    throw new NiceNicAdapterError("NiceNIC transfer confirmation requires complete seller-account absence and fresh buyer-account plus registrant verification.");
-  }
-
-  const proof = {
-    schema: "w3m-nicenic-account-transfer-confirmation-v1",
-    domain: buyer.domain,
-    sellerAccountUsername: seller.accountUsername,
-    sellerAccountHasDomain: seller.accountHasDomain,
-    sellerAccountListComplete: seller.accountListComplete,
-    sellerRegistrantVerificationRecordId: input.sellerRegistrantVerificationRecordId,
-    buyerAccountUsername: buyer.accountUsername,
-    buyerAccountHasDomain: buyer.accountHasDomain,
-    buyerStatus: buyer.status,
-    buyerHold: buyer.hold,
-    buyerExpiredDate: buyer.expiredDate,
-    buyerNameservers: buyer.nameservers,
-    buyerRegistrantIdentityMatched: true,
-    buyerRegistrantVerificationRecordId: input.buyerRegistrantVerificationRecordId,
-    dealId: input.dealId,
-    projectId: input.projectId,
-    assetId: input.assetId,
-  };
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(proof)));
-  const proofHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const version = `${seller.accountUsername}:${buyer.accountUsername}:${buyer.expiredDate ?? "unknown"}:${input.sellerRegistrantVerificationRecordId}:${input.buyerRegistrantVerificationRecordId}`;
-  const sourceEventId = `nicenic:${buyer.domain}:TRANSFER_CONFIRMED:${version}`;
-
-  return {
-    eventId: sourceEventId,
-    eventType: "TRANSFER_CONFIRMED",
-    assetId: input.assetId,
-    dealId: input.dealId,
-    projectId: input.projectId,
-    sourceProvider: NICENIC_PROVIDER_ID,
-    sourceRecordId: buyer.domain,
-    sourceVersion: version,
-    sourceEventId,
-    proofHash,
-    observedAt: input.now,
-    validUntil: new Date(observedMs + 5 * 60 * 1000).toISOString(),
-    authoritative: true,
-    fromIdentity: input.sellerIdentity,
-    toIdentity: input.buyerIdentity,
-  };
+  throw new NiceNicAdapterError("NiceNIC transfer confirmation is disabled until trusted seller and buyer registrant identity proofs are integrated.");
 }
 
-export async function createNiceNicBuyerControlEvent(input: {
+/**
+ * Deliberately disabled: account membership and caller-provided booleans do not
+ * prove that the buyer is the registrant. Require a trusted server-issued proof.
+ */
+export async function createNiceNicBuyerControlEvent(_input: {
+  snapshot: NiceNicDomainSnapshot;
+  expectedDomain: string;
+  expectedBuyerAccountUsername: string;
+  dealId: string;
+  projectId: string;
+  assetId: string;
+  sellerIdentity: string;
+  buyerIdentity: string;
+  registrantIdentityMatched: boolean;
+  registrantVerificationRecordId: string;
+  now: string;
+}): Promise<AssetTransferEvent> {
+  throw new NiceNicAdapterError("NiceNIC buyer-control evidence is disabled until trusted server-side registrant identity proof verification is integrated.");
+}
+
   snapshot: NiceNicDomainSnapshot;
   expectedDomain: string;
   expectedBuyerAccountUsername: string;
