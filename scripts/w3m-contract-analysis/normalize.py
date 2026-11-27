@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize Slither and Aderyn reports without asserting that a detector is a confirmed bug."""
+"""Normalize Slither, Wake, and retired Aderyn reports as unconfirmed candidates."""
 from __future__ import annotations
 
 import argparse
@@ -128,6 +128,32 @@ def normalize_slither(data: Any) -> list[dict[str, Any]]:
     return findings
 
 
+
+def normalize_wake(data: Any) -> list[dict[str, Any]]:
+    """Normalize Wake 4.x JSON detections; suppressed findings are never candidates."""
+    if not isinstance(data, list):
+        return []
+    findings: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in data:
+        if not isinstance(row, dict) or row.get("suppressed") is True:
+            continue
+        detection = row.get("detection")
+        detection = detection if isinstance(detection, dict) else {}
+        location = detection.get("location")
+        location = location if isinstance(location, dict) else {}
+        file_path = first_text(location, ("relative_path", "path"))
+        title = first_text(row, ("detector_name",)) or "Wake detector"
+        message = first_text(detection, ("message",)) or title
+        item = make_finding("wake", title, title, message, row.get("impact"),
+                            row.get("confidence"), file_path,
+                            location.get("start_line"),
+                            location.get("end_line", location.get("start_line")))
+        if item["fingerprint"] not in seen:
+            seen.add(item["fingerprint"])
+            findings.append(item)
+    return findings
+
 def walk_objects(value: Any):
     if isinstance(value, dict):
         yield value
@@ -224,6 +250,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--slither", required=True)
     parser.add_argument("--aderyn", default=None)
+    parser.add_argument("--wake", default=None)
+    parser.add_argument("--wake-exit", type=int, default=0)
+    parser.add_argument("--wake-status", choices=("completed", "failed"), default="completed")
     parser.add_argument("--repository", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--audit-id", default=None)
@@ -233,17 +262,21 @@ def main() -> None:
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
+    if args.wake is None and args.wake_status != "failed":
+        parser.error("--wake is required unless --wake-status is failed")
     if args.aderyn is None and args.aderyn_status != "retired":
         parser.error("--aderyn is required unless --aderyn-status is retired")
     slither_data = read_json(args.slither)
     aderyn_data = read_json(args.aderyn) if args.aderyn else {}
-    findings = normalize_slither(slither_data) + normalize_aderyn(aderyn_data)
+    wake_data = read_json(args.wake) if args.wake else []
+    findings = normalize_slither(slither_data) + normalize_wake(wake_data) + normalize_aderyn(aderyn_data)
     # Put the most actionable candidates first so downstream AI prompts and
     # bounded database persistence do not get crowded out by informational noise.
     findings = prioritize_findings(findings)
     by_engine = {
         "slither": sum(1 for item in findings if item["engine"] == "slither"),
         "aderyn": sum(1 for item in findings if item["engine"] == "aderyn"),
+        "wake": sum(1 for item in findings if item["engine"] == "wake"),
     }
     # Shared file/line is a review correlation hint only, never automatic deduplication.
     groups: dict[str, list[str]] = {}
@@ -264,6 +297,7 @@ def main() -> None:
         "engines": {
             "slither": {"version": "0.11.6", "status": "completed", "process_exit_code": args.slither_exit},
             "aderyn": {"version": "retired" if args.aderyn_status == "retired" else "0.6.8", "status": args.aderyn_status, "process_exit_code": -1 if args.aderyn_status == "retired" else args.aderyn_exit},
+            "wake": {"version": "4.21.0", "status": args.wake_status, "process_exit_code": args.wake_exit},
         },
         "summary": {
             "finding_candidates": len(findings),
@@ -277,6 +311,7 @@ def main() -> None:
         "limitations": [
             "Static-analysis output is a set of candidates, not proof of exploitability.",
             "A shared file/line location is only a correlation hint; findings are not automatically merged.",
+            "Wake detections marked suppressed by Wake are excluded; remaining detections are unconfirmed candidates requiring AI or human triage.",
             "Compilation failures, missing dependencies, unsupported compiler versions, and skipped paths must be reviewed in raw logs.",
             "This workflow does not perform fuzzing, symbolic execution, deployment simulation, or formal verification.",
         ],
