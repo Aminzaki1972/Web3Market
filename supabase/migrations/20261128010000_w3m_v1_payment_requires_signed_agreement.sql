@@ -165,11 +165,15 @@ security definer
 set search_path = ''
 as $guard$
 begin
-  if new.payment_status = 'confirmed'
-     and old.payment_status is distinct from 'confirmed'
-     and not public.w3m_deal_payment_agreement_ready(new.id) then
-    raise exception 'W3M_PAYMENT_REQUIRES_BOTH_CURRENT_AGREEMENT_SIGNATURES'
-      using errcode = '23514';
+  if new.payment_status = 'confirmed' then
+    if tg_op = 'INSERT' then
+      raise exception 'W3M_PAYMENT_REQUIRES_EXISTING_DEAL_AND_BOTH_CURRENT_AGREEMENT_SIGNATURES'
+        using errcode = '23514';
+    elsif old.payment_status is distinct from 'confirmed'
+       and not public.w3m_deal_payment_agreement_ready(new.id) then
+      raise exception 'W3M_PAYMENT_REQUIRES_BOTH_CURRENT_AGREEMENT_SIGNATURES'
+        using errcode = '23514';
+    end if;
   end if;
   return new;
 end;
@@ -180,7 +184,7 @@ revoke all on function public.w3m_guard_deal_payment_requires_signed_agreement()
 
 drop trigger if exists w3m_deal_payment_requires_signed_agreement on public.deals;
 create trigger w3m_deal_payment_requires_signed_agreement
-before update of payment_status on public.deals
+before insert or update of payment_status on public.deals
 for each row execute function public.w3m_guard_deal_payment_requires_signed_agreement();
 
 commit;
