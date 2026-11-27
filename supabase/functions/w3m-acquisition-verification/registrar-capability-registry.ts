@@ -140,17 +140,25 @@ function normalizeProviderLabel(value: string): string {
 }
 
 /**
- * Resolve only an exact, known registrar label. Nameservers, DNS hosting,
- * website hosting, and seller-entered claims are not registrar identity.
+ * Map a display label to a candidate adapter for diagnostics only.
+ * This function MUST NOT be used as proof of registrar identity.
  */
-export function resolveRegistrarProvider(input: {
+export function resolveRegistrarProviderCandidate(registrarName: string): RegistrarProviderId {
+  const name = normalizeProviderLabel(registrarName);
+  return ALIASES[name] ?? "unknown";
+}
+
+/**
+ * No trusted server-side RDAP/registry proof issuer is integrated in V1 yet.
+ * Therefore untrusted inputs (including identitySource labels and IANA IDs)
+ * can never resolve an authoritative registrar provider.
+ */
+export function resolveRegistrarProvider(_input: {
   registrarName: string;
   registrarIanaId?: string | null;
   identitySource: "AUTHORITATIVE_REGISTRY" | "SELLER_DECLARATION";
 }): RegistrarProviderId {
-  if (input.identitySource !== "AUTHORITATIVE_REGISTRY") return "unknown";
-  const name = normalizeProviderLabel(input.registrarName);
-  return ALIASES[name] ?? "unknown";
+  return "unknown";
 }
 
 export function getRegistrarIntegrationProfile(
