@@ -60,6 +60,7 @@ export interface SafeExecutionSnapshotSigner {
 
 export interface SafeExecutionDatabaseSnapshot {
   deal: Record<string, unknown>;
+  deliveryReceipt: Record<string, unknown> | null;
   policy: Record<string, unknown>;
   project: Record<string, unknown>;
   buyerProfile: Record<string, unknown>;
@@ -434,6 +435,32 @@ export async function loadSafeExecutionDatabaseSnapshot(
   const disputeDecision = root.dispute_decision === null || root.dispute_decision === undefined
     ? null
     : object(root.dispute_decision, "dispute decision");
+  const deliveryReceipt = root.delivery_receipt === null || root.delivery_receipt === undefined
+    ? null
+    : object(root.delivery_receipt, "immutable buyer delivery receipt");
+  const receiptAcceptedAt = deliveryReceipt ? timestamp(deliveryReceipt.accepted_at) : null;
+  const deliveryReceiptReady = deliveryReceipt?.ready === true &&
+    deliveryReceipt.deal_id === dealId &&
+    deliveryReceipt.buyer_id === deal.buyer_id &&
+    UUID.test(String(deliveryReceipt.id ?? "")) &&
+    UUID.test(String(deliveryReceipt.terms_version_id ?? "")) &&
+    UUID.test(String(deliveryReceipt.report_id ?? "")) &&
+    /^[0-9a-f]{64}$/i.test(String(deliveryReceipt.terms_hash ?? "")) &&
+    /^[0-9a-f]{64}$/i.test(String(deliveryReceipt.asset_manifest_hash ?? "")) &&
+    /^[0-9a-f]{64}$/i.test(String(deliveryReceipt.report_hash ?? "")) &&
+    /^[0-9a-f]{64}$/i.test(String(deliveryReceipt.evidence_hash ?? "")) &&
+    Number.isSafeInteger(Number(deliveryReceipt.terms_version)) &&
+    Number(deliveryReceipt.terms_version) > 0 &&
+    Number.isSafeInteger(Number(deliveryReceipt.report_version)) &&
+    Number(deliveryReceipt.report_version) > 0 &&
+    receiptAcceptedAt !== null &&
+    receiptAcceptedAt === timestamp(deal.buyer_approved_at) &&
+    receiptAcceptedAt === timestamp(deal.delivery_accepted_at) &&
+    (!termsVersion || (
+      deliveryReceipt.terms_version_id === termsVersion.id &&
+      String(deliveryReceipt.terms_version) === termsVersion.termsVersion &&
+      deliveryReceipt.terms_hash === termsVersion.termsHash
+    ));
   const noDispute = deal.dispute_status === "none" && dispute === null && disputeDecision === null;
   const sellerWinDecisionVerified = deal.status === "disputed" &&
     deal.dispute_status === "resolved_seller" &&
@@ -461,7 +488,7 @@ export async function loadSafeExecutionDatabaseSnapshot(
   if (deal.payment_status !== "confirmed" || !HASH.test(String(deal.payment_tx_hash ?? ""))) {
     blockers.push("PAYMENT_STATE_NOT_CONFIRMED");
   }
-  if (deal.delivery_status !== "accepted" || !timestamp(deal.buyer_approved_at)) {
+  if (deal.delivery_status !== "accepted" || !deliveryReceiptReady) {
     blockers.push("BUYER_DELIVERY_ACCEPTANCE_MISSING");
   }
   if (buyerProfile.wallet_verified !== true || !ADDRESS.test(String(buyerProfile.wallet_address ?? "")) ||
@@ -484,6 +511,7 @@ export async function loadSafeExecutionDatabaseSnapshot(
 
   return {
     deal,
+    deliveryReceipt,
     policy,
     project,
     buyerProfile,
