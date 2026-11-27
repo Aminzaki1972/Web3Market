@@ -86,6 +86,10 @@ class NormalizeTests(unittest.TestCase):
         self.assertFalse(rows[0]["confirmed"])
         self.assertEqual(rows[0]["triage_status"], "needs_ai_triage")
 
+    def test_wake_rejects_non_array_json(self):
+        with self.assertRaises(ValueError):
+            NORMALIZER.normalize_wake({"detections": []})
+
     def test_aderyn_tolerates_nested_issue_shape(self):
         data = {
             "high_issues": [{
