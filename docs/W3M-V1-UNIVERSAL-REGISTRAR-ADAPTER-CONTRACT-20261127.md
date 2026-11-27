@@ -236,3 +236,18 @@ This table describes W3M integration status, not the providers' full product/API
 ## 12. Explicit non-actions
 
 This contract document adds no adapter runtime, provider API call, credentials, Auth-Code flow, registrar write scope, transfer request, registrant update, DNS/DNSSEC/nameserver mutation, paid provider operation, schema migration, EIP-712 change, production write/deployment, Safe transaction, wallet signature, or fund movement.
+
+
+## 13. Source-review finding — authoritative registrar identity is not yet a verified proof object
+
+A review of the current V1 capability registry found that `resolveRegistrarProvider()` accepts `registrarIanaId` but does not use it when resolving the provider. It resolves the provider from the registrar name plus the caller-supplied `identitySource` enum. The current function therefore does not itself validate an IANA ID or prove that the name/ID pair came from an authoritative lookup.
+
+Consequences:
+- Do not describe the current resolver as IANA-ID verified.
+- Do not allow a caller to turn a seller-entered name into an authoritative identity merely by setting `identitySource: AUTHORITATIVE_REGISTRY`.
+- The adapter contract's authoritative identity must become a server-created, validated proof object whose provenance is established by the trusted lookup component, not a free-form input flag.
+- The proof object should bind canonical FQDN, registrar name, IANA ID when available, lookup source, source record/fingerprint, observedAt, expiry/freshness, and the canonical W3M provider mapping.
+- Provider mapping must fail closed if the authoritative registrar name/ID pair is unknown, conflicting, missing where required, or stale. Do not guess an IANA ID from a brand label.
+- The mapping table itself needs a version and tests for exact known pairs, mismatch, unknown IDs, absent IDs, aliases, and conflicting registry data.
+
+This is a source-review finding, not a claim that a production exploit occurred. No resolver code was changed in this documentation step. Before implementation, add a pure identity-proof type and unit tests, then update all call sites so only the server-side authoritative lookup module can construct that proof. Keep the existing read-only/write capability flags unchanged until those tests pass.
