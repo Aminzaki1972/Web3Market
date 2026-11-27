@@ -296,6 +296,24 @@ begin
     raise exception 'Payment was not allowed after both current APA signatures were verified';
   end if;
 
+  -- Funding freezes the manifest so neither party can silently change the assets after payment.
+  begin
+    perform public.w3m_set_deal_asset_manifest_draft(
+      v_deal,v_seller,
+      jsonb_build_object('schemaVersion',1,'assets',jsonb_build_array(jsonb_build_object(
+        'assetId','repo-changed','kind','GITHUB_REPOSITORY','provider','github',
+        'providerAssetRef','https://github.com/Aminzaki1972/Web3Market',
+        'sellerIdentity',v_seller::text,'buyerIdentity',v_buyer::text,'mandatory',true
+      )))
+    );
+    raise exception 'Asset manifest was changed after confirmed funding';
+  exception when sqlstate '55000' then null;
+  end;
+  if (select manifest->'assets'->0->>'assetId'
+      from public.w3m_deal_asset_manifest_drafts where deal_id=v_deal) <> 'repo-main' then
+    raise exception 'Signed asset manifest changed after confirmed funding';
+  end if;
+
   v_accept := public.w3m_insert_deal_agreement_acceptance(
     v_deal,1,'buyer',v_buyer,'0x5555555555555555555555555555555555555555',
     v_hash,v_canonical,v_digest_buyer,v_sig_buyer
