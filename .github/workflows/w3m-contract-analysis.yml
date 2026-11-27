@@ -1,4 +1,4 @@
-name: W3M Slither Contract Analysis
+name: W3M Solidity Static Analysis
 run-name: W3M Static Analysis ${{ inputs.audit_id }}
 
 on:
@@ -187,9 +187,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --disable-pip-version-check "eth-wake==4.21.0"
-          wake --version
-          wake detect --help > "$GITHUB_WORKSPACE/wake-detect-help.txt"
+          python3 -m venv "$RUNNER_TEMP/wake-venv"
+          "$RUNNER_TEMP/wake-venv/bin/pip" install --disable-pip-version-check "eth-wake==4.21.0"
+          "$RUNNER_TEMP/wake-venv/bin/wake" --version
+          "$RUNNER_TEMP/wake-venv/bin/wake" detect --help > "$GITHUB_WORKSPACE/wake-detect-help.txt"
 
       - name: Smoke-test Slither on the intentionally vulnerable fixture
         shell: bash
@@ -388,7 +389,7 @@ jobs:
           set -uo pipefail
           cd "$GITHUB_WORKSPACE/target"
           set +e
-          wake detect all --export json . > "$GITHUB_WORKSPACE/wake.stdout.log" 2> "$GITHUB_WORKSPACE/wake.stderr.log"
+          $RUNNER_TEMP/wake-venv/bin/wake detect --export json all . > "$GITHUB_WORKSPACE/wake.stdout.log" 2> "$GITHUB_WORKSPACE/wake.stderr.log"
           CODE=$?
           set -e
           echo "Wake process exit: $CODE"
@@ -411,7 +412,7 @@ jobs:
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
         run: |
-          echo "::notice::Aderyn is retired and is not executed. The report will explicitly mark this engine as retired; Slither remains the active scanner."
+          echo "::notice::Aderyn is retired and is not executed. The report will explicitly mark this engine as retired; Slither and Wake are the active scanners."
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
@@ -436,8 +437,10 @@ jobs:
           set -euo pipefail
           TMP_DIR="$(mktemp -d)"
           printf '{"success":true,"results":{"detectors":[]}}\n' > "$TMP_DIR/slither.json"
+          printf '[]\n' > "$TMP_DIR/wake.json"
           python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py \
             --slither "$TMP_DIR/slither.json" \
+            --wake "$TMP_DIR/wake.json" \
             --repository "owner/repo" \
             --commit "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
             --aderyn-status retired \
@@ -446,6 +449,11 @@ jobs:
           import json, sys
           with open(sys.argv[1], encoding="utf-8") as handle:
               report = json.load(handle)
+          wake = report["engines"]["wake"]
+          assert wake["version"] == "4.21.0", wake
+          assert wake["status"] == "completed", wake
+          assert wake["process_exit_code"] == 0, wake
+          assert not any(row["engine"] == "wake" for row in report["findings"])
           aderyn = report["engines"]["aderyn"]
           assert aderyn["status"] == "retired", aderyn
           assert aderyn["version"] == "retired", aderyn
