@@ -33,9 +33,19 @@ Deno.serve(async (request) => {
       if (error) throw error;
       return data;
     },
+    acceptDelivery: async ({ dealId, actorId }) => {
+      const { data, error } = await supabase.rpc("w3m_accept_deal_asset_delivery", {
+        p_deal_id: dealId,
+        p_actor_id: actorId,
+      });
+      if (error) throw error;
+      return data;
+    },
     readManifest: async ({ dealId, actorId }) => {
       const { data: deal, error: dealError } = await supabase
-        .from("deals").select("buyer_id,seller_id").eq("id", dealId).maybeSingle();
+        .from("deals")
+        .select("buyer_id,seller_id,payment_status,payment_tx_hash,delivery_status,buyer_approved_at")
+        .eq("id", dealId).maybeSingle();
       if (dealError || !deal) throw new Error("Deal not found.");
       const isParty = actorId === deal.buyer_id || actorId === deal.seller_id;
       let isAdmin = false;
@@ -53,14 +63,41 @@ Deno.serve(async (request) => {
       const snapshot = Array.isArray(snapshotRows) ? snapshotRows[0] : snapshotRows;
       if (!snapshot) throw new Error("Deal terms snapshot is unavailable.");
 
+      const { data: terms, error: termsError } = await supabase
+        .from("w3m_deal_terms_versions")
+        .select("id,terms_version,terms_hash")
+        .eq("deal_id", dealId)
+        .order("terms_version", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (termsError) throw termsError;
+
       const { data: report, error: reportError } = await supabase
         .from("w3m_acquisition_reports")
-        .select("id,status,report_version,issued_at,expires_at")
+        .select("id,status,report_version,issued_at,expires_at,report_hash,evidence_hash,report_payload,project_id,buyer_id,seller_id")
         .eq("deal_id", dealId)
         .order("report_version", { ascending: false })
+        .order("issued_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (reportError) throw reportError;
+
+      const { data: receipt, error: receiptError } = await supabase
+        .from("w3m_deal_delivery_acceptances")
+        .select("accepted_at,terms_version,terms_hash,asset_manifest_hash,report_id,report_version,report_hash")
+        .eq("deal_id", dealId)
+        .order("accepted_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (receiptError) throw receiptError;
+
+      const reportMatchesCurrentAgreement = Boolean(
+        report && terms &&
+        report.report_payload?.dealTermsHash === terms.terms_hash &&
+        report.project_id === snapshot.project_id &&
+        report.buyer_id === deal.buyer_id &&
+        report.seller_id === deal.seller_id
+      );
 
       let evidence: Array<Record<string, unknown>> = [];
       if (report?.id) {
@@ -93,11 +130,29 @@ Deno.serve(async (request) => {
         actorRole: actorId === deal.seller_id ? "seller" :
           actorId === deal.buyer_id ? "buyer" : "platform",
         manifest: snapshot.asset_manifest ?? null,
+        paymentStatus: deal.payment_status,
+        paymentTxHash: deal.payment_tx_hash,
+        deliveryAccepted: deal.delivery_status === "accepted" && Boolean(deal.buyer_approved_at),
+        deliveryAcceptedAt: deal.buyer_approved_at,
+        termsVersion: terms?.terms_version ?? null,
+        termsHash: terms?.terms_hash ?? null,
+        reportMatchesCurrentAgreement,
+        deliveryReceipt: receipt ? {
+          acceptedAt: receipt.accepted_at,
+          termsVersion: receipt.terms_version,
+          termsHash: receipt.terms_hash,
+          assetManifestHash: receipt.asset_manifest_hash,
+          reportId: receipt.report_id,
+          reportVersion: receipt.report_version,
+          reportHash: receipt.report_hash,
+        } : null,
         report: report ? {
           status: report.status,
           reportVersion: report.report_version,
           issuedAt: report.issued_at,
           expiresAt: report.expires_at,
+          reportHash: report.report_hash,
+          evidenceHash: report.evidence_hash,
         } : null,
         evidence,
       };
