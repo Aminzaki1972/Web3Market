@@ -307,8 +307,7 @@ begin
   if v_deal.payment_status is distinct from 'confirmed'
      or v_deal.payment_tx_hash is null
      or v_deal.delivery_status = 'rejected'
-     or v_deal.dispute_status is null
-     or v_deal.dispute_status not in ('none','resolved') then
+     or v_deal.dispute_status is distinct from 'none' then
     raise exception 'W3M delivery receipt requires confirmed funding and no active dispute' using errcode = '23514';
   end if;
   if not public.w3m_deal_payment_agreement_ready(p_deal_id) then
