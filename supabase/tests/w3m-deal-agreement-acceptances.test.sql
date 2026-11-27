@@ -52,7 +52,7 @@ begin
     payment_status,delivery_status,chain_id,safe_address,token_contract,token_symbol
   ) values (
     v_deal,v_project,v_buyer,v_seller,100,'USDT',100,
-    'confirmed','accepted',56,
+    'pending','accepted',56,
     '0x2222222222222222222222222222222222222222',
     '0x3333333333333333333333333333333333333333','USDT'
   );
@@ -247,6 +247,13 @@ begin
     raise exception 'Identical terms did not reuse the same version';
   end if;
 
+  -- The database must reject payment confirmation before the two current APA signatures exist.
+  begin
+    update public.deals set payment_status='confirmed' where id=v_deal;
+    raise exception 'Payment was confirmed before both purchase agreement signatures';
+  exception when check_violation then null;
+  end;
+
   v_accept := public.w3m_insert_deal_agreement_acceptance(
     v_deal,1,'buyer',v_buyer,'0x5555555555555555555555555555555555555555',
     v_hash,v_canonical,v_digest_buyer,v_sig_buyer
@@ -262,6 +269,11 @@ begin
   );
   if coalesce((v_accept->>'accepted')::boolean,false) is not true then
     raise exception 'Seller agreement signature was not inserted';
+  end if;
+
+  update public.deals set payment_status='confirmed' where id=v_deal;
+  if (select payment_status from public.deals where id=v_deal) <> 'confirmed' then
+    raise exception 'Payment was not allowed after both current APA signatures were verified';
   end if;
 
   v_accept := public.w3m_insert_deal_agreement_acceptance(
