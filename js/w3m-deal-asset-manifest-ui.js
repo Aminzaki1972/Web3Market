@@ -202,6 +202,89 @@
     }
   }
 
+  function renderBuyerReceiptControl() {
+    if (role !== "buyer") return;
+    controls.replaceChildren();
+    const receipt = readResult?.deliveryReceipt;
+    if (receipt?.acceptedAt) {
+      const done = document.createElement("div");
+      done.className = "w3m-asset-editor";
+      const heading = document.createElement("strong");
+      heading.textContent = "Buyer receipt recorded";
+      const detail = document.createElement("p");
+      detail.className = "info";
+      detail.textContent = "You acknowledged receipt of the complete asset list shown above on " +
+        new Date(receipt.acceptedAt).toLocaleString() +
+        ". This single receipt is bound to APA version " + receipt.termsVersion +
+        " and acquisition report " + receipt.reportVersion + ".";
+      const hashes = document.createElement("p");
+      hashes.className = "info";
+      hashes.textContent = "Signed asset manifest hash: " + receipt.assetManifestHash;
+      done.append(heading, detail, hashes);
+      controls.append(done);
+      return;
+    }
+    if (readResult?.deliveryAccepted) {
+      const legacy = document.createElement("p");
+      legacy.className = "info";
+      legacy.textContent = "Delivery is marked accepted, but this deal does not yet have a matching immutable W3M asset receipt. Settlement must remain blocked pending review.";
+      controls.append(legacy);
+      return;
+    }
+    const report = readResult?.report;
+    const currentPass = report?.status === "PASS" &&
+      readResult?.reportMatchesCurrentAgreement === true &&
+      typeof report?.expiresAt === "string" && Date.parse(report.expiresAt) > Date.now();
+    const funded = readResult?.paymentStatus === "confirmed" && Boolean(readResult?.paymentTxHash);
+    const noDispute = readResult?.disputeStatus === "none";
+    if (!manifest?.assets?.length || !funded || !currentPass || !noDispute) {
+      const note = document.createElement("p");
+      note.className = "info";
+      note.textContent = !manifest?.assets?.length
+        ? "The complete signed asset list is not available yet."
+        : !funded
+          ? "The buyer receipt becomes available after Safe funding is confirmed."
+          : !noDispute
+            ? "Buyer receipt is paused while a deal dispute exists."
+            : "A current unexpired PASS acquisition report matching the signed agreement is required before receipt can be acknowledged.";
+      controls.append(note);
+      return;
+    }
+    const panel = document.createElement("div");
+    panel.className = "w3m-asset-editor";
+    const heading = document.createElement("strong");
+    heading.textContent = "Confirm receipt of all deal assets";
+    const note = document.createElement("p");
+    note.className = "info";
+    note.textContent = "Review every asset card above. One confirmation covers the entire list — all mandatory and optional assets — and is permanently linked to this deal, the exact signed agreement, the asset manifest and the latest PASS report.";
+    const acknowledge = button("I have received all listed assets", true, async () => {
+      const assetNames = manifest.assets.map((asset) => asset.assetId).join(", ");
+      const accepted = window.confirm(
+        "Please confirm that you have received and can access every asset in this deal:\n\n" +
+        assetNames +
+        "\n\nThis is one acknowledgement for the complete asset list and will be recorded permanently."
+      );
+      if (!accepted) return;
+      acknowledge.disabled = true;
+      status.textContent = "Recording your single buyer receipt against the signed agreement and verified asset report…";
+      try {
+        const response = await supabase.functions.invoke("w3m-protocol-v1-asset-manifest", {
+          body: { mode: "accept_delivery", deal_id: dealId },
+        });
+        if (response.error || response.data?.ok !== true || response.data?.result?.accepted !== true) {
+          throw new Error(response.data?.error || response.error?.message || "Buyer receipt was blocked.");
+        }
+        status.textContent = "Your receipt for the complete asset list has been recorded.";
+        await loadAndRender();
+      } catch (error) {
+        status.textContent = "Receipt not recorded: " + String(error?.message || error).slice(0, 220);
+        acknowledge.disabled = false;
+      }
+    });
+    panel.append(heading, note, acknowledge);
+    controls.append(panel);
+  }
+
   function renderEditor(initialAssets) {
     controls.replaceChildren();
     if (role !== "seller") return;
@@ -331,6 +414,8 @@
       controls.append(button(manifest?.assets?.length ? "Edit asset inventory" : "Create asset inventory", true,
         () => renderEditor(manifest?.assets || [])));
       if (!manifest?.assets?.length) renderEditor([]);
+    } else if (role === "buyer") {
+      renderBuyerReceiptControl();
     }
     status.textContent = manifest?.assets?.length
       ? "Server-held manifest loaded. This list is included in the canonical agreement when prepared and signed. The settlement gate rechecks report freshness against the signed terms."
@@ -353,6 +438,8 @@
       controls.append(button(manifest?.assets?.length ? "Edit asset inventory" : "Create asset inventory", true,
         () => renderEditor(manifest?.assets || [])));
       if (!manifest?.assets?.length) renderEditor([]);
+    } else if (role === "buyer") {
+      renderBuyerReceiptControl();
     }
     status.textContent = manifest?.assets?.length
       ? "Server-held manifest loaded. This list is included in the canonical agreement when prepared and signed. The settlement gate rechecks report freshness against the signed terms."
