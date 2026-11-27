@@ -55,6 +55,16 @@ A resolved registrar does not prove that the domain is transferable. A TLD polic
 
 A caller-supplied `registryPolicyVerified: true` is not a policy snapshot. The V1 evaluator now ignores that boolean and keeps ccTLD policy `UNRESOLVED` until a trusted server-issued registry policy proof exists. A gTLD classification label identifies a policy family only; it is not a transfer-eligibility result.
 
+## 4A. Special handling for Egypt's .eg namespace
+
+The current IANA root-zone record identifies the Egyptian Universities Network (EUN), Supreme Council of Universities, as the .eg manager and lists no RDAP base URL or WHOIS server. The official Domain.EG terms state that registration grants a time-limited exclusive-use licence rather than legal/IP ownership, and that a domain must not be registered for the purpose of later trading, sale, or rental.
+
+W3M therefore must not treat `.eg`, `.com.eg`, `.net.eg`, `.edu.eg`, or any other name ending in `.eg` as a normal automated gTLD-style transfer. The code now classifies every `.eg` namespace as `EG_REGISTRY_CONFIRMATION_REQUIRED` and adds regression coverage. This is a hold signal, not a conclusion that every transfer as part of a legitimate business acquisition is categorically prohibited.
+
+Before accepting an .eg domain as a transferable deal asset, W3M needs written confirmation from EUN/its authorized registry channel that the proposed change of registrant or transfer is permitted in the specific acquisition context, plus an official possession/registration confirmation for the current holder and the registry's prescribed process for changing the holder. Until then, the domain asset remains `REVIEW_REQUIRED`, and no automatic registrar route is offered.
+
+This special case matters because the official rules also say that registering a domain does not transfer trademark or other intellectual-property rights. A sale of a business/project and a change of .eg registration holder must therefore be evaluated as separate legal/registry actions.
+
 ## 5. Acquisition state machine
 
 ```text
