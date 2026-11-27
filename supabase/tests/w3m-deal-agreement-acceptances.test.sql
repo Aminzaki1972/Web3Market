@@ -437,6 +437,11 @@ begin
      or v_delivery_snapshot->>'report_id' <> '86000000-0000-4000-8000-000000000006' then
     raise exception 'Safe settlement snapshot did not verify the immutable buyer receipt against current terms and PASS report';
   end if;
+  v_snapshot := public.w3m_read_safe_execution_snapshot(v_deal);
+  if v_snapshot->'delivery_receipt'->>'ready' is distinct from 'true'
+     or v_snapshot->'delivery_receipt'->>'terms_hash' <> v_hash then
+    raise exception 'Safe execution snapshot omitted or weakened the immutable buyer receipt binding';
+  end if;
   begin
     update public.deals set buyer_approved_at=now()+interval '1 second' where id=v_deal;
     raise exception 'Delivery acceptance timestamp was changed without a matching immutable receipt';
