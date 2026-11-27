@@ -291,7 +291,7 @@ Deno.test("NiceNIC account movement cannot prove legal registrant transfer", asy
 });
 
 
-Deno.test("NiceNIC transfer evidence rejects incomplete seller account listing", async () => {
+Deno.test("incomplete NiceNIC seller listing remains incomplete and cannot prove transfer", async () => {
   const sellerMembership = await fetchNiceNicAccountDomainMembership({
     username: USERNAME,
     apiSecret: "server-only-secret",
@@ -300,6 +300,9 @@ Deno.test("NiceNIC transfer evidence rejects incomplete seller account listing",
     maxPages: 2,
     now: NOW,
   });
+  if (sellerMembership.accountListComplete) {
+    throw new Error("The deliberately truncated seller listing must be marked incomplete.");
+  }
   const buyerSnapshot = await fetchNiceNicDomainSnapshot({
     username: BUYER_USERNAME,
     apiSecret: "server-only-secret",
