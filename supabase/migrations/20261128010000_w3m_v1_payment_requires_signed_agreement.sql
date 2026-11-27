@@ -187,4 +187,40 @@ create trigger w3m_deal_payment_requires_signed_agreement
 before insert or update of payment_status on public.deals
 for each row execute function public.w3m_guard_deal_payment_requires_signed_agreement();
 
+
+-- Once funding is confirmed, the exact signed Asset Manifest is immutable.
+-- The row lock serializes this mutation against payment confirmation.
+create or replace function public.w3m_guard_asset_manifest_after_funding()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $manifest_guard$
+declare
+  v_payment_status text;
+begin
+  select d.payment_status into v_payment_status
+    from public.deals d
+   where d.id = new.deal_id
+   for update;
+  if not found then
+    raise exception 'W3M manifest deal binding is missing' using errcode = '23503';
+  end if;
+  if v_payment_status = 'confirmed' then
+    raise exception 'W3M_SIGNED_ASSET_MANIFEST_FROZEN_AFTER_FUNDING'
+      using errcode = '55000';
+  end if;
+  return new;
+end;
+$manifest_guard$;
+
+revoke all on function public.w3m_guard_asset_manifest_after_funding()
+  from public, anon, authenticated, service_role;
+
+drop trigger if exists w3m_asset_manifest_frozen_after_funding
+  on public.w3m_deal_asset_manifest_drafts;
+create trigger w3m_asset_manifest_frozen_after_funding
+before insert or update on public.w3m_deal_asset_manifest_drafts
+for each row execute function public.w3m_guard_asset_manifest_after_funding();
+
 commit;
