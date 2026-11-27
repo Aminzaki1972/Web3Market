@@ -6,11 +6,14 @@ import {
 } from "./registrar-capability-registry.ts";
 
 Deno.test("exact registrar labels resolve without confusing DNS providers with registrars", () => {
-  if (resolveRegistrarProvider({ registrarName: "GoDaddy" }) !== "godaddy" ||
-      resolveRegistrarProvider({ registrarName: "Cloudflare Registrar" }) !== "cloudflare" ||
-      resolveRegistrarProvider({ registrarName: "Nice NIC" }) !== "nicenic" ||
-      resolveRegistrarProvider({ registrarName: "Unknown DNS Host" }) !== "unknown") {
+  if (resolveRegistrarProvider({ registrarName: "GoDaddy", identitySource: "AUTHORITATIVE_REGISTRY" }) !== "godaddy" ||
+      resolveRegistrarProvider({ registrarName: "Cloudflare Registrar", identitySource: "AUTHORITATIVE_REGISTRY" }) !== "cloudflare" ||
+      resolveRegistrarProvider({ registrarName: "Nice NIC", identitySource: "AUTHORITATIVE_REGISTRY" }) !== "nicenic" ||
+      resolveRegistrarProvider({ registrarName: "Unknown DNS Host", identitySource: "AUTHORITATIVE_REGISTRY" }) !== "unknown") {
     throw new Error("Registrar label resolution is not exact and deterministic.");
+  }
+  if (resolveRegistrarProvider({ registrarName: "GoDaddy", identitySource: "SELLER_DECLARATION" }) !== "unknown") {
+    throw new Error("Seller-declared registrar identity must never be treated as authoritative.");
   }
 });
 
