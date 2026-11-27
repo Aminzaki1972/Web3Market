@@ -50,12 +50,15 @@ function snapshot(overrides:Record<string,unknown>={}) {
    commitSha:COMMIT,auditType:"complete",completedAt:"2026-11-05T00:00:00Z",auditEvidenceHash:auditManifest.digest},
   ...overrides};
 }
-function deps(overrides:{snapshot?:unknown;policy?:unknown;facts?:Record<string,unknown>}={}):PrelockSafePrepareDependencies {
+function deps(overrides:{snapshot?:unknown;policy?:unknown;facts?:Record<string,unknown>;deliveryReceipt?:unknown}={}):PrelockSafePrepareDependencies {
  const database={from:(table:string)=>manifestFrom(table),rpc:async(name:string)=>{
   if(name==="w3m_read_dealroom_terms_snapshot")return {data:overrides.snapshot??[snapshot()],error:null};
   if(name==="w3m_read_validated_release_policy")return {data:overrides.policy??[{
    valid:"true",deal_amount:"100.000000000000000001",fee_percent:"7.500000000000000000",
    fee_amount:"7.500000000000000000",seller_net_amount:"92.500000000000000001"}],error:null};
+  if(name==="w3m_read_deal_delivery_receipt_binding")return {data:overrides.deliveryReceipt??{
+   ready:true,deal_id:DEAL,buyer_id:"73000000-0000-4000-8000-000000000003",
+   accepted_at:"2026-11-05T00:00:00Z"},error:null};
   throw new Error("unexpected RPC");
  }} as unknown as PrelockPrepareDatabase;
  return {database,readSafeConfiguration:async(expected:SafeConfigurationExpectation)=>{
@@ -118,6 +121,15 @@ Deno.test("pre-lock PREPARE rejects non-releasable deal status and non-BNB chain
  const chain=await authorizePrelockSafePrepare(deps({snapshot:[snapshot({deal_chain_id:"97"})]}),DEAL,"2026-11-06T00:00:00Z",verifier);
  assertEquals(chain.authorized,false);
  assertEquals(chain.issues,["W3M_PRELOCK_PARTY_OR_TERMS_INVALID"]);
+});
+
+Deno.test("pre-lock PREPARE refuses legacy delivery timestamps without the immutable receipt",async()=>{
+  const result=await authorizePrelockSafePrepare(
+    deps({deliveryReceipt:{ready:false,reason:"CURRENT_IMMUTABLE_BUYER_RECEIPT_MISSING"}}),
+    DEAL,"2026-11-06T00:00:00Z",verifier,
+  );
+  assertEquals(result.authorized,false);
+  assertEquals(result.issues.includes("BUYER_DELIVERY_ACCEPTANCE_MISSING"),true);
 });
 
 Deno.test("pre-lock PREPARE refuses a failed database release-policy validation",async()=>{
