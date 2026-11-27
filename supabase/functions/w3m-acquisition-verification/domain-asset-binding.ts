@@ -10,8 +10,8 @@ import {
   type RegistrarProviderId,
 } from "./registrar-capability-registry.ts";
 
-const ASCII_FQDN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+const ASCII_FQDN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const IPV4 = /^(?:\\d{1,3}\\.){3}\\d{1,3}$/;
 
 /**
  * Domain providerAssetRef is the exact FQDN, not a URL, nameserver, hosting
@@ -50,18 +50,26 @@ export interface DomainRegistrarPolicyDecision {
   providerId: RegistrarProviderId;
   integrationStatus: string;
   policyScope: RegistrarPolicyScope;
+  identityProofStatus: "MISSING_TRUSTED_PROOF";
   reason: string;
 }
 
 /**
- * A provider can be considered for read-only evidence only when the registrar
- * identity came from an authoritative lookup, matches the signed provider ID,
- * the adapter is verified, and the applicable TLD policy is resolved.
- * This is never a transfer-completion or settlement decision.
+ * IMPORTANT: identitySource is caller-provided metadata, not proof of provenance.
+ * The current V1 branch has no trusted RDAP/registry proof issuer. Therefore this
+ * evaluator deliberately cannot return READ_ONLY_EVIDENCE_ELIGIBLE, even when a
+ * caller labels a registrar name AUTHORITATIVE_REGISTRY or supplies an IANA ID.
+ *
+ * A future server-only lookup component must issue a validated proof bound to
+ * the exact FQDN, registrar name/ID, source record fingerprint, freshness, and
+ * canonical provider mapping before this gate can be opened.
+ *
+ * This decision is never a transfer-completion or settlement decision.
  */
 export function evaluateDomainRegistrarPolicy(
   input: DomainRegistrarPolicyInput,
 ): DomainRegistrarPolicyDecision {
+  // This is only a candidate mapping for diagnostics. It is not authenticated identity.
   const providerId = resolveRegistrarProvider({
     registrarName: input.registrarName,
     registrarIanaId: input.registrarIanaId,
@@ -72,17 +80,23 @@ export function evaluateDomainRegistrarPolicy(
     tldCategory: input.tldCategory,
     registryPolicyVerified: input.registryPolicyVerified,
   });
-  const eligible = providerId !== "unknown" &&
+
+  // Fail closed until a real server-issued authoritative identity proof exists.
+  const trustedIdentityProofAvailable = false;
+  const eligible = trustedIdentityProofAvailable &&
+    providerId !== "unknown" &&
     providerId === input.expectedProviderId &&
     profile.integrationStatus === "READ_ONLY_VERIFIED" &&
     policyScope !== "UNRESOLVED";
+
   return {
     status: eligible ? "READ_ONLY_EVIDENCE_ELIGIBLE" : "REVIEW_REQUIRED",
     providerId,
     integrationStatus: profile.integrationStatus,
     policyScope,
+    identityProofStatus: "MISSING_TRUSTED_PROOF",
     reason: eligible
       ? "Registrar identity and TLD policy are resolved for read-only evidence collection only."
-      : "Registrar identity, adapter support, or registry-specific TLD policy is unresolved; domain acquisition remains review-required.",
+      : "A caller-supplied identity label or IANA ID is not an authoritative proof; domain acquisition remains review-required until a trusted server-side lookup verifies the exact FQDN and registrar identity.",
   };
 }
