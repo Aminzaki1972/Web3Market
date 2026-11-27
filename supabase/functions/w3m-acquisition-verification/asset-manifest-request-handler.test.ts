@@ -18,7 +18,6 @@ Deno.test("manifest save uses authenticated session identity and ignores browser
     saveManifest: async (input) => { received = input; return { revision: 1 }; },
     readManifest: async () => ({ manifest: null, evidence: [] }),
     acceptDelivery: async () => ({ accepted: true }),
-    acceptDelivery: async () => ({ accepted: true }),
   });
   assertEquals(response.status, 200);
   assertEquals(received, { dealId, actorId: sellerId, manifest });
@@ -49,7 +48,6 @@ Deno.test("database failures return a generic blocked response", async () => {
     authenticate: async () => sellerId,
     saveManifest: async () => { throw new Error("private database detail"); },
     readManifest: async () => ({ manifest: null, evidence: [] }),
-    acceptDelivery: async () => ({ accepted: true }),
     acceptDelivery: async () => ({ accepted: true }),
   });
   assertEquals(response.status, 409);
