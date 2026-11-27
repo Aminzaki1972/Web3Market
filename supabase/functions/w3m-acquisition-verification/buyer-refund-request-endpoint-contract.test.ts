@@ -71,7 +71,7 @@ Deno.test("both payment entrypoints fail closed until the exact current APA is s
     throw new Error("Manual payment verification must check the current APA before accepting a receipt");
   }
   const monitorGate = monitorPayment.indexOf("w3m_read_deal_payment_agreement_gate");
-  const monitorScan = monitorPayment.indexOf("scanTransferLogs(");
+  const monitorScan = monitorPayment.indexOf("const found=await scanTransferLogs(");
   if (monitorGate < 0 || monitorScan < 0 || monitorGate > monitorScan) {
     throw new Error("Automatic payment monitoring must check the current APA before scanning for funding");
   }
