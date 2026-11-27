@@ -56,6 +56,8 @@ The code boundary now separates two different operations:
 - `resolveRegistrarProviderCandidate(registrarName)` maps a display label to a possible adapter for diagnostics only.
 - `resolveRegistrarProvider(...)` always returns `unknown` because no trusted server-side proof issuer exists. A caller cannot make the result authoritative by setting `identitySource`, supplying an IANA ID, or choosing a known registrar name.
 - `evaluateDomainRegistrarPolicy()` uses the candidate mapping only to explain which adapter might apply; its trusted-proof gate remains closed and the result remains `REVIEW_REQUIRED`.
+- The evaluator also ignores caller-supplied `registryPolicyVerified: true`; ccTLD policy remains `UNRESOLVED` until a server-issued registry-policy snapshot exists. A gTLD category is only a policy-family classification, not proof of transfer eligibility.
+- Regression coverage now includes forged ccTLD policy flags, mismatched registrar/provider claims, and unknown registrar names.
 
 Regression tests cover both claimed source labels, a fabricated IANA ID, known registrar labels, and diagnostic candidate mapping. The NiceNIC adapter remains read-only and its seller/buyer/transfer evidence constructors remain disabled.
 
