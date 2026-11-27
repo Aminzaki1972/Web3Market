@@ -66,6 +66,8 @@ Deno.serve(async req=>{
   const {data:deals,error}=await db.from("deals").select("id,buyer_id,seller_id,amount,currency,status,chain_id,safe_address,safe_deployment_tx_hash,token_contract,token_symbol,expected_amount,payment_status,payment_tx_hash,platform_fee_percent,payment_scan_last_block").in("status",["accepted","pending","in_progress"]).eq("payment_status","pending").is("payment_tx_hash",null).eq("chain_id",56).not("safe_address","is",null).not("token_contract","is",null).limit(10);
   if(error)throw error; const results=[];
   for(const d of deals||[])try{
+   const {data:agreementGate,error:agreementGateError}=await db.rpc("w3m_read_deal_payment_agreement_gate",{p_deal_id:d.id,p_actor_id:d.buyer_id});
+   if(agreementGateError||agreementGate?.ready!==true){results.push({deal_id:d.id,skipped:"agreement_not_ready"});continue}
    const {data:b}=await db.from("profiles").select("wallet_address,wallet_verified").eq("id",d.buyer_id).maybeSingle();
    const {data:s}=await db.from("profiles").select("wallet_address,wallet_verified").eq("id",d.seller_id).maybeSingle();
    if(!b?.wallet_address||b.wallet_verified!==true||!s?.wallet_address||s.wallet_verified!==true){results.push({deal_id:d.id,skipped:"wallet_not_verified"});continue}
