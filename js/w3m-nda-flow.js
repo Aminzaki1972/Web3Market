@@ -58,8 +58,9 @@
   const offerNote=$("ndaOfferNote"),offerNoteText=$("ndaOfferNoteText");
   if(offerNote&&offerNoteText){
     const note=String(state.offer_message||"").trim();
-    offerNote.hidden=!note;
-    offerNoteText.textContent=note;
+    const amount=state.offer_amount!=null?("Offer amount: "+Number(state.offer_amount).toLocaleString()+" "+String(state.offer_currency||"USD")):"";
+    offerNote.hidden=!note&&!amount;
+    offerNoteText.textContent=[amount,note].filter(Boolean).join("\n\n");
   }
   const accepted=state.seller_accepted===true;
   const buyerSigned=state.buyer_signed===true;
