@@ -58,6 +58,34 @@ class NormalizeTests(unittest.TestCase):
         findings = NORMALIZER.prioritize_findings([info, high])
         self.assertEqual([row["severity"] for row in findings], ["high", "info"])
 
+    def test_wake_maps_structured_detection_and_ignores_suppressed(self):
+        data = [
+            {
+                "detector_name": "reentrancy",
+                "impact": "high",
+                "confidence": "medium",
+                "suppressed": False,
+                "detection": {"message": "External call before state update.",
+                              "location": {"relative_path": "src/Vault.sol",
+                                           "start_line": 41, "end_line": 43}}
+            },
+            {
+                "detector_name": "suppressed-detector",
+                "impact": "high", "confidence": "high", "suppressed": True,
+                "detection": {"message": "Suppressed finding",
+                              "location": {"relative_path": "src/Vault.sol", "start_line": 8}}
+            }
+        ]
+        rows = NORMALIZER.normalize_wake(data)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["engine"], "wake")
+        self.assertEqual(rows[0]["severity"], "high")
+        self.assertEqual(rows[0]["file_path"], "src/Vault.sol")
+        self.assertEqual(rows[0]["line_start"], 41)
+        self.assertEqual(rows[0]["line_end"], 43)
+        self.assertFalse(rows[0]["confirmed"])
+        self.assertEqual(rows[0]["triage_status"], "needs_ai_triage")
+
     def test_aderyn_tolerates_nested_issue_shape(self):
         data = {
             "high_issues": [{
