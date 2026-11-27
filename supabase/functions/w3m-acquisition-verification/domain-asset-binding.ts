@@ -13,6 +13,23 @@ import {
 const ASCII_FQDN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
+export type DomainTldPolicyGuard =
+  | "EG_REGISTRY_CONFIRMATION_REQUIRED"
+  | "STANDARD_POLICY_LOOKUP_REQUIRED";
+
+/**
+ * .eg and every delegated namespace beneath it require the Egyptian registry's
+ * own policy review. The current registry record exposes no RDAP base URL, and
+ * the official terms restrict registration for later trading/renting. This
+ * classifier is a hold signal only; it never authorizes or executes a transfer.
+ */
+export function classifyDomainTldPolicyGuard(fqdn: string): DomainTldPolicyGuard {
+  const normalized = fqdn.trim().toLowerCase().replace(/\.$/, "");
+  return normalized === "eg" || normalized.endsWith(".eg")
+    ? "EG_REGISTRY_CONFIRMATION_REQUIRED"
+    : "STANDARD_POLICY_LOOKUP_REQUIRED";
+}
+
 /**
  * Domain providerAssetRef is the exact FQDN, not a URL, nameserver, hosting
  * account, or user-entered dashboard link. Internationalized names must already
