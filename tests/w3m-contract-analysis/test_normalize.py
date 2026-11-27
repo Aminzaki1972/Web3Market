@@ -1,4 +1,8 @@
 import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -142,6 +146,42 @@ class NormalizeTests(unittest.TestCase):
         self.assertNotEqual(a["fingerprint"], b["fingerprint"])
         self.assertFalse(a["confirmed"])
         self.assertFalse(b["confirmed"])
+
+
+    def test_cli_degrades_malformed_wake_report_without_losing_slither(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            slither = root / "slither.json"
+            wake = root / "wake.json"
+            output = root / "report.json"
+            slither.write_text(json.dumps({
+                "success": True,
+                "results": {"detectors": [{
+                    "check": "reentrancy-eth",
+                    "impact": "High",
+                    "confidence": "Medium",
+                    "description": "External call before state update.",
+                    "elements": [{"source_mapping": {
+                        "filename_relative": "src/Vault.sol", "lines": [41, 42]
+                    }}],
+                }]},
+            }), encoding="utf-8")
+            wake.write_text("{ malformed json", encoding="utf-8")
+            subprocess.run([
+                sys.executable, str(MODULE),
+                "--slither", str(slither),
+                "--wake", str(wake),
+                "--wake-status", "completed",
+                "--wake-exit", "0",
+                "--repository", "owner/repo",
+                "--commit", "a" * 40,
+                "--aderyn-status", "retired",
+                "--output", str(output),
+            ], check=True, capture_output=True, text=True)
+            report = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(report["engines"]["wake"]["status"], "failed")
+            self.assertEqual(report["engines"]["wake"]["process_exit_code"], 1)
+            self.assertEqual([row["engine"] for row in report["findings"]], ["slither"])
 
 
 if __name__ == "__main__":
