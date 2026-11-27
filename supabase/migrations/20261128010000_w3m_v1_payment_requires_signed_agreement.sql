@@ -305,7 +305,166 @@ begin
     raise exception 'Only the buyer may acknowledge receipt of the deal assets' using errcode = '42501';
   end if;
   if v_deal.payment_status is distinct from 'confirmed'
-     or v_deal.payment_tx_hash is null
+     or v_deal.payment_tx_hash !~ '^0x[0-9a-fA-F]{64}
+     or v_deal.dispute_status is distinct from 'none' then
+    raise exception 'W3M delivery receipt requires confirmed funding and no active dispute' using errcode = '23514';
+  end if;
+  if not public.w3m_deal_payment_agreement_ready(p_deal_id) then
+    raise exception 'W3M delivery receipt requires both parties current APA signatures' using errcode = '23514';
+  end if;
+
+  select tv.* into v_terms
+    from public.w3m_deal_terms_versions tv
+   where tv.deal_id = p_deal_id
+   order by tv.terms_version desc
+   limit 1;
+  if not found then
+    raise exception 'W3M signed purchase agreement version is missing' using errcode = '23514';
+  end if;
+  v_current_terms := public.w3m_current_deal_terms_json(p_deal_id);
+  if v_terms.canonical_terms is distinct from v_current_terms then
+    raise exception 'W3M signed purchase agreement is stale' using errcode = '23514';
+  end if;
+  v_manifest := v_terms.canonical_terms->'assetManifest';
+  if jsonb_typeof(v_manifest->'assets') is distinct from 'array'
+     or jsonb_array_length(v_manifest->'assets') < 1 then
+    raise exception 'W3M signed asset manifest is missing' using errcode = '23514';
+  end if;
+
+  select r.* into v_report
+    from public.w3m_acquisition_reports r
+   where r.deal_id = p_deal_id::text
+   order by r.report_version desc, r.issued_at desc
+   limit 1;
+  if not found
+     or v_report.status is distinct from 'PASS'
+     or v_report.issued_at > v_accepted_at
+     or v_report.expires_at <= v_accepted_at
+     or v_report.report_signature is null
+     or v_report.report_payload->>'dealTermsHash' is distinct from v_terms.terms_hash
+     or v_report.project_id is distinct from v_deal.project_id::text
+     or v_report.buyer_id is distinct from v_deal.buyer_id::text
+     or v_report.seller_id is distinct from v_deal.seller_id::text then
+    raise exception 'A current signed PASS acquisition report for this exact APA and asset manifest is required'
+      using errcode = '23514';
+  end if;
+
+  select pg_catalog.count(*) into v_stale_evidence_count
+    from public.w3m_acquisition_evidence e
+   where e.report_id = v_report.id
+     and e.mandatory is true
+     and e.evidence_type in ('OWNERSHIP_CONTROL','ASSET_TRANSFER')
+     and (e.result is distinct from 'PASS' or e.valid_until is null or e.valid_until <= v_accepted_at);
+  if v_stale_evidence_count <> 0 then
+    raise exception 'W3M mandatory asset transfer evidence is not current' using errcode = '23514';
+  end if;
+
+  v_manifest_hash := pg_catalog.encode(
+    extensions.digest(
+      pg_catalog.convert_to((v_manifest::text),'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  );
+
+  select a.* into v_existing
+    from public.w3m_deal_delivery_acceptances a
+   where a.deal_id = p_deal_id
+     and a.terms_version_id = v_terms.id
+     and a.report_id = v_report.id;
+  if found then
+    if v_existing.buyer_id = p_actor_id
+       and v_existing.terms_version_id = v_terms.id
+       and v_existing.terms_hash = v_terms.terms_hash
+       and v_existing.asset_manifest_hash = v_manifest_hash
+       and v_existing.report_id = v_report.id
+       and v_existing.report_hash = v_report.report_hash
+       and v_existing.evidence_hash = v_report.evidence_hash then
+      return pg_catalog.jsonb_build_object(
+        'accepted',true,'idempotent',true,'deal_id',p_deal_id,
+        'terms_version',v_existing.terms_version,'terms_hash',v_existing.terms_hash,
+        'asset_manifest_hash',v_existing.asset_manifest_hash,
+        'report_id',v_existing.report_id,'report_version',v_existing.report_version,
+        'accepted_at',v_existing.accepted_at
+      );
+    end if;
+    raise exception 'A different immutable W3M delivery receipt already exists for this deal'
+      using errcode = '23505';
+  end if;
+
+  insert into public.w3m_deal_delivery_acceptances(
+    deal_id,buyer_id,terms_version_id,terms_version,terms_hash,asset_manifest_hash,
+    report_id,report_version,report_hash,evidence_hash,accepted_at
+  ) values (
+    p_deal_id,p_actor_id,v_terms.id,v_terms.terms_version,v_terms.terms_hash,v_manifest_hash,
+    v_report.id,v_report.report_version,v_report.report_hash,v_report.evidence_hash,v_accepted_at
+  ) returning * into v_existing;
+
+  update public.deals
+     set delivery_status = 'accepted',
+         buyer_approved_at = v_accepted_at,
+         delivery_accepted_at = v_accepted_at
+   where id = p_deal_id;
+
+  return pg_catalog.jsonb_build_object(
+    'accepted',true,'idempotent',false,'deal_id',p_deal_id,
+    'terms_version',v_existing.terms_version,'terms_hash',v_existing.terms_hash,
+    'asset_manifest_hash',v_existing.asset_manifest_hash,
+    'report_id',v_existing.report_id,'report_version',v_existing.report_version,
+    'accepted_at',v_existing.accepted_at
+  );
+end;
+$accept_delivery$;
+
+revoke all on function public.w3m_accept_deal_asset_delivery(uuid,uuid)
+  from public, anon, authenticated;
+grant execute on function public.w3m_accept_deal_asset_delivery(uuid,uuid)
+  to service_role;
+
+create or replace function public.w3m_guard_deal_delivery_receipt_required()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $delivery_guard$
+declare
+  v_acceptance public.w3m_deal_delivery_acceptances%rowtype;
+begin
+  if new.delivery_status = 'accepted'
+     and (old.delivery_status is distinct from 'accepted'
+       or new.buyer_approved_at is distinct from old.buyer_approved_at) then
+    select a.* into v_acceptance
+      from public.w3m_deal_delivery_acceptances a
+     where a.deal_id = new.id
+       and a.buyer_id = new.buyer_id
+       and a.accepted_at = new.buyer_approved_at
+       and a.terms_version_id = (
+         select tv.id from public.w3m_deal_terms_versions tv
+          where tv.deal_id = new.id order by tv.terms_version desc limit 1
+       )
+       and a.report_id = (
+         select r.id from public.w3m_acquisition_reports r
+          where r.deal_id = new.id::text
+          order by r.report_version desc, r.issued_at desc limit 1
+       );
+    if not found then
+      raise exception 'W3M_DELIVERY_REQUIRES_SINGLE_BUYER_ASSET_RECEIPT_FOR_CURRENT_TERMS_AND_REPORT'
+        using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$delivery_guard$;
+
+revoke all on function public.w3m_guard_deal_delivery_receipt_required()
+  from public, anon, authenticated, service_role;
+drop trigger if exists w3m_deal_delivery_requires_receipt on public.deals;
+create trigger w3m_deal_delivery_requires_receipt
+before update of delivery_status, buyer_approved_at on public.deals
+for each row execute function public.w3m_guard_deal_delivery_receipt_required();
+
+commit;
+
      or v_deal.delivery_status = 'rejected'
      or v_deal.dispute_status is distinct from 'none' then
     raise exception 'W3M delivery receipt requires confirmed funding and no active dispute' using errcode = '23514';
