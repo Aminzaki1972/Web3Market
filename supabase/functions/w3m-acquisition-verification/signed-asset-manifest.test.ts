@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
+import { canonicalizeDomainAssetReference, evaluateDomainRegistrarPolicy } from "./domain-asset-binding.ts";
 import { buildAssetTransferDefinitions, canonicalizeSignedAssetManifest, evaluateSignedAssetManifestPortfolio } from "./signed-asset-manifest.ts";
 import type { AssetTransferEvent } from "./asset-transfer-orchestrator.ts";
 
@@ -12,6 +13,94 @@ const asset = (overrides: Record<string, unknown> = {}) => ({
   buyerIdentity: parties.buyerId,
   mandatory: true,
   ...overrides,
+});
+
+Deno.test("DOMAIN manifest entries bind an exact canonical FQDN and registrar ID", () => {
+  const manifest = canonicalizeSignedAssetManifest({
+    schemaVersion: 1,
+    assets: [asset({
+      assetId: "domain-primary",
+      kind: "DOMAIN",
+      provider: "nicenic",
+      providerAssetRef: "example.com",
+    })],
+  }, parties);
+  assertEquals(manifest.assets[0].provider, "nicenic");
+  assertEquals(manifest.assets[0].providerAssetRef, "example.com");
+  assertEquals(canonicalizeDomainAssetReference("namecheap", "xn--bcher-kva.example"), "xn--bcher-kva.example");
+});
+
+Deno.test("DOMAIN manifest rejects URLs, nameservers, noncanonical and malformed FQDNs", async () => {
+  for (const providerAssetRef of [
+    "https://example.com",
+    "www.example.com/path",
+    "Example.com",
+    "example.com.",
+    "*.example.com",
+    "example",
+    "example..com",
+    "192.0.2.1",
+    "bücher.example",
+  ]) {
+    await assertRejects(async () => canonicalizeSignedAssetManifest({
+      schemaVersion: 1,
+      assets: [asset({
+        assetId: "domain-primary",
+        kind: "DOMAIN",
+        provider: "nicenic",
+        providerAssetRef,
+      })],
+    }, parties));
+  }
+  await assertRejects(async () => canonicalizeSignedAssetManifest({
+    schemaVersion: 1,
+    assets: [asset({
+      assetId: "domain-primary",
+      kind: "DOMAIN",
+      provider: "unknown-registrar",
+      providerAssetRef: "example.com",
+    })],
+  }, parties));
+});
+
+Deno.test("domain registrar policy requires authoritative identity, verified adapter and TLD policy", () => {
+  const verified = evaluateDomainRegistrarPolicy({
+    expectedProviderId: "nicenic",
+    registrarName: "NiceNIC",
+    identitySource: "AUTHORITATIVE_REGISTRY",
+    tldCategory: "GTLD",
+    registryPolicyVerified: false,
+  });
+  assertEquals(verified.status, "READ_ONLY_EVIDENCE_ELIGIBLE");
+  assertEquals(verified.policyScope, "ICANN_GTLDS");
+
+  const sellerClaim = evaluateDomainRegistrarPolicy({
+    expectedProviderId: "nicenic",
+    registrarName: "NiceNIC",
+    identitySource: "SELLER_DECLARATION",
+    tldCategory: "GTLD",
+    registryPolicyVerified: false,
+  });
+  assertEquals(sellerClaim.status, "REVIEW_REQUIRED");
+
+  const ccTldUnknownPolicy = evaluateDomainRegistrarPolicy({
+    expectedProviderId: "nicenic",
+    registrarName: "NiceNIC",
+    identitySource: "AUTHORITATIVE_REGISTRY",
+    tldCategory: "CCTLD",
+    registryPolicyVerified: false,
+  });
+  assertEquals(ccTldUnknownPolicy.status, "REVIEW_REQUIRED");
+  assertEquals(ccTldUnknownPolicy.policyScope, "UNRESOLVED");
+
+  const plannedProvider = evaluateDomainRegistrarPolicy({
+    expectedProviderId: "godaddy",
+    registrarName: "GoDaddy",
+    identitySource: "AUTHORITATIVE_REGISTRY",
+    tldCategory: "GTLD",
+    registryPolicyVerified: false,
+  });
+  assertEquals(plannedProvider.status, "REVIEW_REQUIRED");
 });
 
 Deno.test("signed asset manifest is canonicalized in stable asset ID order", () => {
