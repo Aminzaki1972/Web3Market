@@ -288,6 +288,8 @@ jobs:
             supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.ts \
             supabase/functions/w3m-acquisition-verification/report-source-snapshot-loader.test.ts \
             supabase/functions/w3m-acquisition-verification/verified-report-issuance.ts \
+            supabase/functions/w3m-acquisition-verification/server-evidence-composer.ts \
+            supabase/functions/w3m-acquisition-verification/server-evidence-composer.test.ts \
             supabase/functions/w3m-acquisition-verification/report-issue-request-handler.test.ts \
             supabase/functions/w3m-acquisition-verification/signing-request-persistence-adapter.ts \
             supabase/functions/w3m-acquisition-verification/signing-request-challenge.ts \
@@ -580,6 +582,8 @@ jobs:
         run: deno test supabase/functions/w3m-acquisition-verification/deal-audit-snapshot-service.test.ts
       - name: Test combined Deal Room W3M settlement gate
         run: deno test supabase/functions/w3m-acquisition-verification/dealroom-w3m-gate.test.ts
+      - name: Test server-only fresh asset evidence composition
+        run: deno test supabase/functions/w3m-acquisition-verification/server-evidence-composer.test.ts
       - name: Test server-side persisted report loader
         run: deno test supabase/functions/w3m-acquisition-verification/persisted-report-loader.test.ts
       - name: Test unified Deal Room W3M service
