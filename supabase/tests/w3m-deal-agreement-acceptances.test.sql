@@ -680,6 +680,18 @@ begin
      or has_table_privilege('service_role','public.w3m_deal_agreement_acceptances','INSERT') then
     raise exception 'Direct table access bypasses the restricted agreement RPC';
   end if;
+  if has_table_privilege('anon','public.w3m_deal_delivery_acceptances','SELECT')
+     or has_table_privilege('authenticated','public.w3m_deal_delivery_acceptances','SELECT')
+     or has_table_privilege('authenticated','public.w3m_deal_delivery_acceptances','INSERT')
+     or has_table_privilege('service_role','public.w3m_deal_delivery_acceptances','INSERT')
+     or not has_table_privilege('service_role','public.w3m_deal_delivery_acceptances','SELECT') then
+    raise exception 'Buyer delivery receipt table privileges are not restricted to the server';
+  end if;
+  if has_function_privilege('anon','public.w3m_accept_deal_asset_delivery(uuid,uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.w3m_accept_deal_asset_delivery(uuid,uuid)','EXECUTE')
+     or not has_function_privilege('service_role','public.w3m_accept_deal_asset_delivery(uuid,uuid)','EXECUTE') then
+    raise exception 'Buyer delivery receipt RPC is not service-role-only';
+  end if;
 end;
 $test$;
 
