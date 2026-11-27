@@ -118,3 +118,10 @@ Safe settlement remains blocked until the acquisition report is complete, curren
 10. Expired, replayed, revoked, conflicting, incomplete, or out-of-order proofs fail closed.
 11. ccTLDs require their own trusted registry policy evidence.
 12. Any unsupported registrar or TLD remains `REVIEW_REQUIRED`.
+
+## 9. Source references reviewed
+
+- IANA .eg Root Zone Database: https://www.iana.org/domains/root/db/eg.html — identifies EUN as the .eg manager and currently lists no RDAP base URL or WHOIS server.
+- Domain.EG official terms and conditions: https://domain.eg/info/terms-and-conditions — describes the registration entitlement as a time-limited exclusive-use licence and prohibits registering a domain for later trading, sale, or rental.
+- IANA Registrar IDs registry: https://www.iana.org/assignments/registrar-ids — authoritative registrar ID list, assigned by ICANN; this list is not itself proof that a particular FQDN is currently sponsored by a particular registrar.
+- ICANN RDAP overview: https://www.icann.org/en/contracted-parties/registry-operators/resources/registration-data-access-protocol — gTLD RDAP requirements and discovery context. Do not generalize this gTLD framework to .eg.
