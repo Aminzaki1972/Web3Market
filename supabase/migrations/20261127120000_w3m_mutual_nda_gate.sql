@@ -37,7 +37,7 @@ create table if not exists public.w3m_nda_signatures (
   wallet_address text not null check (wallet_address ~ '^0x[0-9a-fA-F]{40}$'),
   signature text not null check (signature ~ '^0x[0-9a-fA-F]{130}$'),
   document_version text not null check (document_version = '1.0'),
-  document_hash text not null check (document_hash = 'c81c2610ce6bf00bb4cce12515abdc07ec36afacc59e822f64592b03a1cb4cf1'),
+  document_hash text not null check (document_hash = 'c4b3f35d782d04382b7d1f97cf462d1afefe97671bdcc08f5f64d3f5b77d347e'),
   jurisdiction text not null check (length(btrim(jurisdiction)) between 2 and 160),
   signed_at timestamptz not null,
   created_at timestamptz not null default clock_timestamp(),
@@ -149,7 +149,7 @@ begin
      or p_wallet_address !~ '^0x[0-9a-fA-F]{40}$'
      or p_signature !~ '^0x[0-9a-fA-F]{130}$'
      or p_document_version is distinct from '1.0'
-     or p_document_hash is distinct from 'c81c2610ce6bf00bb4cce12515abdc07ec36afacc59e822f64592b03a1cb4cf1'
+     or p_document_hash is distinct from 'c4b3f35d782d04382b7d1f97cf462d1afefe97671bdcc08f5f64d3f5b77d347e'
      or p_jurisdiction is null or length(btrim(p_jurisdiction)) not between 2 and 160
      or p_signed_at is null then
     raise exception 'invalid_nda_signature_input' using errcode = '22023';
