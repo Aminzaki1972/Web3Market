@@ -1,3 +1,4 @@
+import { canonicalizeDomainAssetReference } from "./domain-asset-binding.ts";
 import {
   applyAssetTransferEvent,
   createAssetTransferState,
@@ -112,6 +113,12 @@ function entry(value: unknown, parties: SignedAssetManifestParties): SignedAsset
   }
   if (typeof raw.mandatory !== "boolean") throw new Error("Asset mandatory flag must be boolean.");
 
+  const provider = providerId(raw.provider);
+  const rawProviderAssetRef = providerAssetReference(raw.providerAssetRef);
+  const canonicalProviderAssetRef = raw.kind === "DOMAIN"
+    ? canonicalizeDomainAssetReference(provider, rawProviderAssetRef)
+    : rawProviderAssetRef;
+
   const sellerIdentity = requiredText(raw.sellerIdentity, "Seller identity", 160);
   const buyerIdentity = requiredText(raw.buyerIdentity, "Buyer identity", 160);
   if (sellerIdentity !== parties.sellerId || buyerIdentity !== parties.buyerId) {
@@ -121,8 +128,8 @@ function entry(value: unknown, parties: SignedAssetManifestParties): SignedAsset
   return {
     assetId,
     kind: raw.kind as SignedAssetKind,
-    provider: providerId(raw.provider),
-    providerAssetRef: providerAssetReference(raw.providerAssetRef),
+    provider,
+    providerAssetRef: canonicalProviderAssetRef,
     sellerIdentity,
     buyerIdentity,
     mandatory: raw.mandatory,
