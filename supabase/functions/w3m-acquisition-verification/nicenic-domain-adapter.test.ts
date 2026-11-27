@@ -93,7 +93,7 @@ Deno.test("registrar account control alone is not legal registrant identity proo
   }
 });
 
-Deno.test("seller control requires account membership, active status, no hold and trusted identity match", async () => {
+Deno.test("caller-supplied true identity flag cannot verify seller control", async () => {
   const snapshot = await fetchNiceNicDomainSnapshot({
     username: USERNAME,
     apiSecret: "server-only-secret",
@@ -145,7 +145,7 @@ Deno.test("inactive or held domains are rejected", async () => {
   }
 });
 
-Deno.test("NiceNIC seller control can emit a W3M ownership event only after identity match", async () => {
+Deno.test("NiceNIC seller event remains disabled without trusted identity verifier", async () => {
   const snapshot = await fetchNiceNicDomainSnapshot({
     username: USERNAME,
     apiSecret: "server-only-secret",
@@ -251,7 +251,7 @@ Deno.test("NiceNIC event cannot substitute another registrar account", async () 
 });
 
 
-Deno.test("NiceNIC account transfer evidence requires complete seller absence and buyer presence", async () => {
+Deno.test("NiceNIC account movement cannot prove legal registrant transfer", async () => {
   const sellerMembership = await fetchNiceNicAccountDomainMembership({
     username: USERNAME,
     apiSecret: "server-only-secret",
@@ -332,7 +332,7 @@ Deno.test("NiceNIC transfer evidence rejects incomplete seller account listing",
 });
 
 
-Deno.test("NiceNIC buyer account can emit buyer control evidence after registrant match", async () => {
+Deno.test("NiceNIC buyer event remains disabled without trusted identity verifier", async () => {
   const buyerSnapshot = await fetchNiceNicDomainSnapshot({
     username: BUYER_USERNAME,
     apiSecret: "server-only-secret",
