@@ -98,6 +98,11 @@ Deno.serve(async (request) => {
         report.buyer_id === deal.buyer_id &&
         report.seller_id === deal.seller_id
       );
+      const receiptMatchesCurrentAgreement = Boolean(
+        receipt && terms && report &&
+        receipt.terms_hash === terms.terms_hash &&
+        receipt.report_id === report.id
+      );
 
       let evidence: Array<Record<string, unknown>> = [];
       if (report?.id) {
@@ -138,6 +143,7 @@ Deno.serve(async (request) => {
         termsVersion: terms?.terms_version ?? null,
         termsHash: terms?.terms_hash ?? null,
         reportMatchesCurrentAgreement,
+        receiptMatchesCurrentAgreement,
         deliveryReceipt: receipt ? {
           acceptedAt: receipt.accepted_at,
           termsVersion: receipt.terms_version,
