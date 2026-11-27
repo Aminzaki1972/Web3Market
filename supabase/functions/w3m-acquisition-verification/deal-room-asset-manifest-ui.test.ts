@@ -22,6 +22,11 @@ Deno.test("Deal Room loads the server-held signed asset manifest panel", async (
   assertStringIncludes(issuer, "buyerIdentity: state.definition.buyerIdentity");
   assertStringIncludes(issuer, "transferSequenceHash: sequenceHash");
   assertStringIncludes(ui, "The settlement gate rechecks report freshness");
+  assertStringIncludes(ui, "accept_delivery");
+  assertStringIncludes(ui, "I have received all listed assets");
+  assertStringIncludes(ui, "reportMatchesCurrentAgreement");
+  assertStringIncludes(ui, "deliveryReceipt");
+  assertStringIncludes(ui, "one confirmation covers the entire list");
   assert(!ui.includes(".from('w3m_acquisition_evidence').insert"));
   assert(!ui.includes(".from('w3m_deal_asset_manifest_drafts').upsert"));
   assert(!ui.includes(".from('projects').update"));
