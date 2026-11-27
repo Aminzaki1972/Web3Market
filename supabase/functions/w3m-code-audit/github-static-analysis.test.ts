@@ -117,10 +117,37 @@ Deno.test("rejects a report with missing Wake engine evidence", () => {
   }));
 });
 
-Deno.test("rejects a report when Wake did not complete", () => {
+Deno.test("accepts a Slither report when Wake failed and keeps Wake failure explicit", () => {
   const report: any = validReport();
   report.engines.wake.status = "failed";
   report.engines.wake.process_exit_code = 2;
+  const result = validateStaticAnalysisReport(report, {
+    repository: "owner/repo", commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  });
+  assertEquals(result.engines.wake.status, "failed");
+  assertEquals(result.engines.wake.process_exit_code, 2);
+});
+
+Deno.test("accepts skipped and timed-out Wake states without Wake candidates", () => {
+  for (const [status, exitCode] of [["skipped", -1], ["timed_out", 124]] as const) {
+    const report: any = validReport();
+    report.engines.wake.status = status;
+    report.engines.wake.process_exit_code = exitCode;
+    report.findings = report.findings.filter((item: any) => item.engine !== "wake");
+    const result = validateStaticAnalysisReport(report, {
+      repository: "owner/repo", commitSha: "a".repeat(40),
+      auditId: "123e4567-e89b-42d3-a456-426614174000",
+    });
+    assertEquals(result.engines.wake.status, status);
+  }
+});
+
+Deno.test("rejects Wake candidates when Wake did not complete", () => {
+  const report: any = validReport();
+  report.engines.wake.status = "failed";
+  report.engines.wake.process_exit_code = 2;
+  report.findings[0].engine = "wake";
   assertThrows(() => validateStaticAnalysisReport(report, {
     repository: "owner/repo", commitSha: "a".repeat(40),
     auditId: "123e4567-e89b-42d3-a456-426614174000",
