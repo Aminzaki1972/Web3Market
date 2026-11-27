@@ -206,7 +206,7 @@
     if (role !== "buyer") return;
     controls.replaceChildren();
     const receipt = readResult?.deliveryReceipt;
-    if (receipt?.acceptedAt) {
+    if (receipt?.acceptedAt && readResult?.receiptMatchesCurrentAgreement === true) {
       const done = document.createElement("div");
       done.className = "w3m-asset-editor";
       const heading = document.createElement("strong");
