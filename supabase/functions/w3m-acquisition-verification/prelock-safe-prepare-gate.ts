@@ -193,6 +193,15 @@ export async function authorizePrelockSafePrepare(
       ...gate.decision.issues.map((issue) => issue.code),
       ...gate.reportVerificationIssues,
     ];
+    if (gate.authorized && (
+      !deliveryReceiptReady ||
+      deliveryReceipt?.terms_hash !== gate.dealTermsHash ||
+      deliveryReceipt?.report_id !== gate.verifiedReportAuthorization?.reportId ||
+      deliveryReceipt?.report_hash !== gate.verifiedReportAuthorization?.reportHash ||
+      Number(deliveryReceipt?.report_version) !== gate.verifiedReportAuthorization?.reportVersion
+    )) {
+      issues.push("BUYER_DELIVERY_RECEIPT_REPORT_BINDING_MISMATCH");
+    }
     if (!gate.authorized || issues.length !== 0) {
       return {
         authorized: false,
