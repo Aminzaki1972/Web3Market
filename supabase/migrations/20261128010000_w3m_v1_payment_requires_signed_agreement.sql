@@ -371,6 +371,11 @@ begin
        and v_existing.asset_manifest_hash = v_manifest_hash
        and v_existing.report_hash = v_report.report_hash
        and v_existing.evidence_hash = v_report.evidence_hash then
+      update public.deals
+         set delivery_status = 'accepted',
+             buyer_approved_at = v_existing.accepted_at,
+             delivery_accepted_at = v_existing.accepted_at
+       where id = p_deal_id;
       return pg_catalog.jsonb_build_object(
         'accepted',true,'idempotent',true,'deal_id',p_deal_id,
         'terms_version',v_existing.terms_version,'terms_hash',v_existing.terms_hash,
