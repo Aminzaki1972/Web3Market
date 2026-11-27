@@ -228,13 +228,27 @@
       }
       kind.value = value.kind || "GITHUB_REPOSITORY";
       const provider = document.createElement("select");
-      for (const [key, label] of providers) {
-        const option = document.createElement("option"); option.value = key; option.textContent = label; provider.append(option);
-      }
-      provider.value = value.provider || "github";
       const ref = document.createElement("input");
-      ref.maxLength = 512; ref.placeholder = "Public stable provider reference (no query or credentials)";
+      ref.maxLength = 512;
       ref.value = value.providerAssetRef || "";
+      const initialProvider = value.provider || (kind.value === "DOMAIN" ? "nicenic" : "github");
+      function updateProviderOptions() {
+        const currentProvider = provider.value || initialProvider;
+        const options = kind.value === "DOMAIN"
+          ? providers.filter(([key]) => ["nicenic", "godaddy", "namecheap", "cloudflare", "porkbun", "dynadot", "namecom"].includes(key))
+          : providers;
+        provider.replaceChildren();
+        for (const [key, label] of options) {
+          const option = document.createElement("option");
+          option.value = key; option.textContent = label; provider.append(option);
+        }
+        provider.value = options.some(([key]) => key === currentProvider) ? currentProvider : options[0][0];
+        ref.placeholder = kind.value === "DOMAIN"
+          ? "example.com — exact domain only; no URL or nameserver"
+          : "Public stable provider reference (no query or credentials)";
+      }
+      updateProviderOptions();
+      kind.addEventListener("change", updateProviderOptions);
       const mandatoryLabel = document.createElement("div");
       const mandatory = document.createElement("input");
       mandatory.type = "checkbox"; mandatory.checked = value.mandatory !== false;
