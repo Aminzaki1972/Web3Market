@@ -30,6 +30,7 @@ jobs:
           command: |
             set -euo pipefail
             deno test supabase/functions/w3m-code-audit/github-static-analysis.test.ts
+            deno test supabase/functions/w3m-code-audit/audit-scoring.test.ts
             deno check supabase/functions/w3m-code-audit/index.ts
       - run:
           name: Run W3M Python normalizer unit tests
