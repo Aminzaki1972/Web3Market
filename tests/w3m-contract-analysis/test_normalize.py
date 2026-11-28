@@ -54,6 +54,43 @@ class NormalizeTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["severity"], "high")
 
+    def test_slither_coalesces_same_detector_explanation_across_source_ranges(self):
+        description = "Reentrancy in Vault.withdraw(): external call before state update."
+        data = {"results": {"detectors": [{
+            "check": "reentrancy-eth",
+            "impact": "High",
+            "confidence": "Medium",
+            "description": description,
+            "elements": [
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [13, 19]}},
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [15]}},
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [18]}},
+            ],
+        }]}}
+        rows = NORMALIZER.normalize_slither(data)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["line_start"], 13)
+        self.assertEqual(rows[0]["line_end"], 19)
+        self.assertEqual(rows[0]["severity"], "high")
+        self.assertFalse(rows[0]["confirmed"])
+
+    def test_slither_keeps_distinct_explanations_separate(self):
+        data = {"results": {"detectors": [
+            {
+                "check": "reentrancy-eth", "impact": "High", "confidence": "Medium",
+                "description": "Reentrancy in Vault.withdraw().",
+                "elements": [{"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [13, 19]}}],
+            },
+            {
+                "check": "reentrancy-eth", "impact": "High", "confidence": "Medium",
+                "description": "Reentrancy in Vault.claim().",
+                "elements": [{"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [31, 37]}}],
+            },
+        ]}}
+        rows = NORMALIZER.normalize_slither(data)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({row["line_start"] for row in rows}, {13, 31})
+
     def test_report_orders_high_severity_before_informational(self):
         high = NORMALIZER.make_finding("slither", "reentrancy-eth", "Reentrancy", "x",
                                        "High", "High", "src/Vault.sol", 10, 10)
