@@ -149,9 +149,13 @@ export function planAuditFindingPersistence<T extends AuditFinding>(
     if (prior.id && (statusImproved || severityImproved)) {
       // Preserve the strongest value independently for status and severity;
       // improving one dimension must never downgrade the other on retry.
+      const priorRange = findingRange(prior);
+      const nextRange = findingRange(finding);
       const merged = {
         ...prior,
         ...finding,
+        line_start: priorRange && nextRange ? Math.min(priorRange[0], nextRange[0]) : finding.line_start ?? prior.line_start,
+        line_end: priorRange && nextRange ? Math.max(priorRange[1], nextRange[1]) : finding.line_end ?? prior.line_end,
         status: statusImproved ? finding.status : prior.status,
         severity: severityImproved ? finding.severity : prior.severity,
       } as T;
