@@ -63,6 +63,7 @@ class NormalizeTests(unittest.TestCase):
             "description": description,
             "elements": [
                 {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [13, 19]}},
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [13, 15]}},
                 {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [15]}},
                 {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [18]}},
             ],
