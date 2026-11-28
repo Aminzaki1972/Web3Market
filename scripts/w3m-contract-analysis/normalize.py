@@ -19,6 +19,10 @@ def severity(value: Any) -> str:
     text = str(value or "").strip().lower()
     if text in {"critical", "high", "medium", "low", "info", "informational"}:
         return "info" if text == "informational" else text
+    # Wake defines an intermediate warning tier between info and low.
+    # W3M has no warning tier, so map it to low rather than silently dropping it to info.
+    if text == "warning":
+        return "low"
     if text in {"very high", "severe"}:
         return "critical"
     if text in {"moderate"}:
