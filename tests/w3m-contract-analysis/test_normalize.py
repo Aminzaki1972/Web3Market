@@ -94,6 +94,25 @@ class NormalizeTests(unittest.TestCase):
             {(13, 19), (31, 37)},
         )
 
+    def test_slither_merges_transitive_overlaps_across_existing_groups(self):
+        description = "Reentrancy in Vault.withdraw(): external call before state update."
+        data = {"results": {"detectors": [{
+            "check": "reentrancy-eth",
+            "impact": "High",
+            "confidence": "Medium",
+            "description": description,
+            "elements": [
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [10, 12]}},
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [16, 18]}},
+                # This range bridges the two earlier groups and must merge both.
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [12, 16]}},
+            ],
+        }]}}
+        rows = NORMALIZER.normalize_slither(data)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["line_start"], 10)
+        self.assertEqual(rows[0]["line_end"], 18)
+
     def test_slither_keeps_distinct_explanations_separate(self):
         data = {"results": {"detectors": [
             {
