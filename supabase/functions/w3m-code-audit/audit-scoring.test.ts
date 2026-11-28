@@ -35,6 +35,44 @@ Deno.test("duplicate file-line-vulnerability records are charged only once", () 
   assertEquals(applyFindingPenalty(90, findings).points, 15);
 });
 
+Deno.test("overlapping Slither and Wake reentrancy ranges are counted once", () => {
+  const findings = [
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 13, line_end: 19, title: "[Slither candidate] Reentrancy in withdraw" },
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 15, line_end: 15, title: "[Wake candidate] Reentrancy" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 15, line_end: 16, title: "Reentrancy vulnerability in withdraw" },
+  ];
+  const unique = deduplicateAuditFindings(findings);
+  assertEquals(unique.length, 1);
+  assertEquals(unique[0].line_start, 13);
+  assertEquals(unique[0].line_end, 19);
+  assertEquals(unique[0].status, "confirmed");
+  assertEquals(applyFindingPenalty(90, findings).points, 15);
+});
+
+Deno.test("vulnerability family matching uses explicit category when title is generic", () => {
+  const findings = [
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 13, line_end: 19, title: "Potential external call issue", category: "reentrancy" },
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 15, line_end: 16, title: "[Wake candidate] Reentrancy detector", category: "security" },
+  ];
+  assertEquals(deduplicateAuditFindings(findings).length, 1);
+});
+
+Deno.test("overlapping ranges do not merge different vulnerability families", () => {
+  const findings = [
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 13, line_end: 19, title: "Reentrancy" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 15, line_end: 16, title: "Unchecked call return value" },
+  ];
+  assertEquals(deduplicateAuditFindings(findings).length, 2);
+});
+
+Deno.test("disjoint ranges of the same vulnerability family remain separate", () => {
+  const findings = [
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 13, line_end: 14, title: "Reentrancy" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 30, line_end: 35, title: "[Wake candidate] Reentrancy detector" },
+  ];
+  assertEquals(deduplicateAuditFindings(findings).length, 2);
+});
+
 Deno.test("deduplication preserves distinct lines and vulnerability types", () => {
   const findings = [
     { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer" },
@@ -96,6 +134,26 @@ Deno.test("retry persistence upgrades a stored needs-verification finding to con
   assertEquals(plan.updates[0].finding.status, "confirmed");
 });
 
+
+Deno.test("retry persistence reconciles overlapping scanner ranges and preserves confirmed status", () => {
+  const existing = [{
+    id: "finding-overlap", severity: "high", status: "confirmed",
+    file_path: "contracts/Vault.sol", line_start: 15, line_end: 15,
+    title: "[Wake candidate] Reentrancy",
+  }];
+  const candidate = {
+    severity: "high", status: "needs_verification",
+    file_path: "contracts/Vault.sol", line_start: 13, line_end: 19,
+    title: "[Slither candidate] Reentrancy in withdraw",
+  };
+  const plan = planAuditFindingPersistence(existing, [candidate]);
+  assertEquals(plan.inserts.length, 0);
+  assertEquals(plan.updates.length, 1);
+  assertEquals(plan.updates[0].id, "finding-overlap");
+  assertEquals(plan.updates[0].finding.line_start, 13);
+  assertEquals(plan.updates[0].finding.line_end, 19);
+  assertEquals(plan.updates[0].finding.status, "confirmed");
+});
 
 Deno.test("retry persistence never downgrades a stronger stored status or severity", () => {
   const existing = [{

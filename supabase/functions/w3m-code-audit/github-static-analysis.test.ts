@@ -40,6 +40,7 @@ const validReport = () => ({
   analysis_scope: "solidity_static_analysis",
   engines: {
     slither: { version: "0.11.6", status: "completed", process_exit_code: 255 },
+    wake: { version: "4.21.0", status: "completed", process_exit_code: 3 },
     aderyn: { version: "retired", status: "retired", process_exit_code: -1 },
   },
   findings: [{
@@ -103,6 +104,61 @@ Deno.test("rejects a report from an unexpected Slither version", () => {
   assertThrows(() => validateStaticAnalysisReport(report, {
     repository: "owner/repo",
     commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("rejects a report with missing Wake engine evidence", () => {
+  const report: any = validReport();
+  delete report.engines.wake;
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo", commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("accepts a Slither report when Wake failed and keeps Wake failure explicit", () => {
+  const report: any = validReport();
+  report.engines.wake.status = "failed";
+  report.engines.wake.process_exit_code = 2;
+  const result = validateStaticAnalysisReport(report, {
+    repository: "owner/repo", commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  });
+  assertEquals(result.engines.wake.status, "failed");
+  assertEquals(result.engines.wake.process_exit_code, 2);
+});
+
+Deno.test("accepts skipped and timed-out Wake states without Wake candidates", () => {
+  for (const [status, exitCode] of [["skipped", -1], ["timed_out", 124]] as const) {
+    const report: any = validReport();
+    report.engines.wake.status = status;
+    report.engines.wake.process_exit_code = exitCode;
+    report.findings = report.findings.filter((item: any) => item.engine !== "wake");
+    const result = validateStaticAnalysisReport(report, {
+      repository: "owner/repo", commitSha: "a".repeat(40),
+      auditId: "123e4567-e89b-42d3-a456-426614174000",
+    });
+    assertEquals(result.engines.wake.status, status);
+  }
+});
+
+Deno.test("rejects Wake candidates when Wake did not complete", () => {
+  const report: any = validReport();
+  report.engines.wake.status = "failed";
+  report.engines.wake.process_exit_code = 2;
+  report.findings[0].engine = "wake";
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo", commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("rejects a report from an unexpected Wake version", () => {
+  const report: any = validReport();
+  report.engines.wake.version = "4.22.0";
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo", commitSha: "a".repeat(40),
     auditId: "123e4567-e89b-42d3-a456-426614174000",
   }));
 });

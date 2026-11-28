@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize Slither and Aderyn reports without asserting that a detector is a confirmed bug."""
+"""Normalize Slither, Wake, and retired Aderyn reports as unconfirmed candidates."""
 from __future__ import annotations
 
 import argparse
@@ -19,6 +19,10 @@ def severity(value: Any) -> str:
     text = str(value or "").strip().lower()
     if text in {"critical", "high", "medium", "low", "info", "informational"}:
         return "info" if text == "informational" else text
+    # Wake defines an intermediate warning tier between info and low.
+    # W3M has no warning tier, so map it to low rather than silently dropping it to info.
+    if text == "warning":
+        return "low"
     if text in {"very high", "severe"}:
         return "critical"
     if text in {"moderate"}:
@@ -84,13 +88,73 @@ def make_finding(engine: str, detector: str, title: str, description: str,
     }
 
 
+def coalesce_slither_duplicates(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Coalesce connected, overlapping Slither ranges with identical explanations.
+
+    A new range can bridge two previously separate overlapping groups. Merge every
+    group it overlaps so the final result is independent of detector row ordering.
+    Disjoint locations remain separate candidates.
+    """
+    groups: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = {}
+    severity_rank = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+    confidence_rank = {"unknown": 0, "low": 1, "medium": 2, "high": 3}
+    for item in findings:
+        key = (
+            item["engine"],
+            item["detector"],
+            item["file_path"] or "",
+            item["title"].strip().lower(),
+            re.sub(r"\\s+", " ", item["description"].strip()).lower(),
+        )
+        start = item.get("line_start")
+        end = item.get("line_end") if item.get("line_end") is not None else start
+        matching: list[dict[str, Any]] = []
+        if start is not None and end is not None:
+            for candidate in groups.get(key, []):
+                candidate_start = candidate.get("line_start")
+                candidate_end = candidate.get("line_end") if candidate.get("line_end") is not None else candidate_start
+                if candidate_start is not None and candidate_end is not None and max(start, candidate_start) <= min(end, candidate_end):
+                    matching.append(candidate)
+        if not matching:
+            groups.setdefault(key, []).append(dict(item))
+            continue
+
+        merged = dict(matching[0])
+        starts = [line for line in (merged.get("line_start"), start) if line is not None]
+        ends = [line for line in (merged.get("line_end"), end) if line is not None]
+        for candidate in matching[1:]:
+            starts.extend(line for line in (candidate.get("line_start"),) if line is not None)
+            candidate_end = candidate.get("line_end") if candidate.get("line_end") is not None else candidate.get("line_start")
+            if candidate_end is not None:
+                ends.append(candidate_end)
+            if severity_rank.get(candidate["severity"], 0) > severity_rank.get(merged["severity"], 0):
+                merged["severity"] = candidate["severity"]
+            if confidence_rank.get(candidate["confidence"], 0) > confidence_rank.get(merged["confidence"], 0):
+                merged["confidence"] = candidate["confidence"]
+        merged["line_start"] = min(starts) if starts else None
+        merged["line_end"] = max(ends) if ends else merged["line_start"]
+        if severity_rank.get(item["severity"], 0) > severity_rank.get(merged["severity"], 0):
+            merged["severity"] = item["severity"]
+        if confidence_rank.get(item["confidence"], 0) > confidence_rank.get(merged["confidence"], 0):
+            merged["confidence"] = item["confidence"]
+        bucket = groups[key]
+        groups[key] = [candidate for candidate in bucket if all(candidate is not match for match in matching)]
+        groups[key].append(merged)
+
+        identity = "|".join((
+            merged["engine"], merged["detector"], merged["file_path"] or "",
+            str(merged["line_start"] or ""), merged["title"].lower(),
+        ))
+        merged["fingerprint"] = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    return [item for bucket in groups.values() for item in bucket]
+
+
 def normalize_slither(data: Any) -> list[dict[str, Any]]:
     if not isinstance(data, dict):
         return []
     results = data.get("results") if isinstance(data.get("results"), dict) else {}
     detectors = results.get("detectors", [])
     findings: list[dict[str, Any]] = []
-    seen: set[str] = set()
     if not isinstance(detectors, list):
         return findings
     for detector in detectors:
@@ -120,12 +184,66 @@ def normalize_slither(data: Any) -> list[dict[str, Any]]:
         for path, start, end in locations:
             item = make_finding("slither", check, title, desc, impact,
                                 certainty, path, start, end)
-            # Slither can repeat the same detector/location across compilation
-            # units or overlapping source elements. Keep one candidate per fingerprint.
-            if item["fingerprint"] not in seen:
-                seen.add(item["fingerprint"])
-                findings.append(item)
+            # Coalescing below handles exact duplicates and overlapping ranges together.
+            findings.append(item)
+    return coalesce_slither_duplicates(findings)
+
+
+
+def normalize_wake(data: Any) -> list[dict[str, Any]]:
+    """Normalize Wake 4.x JSON detections; suppressed findings are never candidates."""
+    if not isinstance(data, list):
+        raise ValueError("Wake detections JSON must be an array.")
+    findings: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in data:
+        if not isinstance(row, dict):
+            raise ValueError("Wake detections JSON contains a non-object entry.")
+        if row.get("suppressed") is True:
+            continue
+        detection = row.get("detection")
+        if not isinstance(detection, dict):
+            raise ValueError("Wake detection is missing its structured detection object.")
+        location = detection.get("location")
+        if not isinstance(location, dict):
+            raise ValueError("Wake detection is missing its structured source location.")
+        file_path = first_text(location, ("relative_path", "path"))
+        title = first_text(row, ("detector_name",)) or "Wake detector"
+        message = first_text(detection, ("message",)) or title
+        item = make_finding("wake", title, title, message, row.get("impact"),
+                            row.get("confidence"), file_path,
+                            location.get("start_line"),
+                            location.get("end_line", location.get("start_line")))
+        if item["fingerprint"] not in seen:
+            seen.add(item["fingerprint"])
+            findings.append(item)
     return findings
+
+def build_cross_engine_correlations(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Report cross-engine source-range overlaps without merging or confirming findings."""
+    groups: dict[str, set[str]] = {}
+    for index, left in enumerate(findings):
+        if not left.get("file_path") or left.get("line_start") is None:
+            continue
+        left_start = left["line_start"]
+        left_end = left.get("line_end") if left.get("line_end") is not None else left_start
+        for right in findings[index + 1:]:
+            if (not right.get("file_path") or right.get("line_start") is None or
+                    left["engine"] == right["engine"] or
+                    left["file_path"] != right["file_path"]):
+                continue
+            right_start = right["line_start"]
+            right_end = right.get("line_end") if right.get("line_end") is not None else right_start
+            overlap_start = max(left_start, right_start)
+            overlap_end = min(left_end, right_end)
+            if overlap_start <= overlap_end:
+                key = f'{left["file_path"]}:{overlap_start}'
+                groups.setdefault(key, set()).update((left["engine"], right["engine"]))
+    return [
+        {"location": location, "engines": sorted(engines)}
+        for location, engines in sorted(groups.items())
+        if len(engines) > 1
+    ]
 
 
 def walk_objects(value: Any):
@@ -224,6 +342,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--slither", required=True)
     parser.add_argument("--aderyn", default=None)
+    parser.add_argument("--wake", default=None)
+    parser.add_argument("--wake-exit", type=int, default=0)
+    parser.add_argument("--wake-status", choices=("completed", "failed", "skipped", "timed_out"), default="completed")
     parser.add_argument("--repository", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--audit-id", default=None)
@@ -233,28 +354,35 @@ def main() -> None:
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
+    if args.wake is None and args.wake_status == "completed":
+        parser.error("--wake is required when --wake-status is completed")
     if args.aderyn is None and args.aderyn_status != "retired":
         parser.error("--aderyn is required unless --aderyn-status is retired")
     slither_data = read_json(args.slither)
     aderyn_data = read_json(args.aderyn) if args.aderyn else {}
-    findings = normalize_slither(slither_data) + normalize_aderyn(aderyn_data)
+    wake_findings: list[dict[str, Any]] = []
+    if args.wake_status == "completed" and args.wake:
+        try:
+            wake_data = read_json(args.wake)
+            wake_findings = normalize_wake(wake_data)
+        except (OSError, json.JSONDecodeError, ValueError, TypeError) as exc:
+            # Reject the entire optional Wake payload, but preserve valid Slither output.
+            args.wake_status = "failed"
+            if args.wake_exit in (0, 3):
+                args.wake_exit = 1
+            import sys
+            print(f"Wake report rejected; continuing with Slither-only candidates: {exc}", file=sys.stderr)
+    findings = normalize_slither(slither_data) + wake_findings + normalize_aderyn(aderyn_data)
     # Put the most actionable candidates first so downstream AI prompts and
     # bounded database persistence do not get crowded out by informational noise.
     findings = prioritize_findings(findings)
     by_engine = {
         "slither": sum(1 for item in findings if item["engine"] == "slither"),
         "aderyn": sum(1 for item in findings if item["engine"] == "aderyn"),
+        "wake": sum(1 for item in findings if item["engine"] == "wake"),
     }
-    # Shared file/line is a review correlation hint only, never automatic deduplication.
-    groups: dict[str, list[str]] = {}
-    for item in findings:
-        if item["file_path"] and item["line_start"]:
-            key = f'{item["file_path"]}:{item["line_start"]}'
-            groups.setdefault(key, []).append(item["engine"])
-    correlations = [
-        {"location": key, "engines": sorted(set(engines))}
-        for key, engines in sorted(groups.items()) if len(set(engines)) > 1
-    ]
+    # Overlapping file/line ranges are review hints only, never automatic deduplication.
+    correlations = build_cross_engine_correlations(findings)
     report = {
         "schema_version": "w3m.static-analysis.v1",
         "repository": args.repository,
@@ -264,6 +392,7 @@ def main() -> None:
         "engines": {
             "slither": {"version": "0.11.6", "status": "completed", "process_exit_code": args.slither_exit},
             "aderyn": {"version": "retired" if args.aderyn_status == "retired" else "0.6.8", "status": args.aderyn_status, "process_exit_code": -1 if args.aderyn_status == "retired" else args.aderyn_exit},
+            "wake": {"version": "4.21.0", "status": args.wake_status, "process_exit_code": args.wake_exit},
         },
         "summary": {
             "finding_candidates": len(findings),
@@ -276,7 +405,8 @@ def main() -> None:
         "findings": findings,
         "limitations": [
             "Static-analysis output is a set of candidates, not proof of exploitability.",
-            "A shared file/line location is only a correlation hint; findings are not automatically merged.",
+            "Overlapping cross-engine source ranges are correlation hints only; findings are not automatically merged.",
+            "Wake detections marked suppressed by Wake are excluded; remaining detections are unconfirmed candidates requiring AI or human triage.",
             "Compilation failures, missing dependencies, unsupported compiler versions, and skipped paths must be reviewed in raw logs.",
             "This workflow does not perform fuzzing, symbolic execution, deployment simulation, or formal verification.",
         ],

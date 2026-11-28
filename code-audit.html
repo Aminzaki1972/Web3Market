@@ -42,12 +42,17 @@
     <a href="https://github.com/crytic/slither" target="_blank" rel="noopener noreferrer">Official project ↗</a>
   </article>
   <article class="audit-engine-card">
+    <h3>Wake — Integration in review</h3>
+    <p class="muted">Independent Solidity detector engine. Its integration is being reviewed and is not yet enabled for live customer audits.</p>
+    <a href="https://github.com/Ackee-Blockchain/wake" target="_blank" rel="noopener noreferrer">Official project ↗</a>
+  </article>
+  <article class="audit-engine-card">
     <h3>Aderyn — Retired</h3>
     <p class="muted">Aderyn has been retired by its maintainers and is not installed or executed by W3M. It receives no further maintenance or security updates.</p>
     <a href="https://aderyn.cyfrin.io/retirement" target="_blank" rel="noopener noreferrer">Official retirement notice ↗</a>
   </article>
 </div>
-<p class="muted"><strong>Integration status:</strong> The isolated Solidity analysis workflow uses Slither. Aderyn is retired upstream and is explicitly excluded; it is never represented as a completed scan. Workflow dispatch, report retrieval, and end-to-end production operation must be verified before this capability is described as live. Findings remain unconfirmed candidates for AI/human review, not confirmed vulnerabilities or a certification of security. Slither results may be limited by compiler compatibility, dependencies, and successful execution.</p>
+<p class="muted"><strong>Integration status:</strong> The isolated Solidity analysis workflow is being extended with Wake; live customer availability remains subject to integration review. Slither is active. Aderyn is retired upstream and is explicitly excluded; it is never represented as a completed scan. Workflow dispatch, report retrieval, and end-to-end production operation must be verified before this capability is described as live. Findings remain unconfirmed candidates for AI/human review, not confirmed vulnerabilities or a certification of security. Slither and Wake results may be limited by compiler compatibility, dependencies, and successful execution.</p>
 </section>
 <style>
 .audit-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
