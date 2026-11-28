@@ -103,7 +103,7 @@ def coalesce_slither_duplicates(findings: list[dict[str, Any]]) -> list[dict[str
             item["detector"],
             item["file_path"] or "",
             item["title"].strip().lower(),
-            re.sub(r"\\s+", " ", item["description"].strip()).lower(),
+            re.sub(r"\s+", " ", item["description"].strip()).lower(),
         )
         start = item.get("line_start")
         end = item.get("line_end") if item.get("line_end") is not None else start
