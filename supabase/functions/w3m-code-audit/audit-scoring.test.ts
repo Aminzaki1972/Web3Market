@@ -49,6 +49,14 @@ Deno.test("overlapping Slither and Wake reentrancy ranges are counted once", () 
   assertEquals(applyFindingPenalty(90, findings).points, 15);
 });
 
+Deno.test("vulnerability family matching uses explicit category when title is generic", () => {
+  const findings = [
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 13, line_end: 19, title: "Potential external call issue", category: "reentrancy" },
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 15, line_end: 16, title: "[Wake candidate] Reentrancy detector", category: "security" },
+  ];
+  assertEquals(deduplicateAuditFindings(findings).length, 1);
+});
+
 Deno.test("overlapping ranges do not merge different vulnerability families", () => {
   const findings = [
     { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 13, line_end: 19, title: "Reentrancy" },
