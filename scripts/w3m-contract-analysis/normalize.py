@@ -387,7 +387,7 @@ def main() -> None:
         "findings": findings,
         "limitations": [
             "Static-analysis output is a set of candidates, not proof of exploitability.",
-            "A shared file/line location is only a correlation hint; findings are not automatically merged.",
+            "Overlapping cross-engine source ranges are correlation hints only; findings are not automatically merged.",
             "Wake detections marked suppressed by Wake are excluded; remaining detections are unconfirmed candidates requiring AI or human triage.",
             "Compilation failures, missing dependencies, unsupported compiler versions, and skipped paths must be reviewed in raw logs.",
             "This workflow does not perform fuzzing, symbolic execution, deployment simulation, or formal verification.",
