@@ -132,17 +132,12 @@ export function planAuditFindingPersistence<T extends AuditFinding>(
 ): AuditFindingPersistencePlan<T> {
   const severityRank: Record<string, number> = { critical: 5, high: 4, medium: 3, low: 2, info: 1 };
   const statusRank: Record<string, number> = { confirmed: 3, likely: 2, needs_verification: 1 };
-  const byKey = new Map<string, PersistedAuditFinding>();
-  for (const row of existing || []) {
-    const key = auditFindingKey(row);
-    const prior = byKey.get(key);
-    if (!prior || (row.id && !prior.id)) byKey.set(key, row);
-  }
+  const priorRows = [...(existing || [])];
   const winners = deduplicateAuditFindings(candidates || []);
   const inserts: T[] = [];
   const updates: Array<{ id: string; finding: T }> = [];
   for (const finding of winners) {
-    const prior = byKey.get(auditFindingKey(finding));
+    const prior = priorRows.find((row) => auditFindingKey(row) === auditFindingKey(finding) || sameFindingFamily(row, finding));
     if (!prior) {
       inserts.push(finding);
       continue;
