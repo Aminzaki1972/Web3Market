@@ -222,18 +222,18 @@ async function run(sb:any,a:any,r:any){
   score=clamp(score);const coverage=calculateAuditCoverage(totalScannedFiles,candidateCount);
   // Reconcile retry results with persisted rows so stronger status/severity evidence
   // upgrades the existing finding instead of being silently discarded.
-  const existingFindingRows=await collectPages<any>(async (from,to)=>await sb.from("code_audit_findings").select("id,severity,status,category,title,file_path,line_start").eq("audit_id",a.id).range(from,to));
+  const existingFindingRows=await collectPages<any>(async (from,to)=>await sb.from("code_audit_findings").select("id,severity,status,category,title,file_path,line_start,line_end").eq("audit_id",a.id).range(from,to));
   const persistencePlan=planAuditFindingPersistence(existingFindingRows||[],findings);
   for(const item of persistencePlan.updates){
     const f:any=item.finding;
-    const {error}=await sb.from("code_audit_findings").update({severity:f.severity,status:f.status,category:f.category,title:f.title,line_end:f.line_end,evidence:f.evidence,description:f.description,recommendation:f.recommendation,confidence:f.confidence}).eq("id",item.id).eq("audit_id",a.id);
+    const {error}=await sb.from("code_audit_findings").update({severity:f.severity,status:f.status,category:f.category,title:f.title,line_start:f.line_start,line_end:f.line_end,evidence:f.evidence,description:f.description,recommendation:f.recommendation,confidence:f.confidence}).eq("id",item.id).eq("audit_id",a.id);
     if(error)throw Error("Unable to upgrade persisted audit finding: "+String(error.message||error));
   }
   if(persistencePlan.inserts.length){
     const {error:findingInsertError}=await sb.from("code_audit_findings").insert(persistencePlan.inserts.map((f:any)=>({audit_id:a.id,severity:f.severity,category:f.category,title:f.title,status:f.status,file_path:f.file_path,line_start:f.line_start,line_end:f.line_end,evidence:f.evidence,description:f.description,recommendation:f.recommendation,confidence:f.confidence})));
     if(findingInsertError)throw Error("Unable to persist audit findings: "+String(findingInsertError.message||findingInsertError));
   }
-  const persistedFindingRows=await collectPages<any>(async (from,to)=>await sb.from("code_audit_findings").select("severity,status,confidence,file_path,line_start,title,category").eq("audit_id",a.id).range(from,to));
+  const persistedFindingRows=await collectPages<any>(async (from,to)=>await sb.from("code_audit_findings").select("severity,status,confidence,file_path,line_start,line_end,title,category").eq("audit_id",a.id).range(from,to));
   const uniquePersistedFindings=deduplicateAuditFindings(persistedFindingRows||[]);
   const persistedSeverityCounts:Record<string,number>={critical:0,high:0,medium:0,low:0,info:0};
   for(const finding of uniquePersistedFindings){const severity=String(finding.severity||"").toLowerCase();if(!Object.prototype.hasOwnProperty.call(persistedSeverityCounts,severity))throw Error("Unknown persisted finding severity; audit cannot be finalized for trust badge evidence.");persistedSeverityCounts[severity]++;}
