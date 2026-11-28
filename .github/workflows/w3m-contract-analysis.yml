@@ -451,6 +451,8 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          # Always provide the optional artifact path; a failed Wake run must not fail artifact upload.
+          : > "$GITHUB_WORKSPACE/wake-detections.json"
           cd "$GITHUB_WORKSPACE/target"
           mapfile -t WAKE_PATHS < <(python3 - "$GITHUB_WORKSPACE/target" <<'PY'
           import os, sys, tomllib
