@@ -127,6 +127,26 @@ Deno.test("retry persistence upgrades a stored needs-verification finding to con
 });
 
 
+Deno.test("retry persistence reconciles overlapping scanner ranges and preserves confirmed status", () => {
+  const existing = [{
+    id: "finding-overlap", severity: "high", status: "confirmed",
+    file_path: "contracts/Vault.sol", line_start: 15, line_end: 15,
+    title: "[Wake candidate] Reentrancy",
+  }];
+  const candidate = {
+    severity: "high", status: "needs_verification",
+    file_path: "contracts/Vault.sol", line_start: 13, line_end: 19,
+    title: "[Slither candidate] Reentrancy in withdraw",
+  };
+  const plan = planAuditFindingPersistence(existing, [candidate]);
+  assertEquals(plan.inserts.length, 0);
+  assertEquals(plan.updates.length, 1);
+  assertEquals(plan.updates[0].id, "finding-overlap");
+  assertEquals(plan.updates[0].finding.line_start, 13);
+  assertEquals(plan.updates[0].finding.line_end, 19);
+  assertEquals(plan.updates[0].finding.status, "confirmed");
+});
+
 Deno.test("retry persistence never downgrades a stronger stored status or severity", () => {
   const existing = [{
     id: "finding-2", severity: "medium", status: "confirmed",
