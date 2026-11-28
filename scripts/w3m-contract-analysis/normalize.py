@@ -88,6 +88,45 @@ def make_finding(engine: str, detector: str, title: str, description: str,
     }
 
 
+def coalesce_slither_duplicates(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge repeated Slither rows for the same detector and identical explanation.
+
+    Slither may emit one detector result for several overlapping source elements.
+    We only coalesce when engine, detector, file, title, and full description match;
+    different explanations or detectors remain separate candidates.
+    """
+    groups: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
+    severity_rank = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+    confidence_rank = {"unknown": 0, "low": 1, "medium": 2, "high": 3}
+    for item in findings:
+        key = (
+            item["engine"],
+            item["detector"],
+            item["file_path"] or "",
+            item["title"].strip().lower(),
+            re.sub(r"\\s+", " ", item["description"].strip()).lower(),
+        )
+        existing = groups.get(key)
+        if existing is None:
+            groups[key] = dict(item)
+            continue
+        starts = [line for line in (existing.get("line_start"), item.get("line_start")) if line is not None]
+        ends = [line for line in (existing.get("line_end"), item.get("line_end")) if line is not None]
+        existing["line_start"] = min(starts) if starts else None
+        existing["line_end"] = max(ends) if ends else existing["line_start"]
+        if severity_rank.get(item["severity"], 0) > severity_rank.get(existing["severity"], 0):
+            existing["severity"] = item["severity"]
+        if confidence_rank.get(item["confidence"], 0) > confidence_rank.get(existing["confidence"], 0):
+            existing["confidence"] = item["confidence"]
+        # Recompute identity from the merged range so the report has one stable candidate.
+        identity = "|".join((
+            existing["engine"], existing["detector"], existing["file_path"] or "",
+            str(existing["line_start"] or ""), existing["title"].lower(),
+        ))
+        existing["fingerprint"] = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    return list(groups.values())
+
+
 def normalize_slither(data: Any) -> list[dict[str, Any]]:
     if not isinstance(data, dict):
         return []
@@ -129,7 +168,7 @@ def normalize_slither(data: Any) -> list[dict[str, Any]]:
             if item["fingerprint"] not in seen:
                 seen.add(item["fingerprint"])
                 findings.append(item)
-    return findings
+    return coalesce_slither_duplicates(findings)
 
 
 
