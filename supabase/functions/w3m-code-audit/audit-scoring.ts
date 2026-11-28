@@ -9,7 +9,9 @@ export type AuditFinding = {
 };
 
 function normalizedFindingType(finding: AuditFinding): string {
-  const raw = String(finding.title || finding.category || "unknown")
+  const raw = [finding.title, finding.category]
+    .filter((value) => value != null && String(value).trim())
+    .join(" ")
     .replace(/^\s*\[[^\]]+candidate\]\s*/i, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
