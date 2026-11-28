@@ -90,6 +90,21 @@ class NormalizeTests(unittest.TestCase):
         self.assertFalse(rows[0]["confirmed"])
         self.assertEqual(rows[0]["triage_status"], "needs_ai_triage")
 
+    def test_wake_warning_impact_maps_to_low(self):
+        rows = NORMALIZER.normalize_wake([{
+            "detector_name": "example-warning",
+            "impact": "warning",
+            "confidence": "medium",
+            "suppressed": False,
+            "detection": {
+                "message": "Warning-tier detector output.",
+                "location": {"relative_path": "src/Vault.sol", "start_line": 12},
+            },
+        }])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["severity"], "low")
+        self.assertFalse(rows[0]["confirmed"])
+
     def test_wake_rejects_non_array_json(self):
         with self.assertRaises(ValueError):
             NORMALIZER.normalize_wake({"detections": []})
