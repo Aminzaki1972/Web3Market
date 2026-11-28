@@ -75,6 +75,25 @@ class NormalizeTests(unittest.TestCase):
         self.assertEqual(rows[0]["severity"], "high")
         self.assertFalse(rows[0]["confirmed"])
 
+    def test_slither_keeps_same_explanation_at_disjoint_locations_separate(self):
+        description = "Reentrancy in Vault.withdraw(): external call before state update."
+        data = {"results": {"detectors": [{
+            "check": "reentrancy-eth",
+            "impact": "High",
+            "confidence": "Medium",
+            "description": description,
+            "elements": [
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [13, 19]}},
+                {"source_mapping": {"filename_relative": "src/Vault.sol", "lines": [31, 37]}},
+            ],
+        }]}}
+        rows = NORMALIZER.normalize_slither(data)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(
+            {(row["line_start"], row["line_end"]) for row in rows},
+            {(13, 19), (31, 37)},
+        )
+
     def test_slither_keeps_distinct_explanations_separate(self):
         data = {"results": {"detectors": [
             {
