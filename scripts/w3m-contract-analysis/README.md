@@ -11,7 +11,7 @@ This is the isolated Solidity static-analysis step for W3M AI Code Audit, using 
 - Slither is pinned to version 0.11.6. Aderyn is recorded as retired and has no active version.
 - Raw reports and logs are retained as a 14-day GitHub Actions artifact.
 - `normalize.py` converts Slither and Wake JSON into the versioned `w3m.static-analysis.v1` envelope and records the retired Aderyn status. Wake-suppressed detections are excluded.
-- Each candidate is explicitly marked `confirmed: false` and `triage_status: needs_ai_triage`. Repeated Slither rows are coalesced only when engine, detector, file, title, and full explanation match; the combined source range is retained. Different explanations and different detectors remain separate. Cross-engine overlapping source ranges are reported as correlation hints only and are never merged or auto-confirmed.
+- Each candidate is explicitly marked `confirmed: false` and `triage_status: needs_ai_triage`. Repeated Slither rows are coalesced only when engine, detector, file, title, and full explanation match and their source ranges overlap; the combined source range is retained. Identical messages at disjoint locations remain separate candidates. Different explanations and different detectors remain separate. Cross-engine overlapping source ranges are reported as correlation hints only and are never merged or auto-confirmed.
 
 ## Run it
 
