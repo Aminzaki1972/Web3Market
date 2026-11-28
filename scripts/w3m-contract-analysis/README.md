@@ -11,7 +11,7 @@ This is the isolated Solidity static-analysis step for W3M AI Code Audit, using 
 - Slither is pinned to version 0.11.6. Aderyn is recorded as retired and has no active version.
 - Raw reports and logs are retained as a 14-day GitHub Actions artifact.
 - `normalize.py` converts Slither and Wake JSON into the versioned `w3m.static-analysis.v1` envelope and records the retired Aderyn status. Wake-suppressed detections are excluded.
-- Each candidate is explicitly marked `confirmed: false` and `triage_status: needs_ai_triage`. Shared file/line locations are correlation hints only; they are not automatically merged.
+- Each candidate is explicitly marked `confirmed: false` and `triage_status: needs_ai_triage`. Repeated Slither rows are coalesced only when engine, detector, file, title, and full explanation match; the combined source range is retained. Different explanations and different detectors remain separate. Cross-engine overlapping source ranges are reported as correlation hints only and are never merged or auto-confirmed.
 
 ## Run it
 
@@ -43,7 +43,7 @@ python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
 
 ## Limitations
 
-- This is static analysis, not a complete security audit.
+- This is static analysis, not a complete security audit. Duplicate coalescing is intentionally conservative and does not prove that two candidates share one root cause.
 - Missing imports, unavailable dependencies, unsupported compiler versions, or framework-specific build requirements may prevent Slither from completing.
 - The workflow intentionally does not run `npm install`, `forge install`, arbitrary project scripts, tests, fuzzers, or deployment simulations.
 - Wake exit code 3 means detections were found; exit code 0 means none were found. Other exit codes fail the scan. A structured JSON file is mandatory. A non-zero Slither process exit code is recorded separately from findings.
