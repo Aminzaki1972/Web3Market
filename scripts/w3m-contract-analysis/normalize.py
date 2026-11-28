@@ -133,7 +133,6 @@ def normalize_slither(data: Any) -> list[dict[str, Any]]:
     results = data.get("results") if isinstance(data.get("results"), dict) else {}
     detectors = results.get("detectors", [])
     findings: list[dict[str, Any]] = []
-    seen: set[str] = set()
     if not isinstance(detectors, list):
         return findings
     for detector in detectors:
@@ -163,11 +162,8 @@ def normalize_slither(data: Any) -> list[dict[str, Any]]:
         for path, start, end in locations:
             item = make_finding("slither", check, title, desc, impact,
                                 certainty, path, start, end)
-            # Slither can repeat the same detector/location across compilation
-            # units or overlapping source elements. Keep one candidate per fingerprint.
-            if item["fingerprint"] not in seen:
-                seen.add(item["fingerprint"])
-                findings.append(item)
+            # Coalescing below handles exact duplicates and overlapping ranges together.
+            findings.append(item)
     return coalesce_slither_duplicates(findings)
 
 
