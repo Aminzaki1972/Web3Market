@@ -106,7 +106,34 @@ jobs:
                 row["confirmed"] is False and row["triage_status"] == "needs_ai_triage"
                 for row in report["findings"] if row["engine"] == "wake"
             )
-            print(f"Wake fixture export passed; candidates={report['summary']['by_engine']['wake']}")
+            wake_rows = [row for row in report["findings"] if row.get("engine") == "wake"]
+            slither_rows = [row for row in report["findings"] if row.get("engine") == "slither"]
+            expected_wake = {"reentrancy", "unchecked-return-value", "unsafe-delegatecall", "tx-origin"}
+            actual_wake = {row.get("detector") for row in wake_rows}
+            missing_wake = expected_wake - actual_wake
+            if missing_wake:
+                raise SystemExit(f"Normalized report missed Wake fixture detectors: {sorted(missing_wake)}")
+            if not slither_rows:
+                raise SystemExit("Normalized report contains no Slither candidates.")
+            if report.get("summary", {}).get("confirmed_vulnerabilities") != 0:
+                raise SystemExit("Fixture candidates must never be auto-confirmed.")
+            if not all(row.get("confirmed") is False and row.get("triage_status") == "needs_ai_triage" for row in wake_rows):
+                raise SystemExit("Wake candidates must remain unconfirmed and require triage.")
+            correlations = report.get("cross_engine_correlations", [])
+            shared = [
+                row for row in correlations
+                if set(row.get("engines", [])) >= {"slither", "wake"}
+                and row.get("location") == "src/VulnerableVaultFixture.sol:15"
+            ]
+            if not shared:
+                raise SystemExit("Expected Slither/Wake correlation at VulnerableVaultFixture.sol:15 was not produced.")
+            if report.get("schema_version") != "w3m.static-analysis.v1":
+                raise SystemExit("Unexpected normalized report schema.")
+            print(
+                "End-to-end normalized fixture passed; "
+                f"Slither={len(slither_rows)}, Wake={len(wake_rows)}, "
+                f"cross-engine-correlations={len(correlations)}"
+            )
             PY
       - run:
           name: Verify Solidity 0.6.12 compiler resolution and Slither
