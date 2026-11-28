@@ -36,7 +36,7 @@ jobs:
           command: |
             set -euo pipefail
             python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
-            python3 - <<'PY'
+            python3 - \<<'PY'
             from pathlib import Path
             workflow = Path(".github/workflows/w3m-contract-analysis.yml").read_text(encoding="utf-8")
             wake_step = workflow.split("      - name: Run Wake detectors against the same immutable Solidity snapshot", 1)[1]
