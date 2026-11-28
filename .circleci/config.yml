@@ -36,6 +36,16 @@ jobs:
           command: |
             set -euo pipefail
             python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
+            python3 - <<'PY'
+            from pathlib import Path
+            workflow = Path(".github/workflows/w3m-contract-analysis.yml").read_text(encoding="utf-8")
+            wake_step = workflow.split("      - name: Run Wake detectors against the same immutable Solidity snapshot", 1)[1]
+            wake_step = wake_step.split("\n      - name:", 1)[0]
+            assert ': > "$GITHUB_WORKSPACE/wake-detections.json"' in wake_step
+            assert "wake-detections.json" in workflow
+            assert 'if-no-files-found: error' in workflow
+            print("Wake degraded-mode artifact guard passed.")
+            PY
       - run:
           name: Run Slither and Wake fixture smoke tests
           command: |
