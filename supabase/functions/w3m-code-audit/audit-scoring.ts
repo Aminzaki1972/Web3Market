@@ -3,16 +3,42 @@ export type AuditFinding = {
   status?: string | null;
   file_path?: string | null;
   line_start?: number | string | null;
+  line_end?: number | string | null;
   title?: string | null;
   category?: string | null;
 };
 
 function normalizedFindingType(finding: AuditFinding): string {
-  return String(finding.title || finding.category || "unknown")
+  const raw = String(finding.title || finding.category || "unknown")
     .replace(/^\s*\[[^\]]+candidate\]\s*/i, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
-    .trim() || "unknown";
+    .trim();
+  // Conservative aliases let independent engines describe the same vulnerability
+  // differently without collapsing unrelated findings into a generic "security" type.
+  if (/reentranc/.test(raw)) return "reentrancy";
+  if (/tx origin|transaction origin/.test(raw)) return "tx origin authorization";
+  if (/delegatecall/.test(raw)) return "delegatecall";
+  if (/unchecked.*(return|call)|(?:return|call).*unchecked/.test(raw)) return "unchecked call return";
+  if (/arbitrary.*send|send.*arbitrary|arbitrary.*eth/.test(raw)) return "arbitrary eth transfer";
+  if (/unprotected.*initializer|initializer.*unprotected|access control/.test(raw)) return "access control";
+  return raw || "unknown";
+}
+
+function findingRange(finding: AuditFinding): [number, number] | null {
+  const start = Number(finding.line_start);
+  if (!Number.isInteger(start) || start < 1) return null;
+  const rawEnd = Number(finding.line_end);
+  const end = Number.isInteger(rawEnd) && rawEnd >= start ? rawEnd : start;
+  return [start, end];
+}
+
+function sameFindingFamily(left: AuditFinding, right: AuditFinding): boolean {
+  const leftPath = String(left.file_path || "").trim().replace(/\\/g, "/").toLowerCase();
+  const rightPath = String(right.file_path || "").trim().replace(/\\/g, "/").toLowerCase();
+  if (!leftPath || leftPath !== rightPath || normalizedFindingType(left) !== normalizedFindingType(right)) return false;
+  const a = findingRange(left), b = findingRange(right);
+  return !!a && !!b && Math.max(a[0], b[0]) <= Math.min(a[1], b[1]);
 }
 
 export function auditFindingKey(finding: AuditFinding): string {
@@ -38,33 +64,36 @@ const STATUS_RANK: Record<string, number> = {
 };
 
 export function deduplicateAuditFindings<T extends AuditFinding>(findings: T[]): T[] {
-  const unique = new Map<string, T>();
+  const unique: T[] = [];
   for (const finding of findings || []) {
-    const key = auditFindingKey(finding);
-    const existing = unique.get(key);
-    if (!existing) {
-      unique.set(key, finding);
+    // Merge only same-family findings whose source ranges actually overlap.
+    // Disjoint instances and unrelated vulnerability classes remain separate.
+    const matching = unique.filter((candidate) => sameFindingFamily(candidate, finding));
+    if (!matching.length) {
+      unique.push(finding);
       continue;
     }
-
-    // A lower-confidence duplicate must never hide a confirmed finding merely
-    // because it appeared first (AI findings, local candidates, scanner order).
-    const existingSeverity = String(existing.severity || "").toLowerCase();
-    const nextSeverity = String(finding.severity || "").toLowerCase();
-    const existingStatus = String(existing.status || "").toLowerCase();
-    const nextStatus = String(finding.status || "").toLowerCase();
-    unique.set(key, {
-      ...existing,
-      ...finding,
-      severity: (SEVERITY_RANK[nextSeverity] || 0) > (SEVERITY_RANK[existingSeverity] || 0)
-        ? finding.severity
-        : existing.severity,
-      status: (STATUS_RANK[nextStatus] || 0) > (STATUS_RANK[existingStatus] || 0)
-        ? finding.status
-        : existing.status,
-    } as T);
+    const merged = { ...matching[0] } as T;
+    const ranges = [finding, ...matching].map(findingRange).filter((range): range is [number, number] => !!range);
+    merged.line_start = Math.min(...ranges.map((range) => range[0]));
+    merged.line_end = Math.max(...ranges.map((range) => range[1]));
+    for (const candidate of [finding, ...matching]) {
+      if ((SEVERITY_RANK[String(candidate.severity || "").toLowerCase()] || 0) >
+          (SEVERITY_RANK[String(merged.severity || "").toLowerCase()] || 0)) merged.severity = candidate.severity;
+      if ((STATUS_RANK[String(candidate.status || "").toLowerCase()] || 0) >
+          (STATUS_RANK[String(merged.status || "").toLowerCase()] || 0)) merged.status = candidate.status;
+      // Prefer the AI explanation over a scanner-prefixed title when available.
+      if (String(merged.title || "").startsWith("[") && candidate.title && !String(candidate.title).startsWith("[")) {
+        merged.title = candidate.title;
+        merged.category = candidate.category || merged.category;
+      }
+    }
+    for (let index = unique.length - 1; index >= 0; index--) {
+      if (matching.includes(unique[index])) unique.splice(index, 1);
+    }
+    unique.push(merged);
   }
-  return [...unique.values()];
+  return unique;
 }
 
 export function applyFindingPenalty(baseScore: number, findings: AuditFinding[]) {
