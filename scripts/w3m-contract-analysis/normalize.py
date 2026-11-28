@@ -89,10 +89,11 @@ def make_finding(engine: str, detector: str, title: str, description: str,
 
 
 def coalesce_slither_duplicates(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Coalesce only overlapping Slither rows with the same detector explanation.
+    """Coalesce connected, overlapping Slither ranges with identical explanations.
 
-    Identical detector messages at different, non-overlapping locations may describe
-    separate functions or vulnerabilities, so they must remain separate candidates.
+    A new range can bridge two previously separate overlapping groups. Merge every
+    group it overlaps so the final result is independent of detector row ordering.
+    Disjoint locations remain separate candidates.
     """
     groups: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = {}
     severity_rank = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -103,34 +104,48 @@ def coalesce_slither_duplicates(findings: list[dict[str, Any]]) -> list[dict[str
             item["detector"],
             item["file_path"] or "",
             item["title"].strip().lower(),
-            re.sub(r"\s+", " ", item["description"].strip()).lower(),
+            re.sub(r"\\s+", " ", item["description"].strip()).lower(),
         )
         start = item.get("line_start")
         end = item.get("line_end") if item.get("line_end") is not None else start
-        matching = None
+        matching: list[dict[str, Any]] = []
         if start is not None and end is not None:
             for candidate in groups.get(key, []):
                 candidate_start = candidate.get("line_start")
                 candidate_end = candidate.get("line_end") if candidate.get("line_end") is not None else candidate_start
                 if candidate_start is not None and candidate_end is not None and max(start, candidate_start) <= min(end, candidate_end):
-                    matching = candidate
-                    break
-        if matching is None:
+                    matching.append(candidate)
+        if not matching:
             groups.setdefault(key, []).append(dict(item))
             continue
-        starts = [line for line in (matching.get("line_start"), start) if line is not None]
-        ends = [line for line in (matching.get("line_end"), end) if line is not None]
-        matching["line_start"] = min(starts) if starts else None
-        matching["line_end"] = max(ends) if ends else matching["line_start"]
-        if severity_rank.get(item["severity"], 0) > severity_rank.get(matching["severity"], 0):
-            matching["severity"] = item["severity"]
-        if confidence_rank.get(item["confidence"], 0) > confidence_rank.get(matching["confidence"], 0):
-            matching["confidence"] = item["confidence"]
+
+        merged = dict(matching[0])
+        starts = [line for line in (merged.get("line_start"), start) if line is not None]
+        ends = [line for line in (merged.get("line_end"), end) if line is not None]
+        for candidate in matching[1:]:
+            starts.extend(line for line in (candidate.get("line_start"),) if line is not None)
+            candidate_end = candidate.get("line_end") if candidate.get("line_end") is not None else candidate.get("line_start")
+            if candidate_end is not None:
+                ends.append(candidate_end)
+            if severity_rank.get(candidate["severity"], 0) > severity_rank.get(merged["severity"], 0):
+                merged["severity"] = candidate["severity"]
+            if confidence_rank.get(candidate["confidence"], 0) > confidence_rank.get(merged["confidence"], 0):
+                merged["confidence"] = candidate["confidence"]
+        merged["line_start"] = min(starts) if starts else None
+        merged["line_end"] = max(ends) if ends else merged["line_start"]
+        if severity_rank.get(item["severity"], 0) > severity_rank.get(merged["severity"], 0):
+            merged["severity"] = item["severity"]
+        if confidence_rank.get(item["confidence"], 0) > confidence_rank.get(merged["confidence"], 0):
+            merged["confidence"] = item["confidence"]
+        bucket = groups[key]
+        groups[key] = [candidate for candidate in bucket if all(candidate is not match for match in matching)]
+        groups[key].append(merged)
+
         identity = "|".join((
-            matching["engine"], matching["detector"], matching["file_path"] or "",
-            str(matching["line_start"] or ""), matching["title"].lower(),
+            merged["engine"], merged["detector"], merged["file_path"] or "",
+            str(merged["line_start"] or ""), merged["title"].lower(),
         ))
-        matching["fingerprint"] = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+        merged["fingerprint"] = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
     return [item for bucket in groups.values() for item in bucket]
 
 
