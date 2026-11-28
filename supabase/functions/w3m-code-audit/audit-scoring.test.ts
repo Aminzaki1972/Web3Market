@@ -35,6 +35,36 @@ Deno.test("duplicate file-line-vulnerability records are charged only once", () 
   assertEquals(applyFindingPenalty(90, findings).points, 15);
 });
 
+Deno.test("overlapping Slither and Wake reentrancy ranges are counted once", () => {
+  const findings = [
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 13, line_end: 19, title: "[Slither candidate] Reentrancy in withdraw" },
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 15, line_end: 15, title: "[Wake candidate] Reentrancy" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 15, line_end: 16, title: "Reentrancy vulnerability in withdraw" },
+  ];
+  const unique = deduplicateAuditFindings(findings);
+  assertEquals(unique.length, 1);
+  assertEquals(unique[0].line_start, 13);
+  assertEquals(unique[0].line_end, 19);
+  assertEquals(unique[0].status, "confirmed");
+  assertEquals(applyFindingPenalty(90, findings).points, 15);
+});
+
+Deno.test("overlapping ranges do not merge different vulnerability families", () => {
+  const findings = [
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 13, line_end: 19, title: "Reentrancy" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 15, line_end: 16, title: "Unchecked call return value" },
+  ];
+  assertEquals(deduplicateAuditFindings(findings).length, 2);
+});
+
+Deno.test("disjoint ranges of the same vulnerability family remain separate", () => {
+  const findings = [
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 13, line_end: 14, title: "Reentrancy" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 30, line_end: 35, title: "[Wake candidate] Reentrancy detector" },
+  ];
+  assertEquals(deduplicateAuditFindings(findings).length, 2);
+});
+
 Deno.test("deduplication preserves distinct lines and vulnerability types", () => {
   const findings = [
     { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 42, title: "Unchecked transfer" },
