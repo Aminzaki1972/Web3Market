@@ -146,6 +146,34 @@ class NormalizeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             NORMALIZER.normalize_wake({"detections": []})
 
+    def test_cross_engine_correlation_uses_overlapping_ranges(self):
+        slither = NORMALIZER.make_finding(
+            "slither", "reentrancy-eth", "reentrancy-eth", "same function",
+            "High", "Medium", "src/Vault.sol", 13, 19,
+        )
+        wake = NORMALIZER.make_finding(
+            "wake", "reentrancy", "reentrancy", "possible reentrancy",
+            "High", "Medium", "src/Vault.sol", 15, 15,
+        )
+        rows = NORMALIZER.build_cross_engine_correlations([slither, wake])
+        self.assertEqual(rows, [{
+            "location": "src/Vault.sol:15",
+            "engines": ["slither", "wake"],
+        }])
+        self.assertFalse(slither["confirmed"])
+        self.assertFalse(wake["confirmed"])
+
+    def test_cross_engine_correlation_does_not_join_adjacent_lines(self):
+        slither = NORMALIZER.make_finding(
+            "slither", "detector-a", "A", "first", "High", "Medium",
+            "src/Vault.sol", 10, 12,
+        )
+        wake = NORMALIZER.make_finding(
+            "wake", "detector-b", "B", "second", "High", "Medium",
+            "src/Vault.sol", 13, 13,
+        )
+        self.assertEqual(NORMALIZER.build_cross_engine_correlations([slither, wake]), [])
+
     def test_aderyn_tolerates_nested_issue_shape(self):
         data = {
             "high_issues": [{
