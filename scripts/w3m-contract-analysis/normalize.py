@@ -201,6 +201,33 @@ def normalize_wake(data: Any) -> list[dict[str, Any]]:
             findings.append(item)
     return findings
 
+def build_cross_engine_correlations(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Report cross-engine source-range overlaps without merging or confirming findings."""
+    groups: dict[str, set[str]] = {}
+    for index, left in enumerate(findings):
+        if not left.get("file_path") or left.get("line_start") is None:
+            continue
+        left_start = left["line_start"]
+        left_end = left.get("line_end") if left.get("line_end") is not None else left_start
+        for right in findings[index + 1:]:
+            if (not right.get("file_path") or right.get("line_start") is None or
+                    left["engine"] == right["engine"] or
+                    left["file_path"] != right["file_path"]):
+                continue
+            right_start = right["line_start"]
+            right_end = right.get("line_end") if right.get("line_end") is not None else right_start
+            overlap_start = max(left_start, right_start)
+            overlap_end = min(left_end, right_end)
+            if overlap_start <= overlap_end:
+                key = f'{left["file_path"]}:{overlap_start}'
+                groups.setdefault(key, set()).update((left["engine"], right["engine"]))
+    return [
+        {"location": location, "engines": sorted(engines)}
+        for location, engines in sorted(groups.items())
+        if len(engines) > 1
+    ]
+
+
 def walk_objects(value: Any):
     if isinstance(value, dict):
         yield value
@@ -336,16 +363,8 @@ def main() -> None:
         "aderyn": sum(1 for item in findings if item["engine"] == "aderyn"),
         "wake": sum(1 for item in findings if item["engine"] == "wake"),
     }
-    # Shared file/line is a review correlation hint only, never automatic deduplication.
-    groups: dict[str, list[str]] = {}
-    for item in findings:
-        if item["file_path"] and item["line_start"]:
-            key = f'{item["file_path"]}:{item["line_start"]}'
-            groups.setdefault(key, []).append(item["engine"])
-    correlations = [
-        {"location": key, "engines": sorted(set(engines))}
-        for key, engines in sorted(groups.items()) if len(set(engines)) > 1
-    ]
+    # Overlapping file/line ranges are review hints only, never automatic deduplication.
+    correlations = build_cross_engine_correlations(findings)
     report = {
         "schema_version": "w3m.static-analysis.v1",
         "repository": args.repository,
