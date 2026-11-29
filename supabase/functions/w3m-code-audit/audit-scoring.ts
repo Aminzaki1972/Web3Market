@@ -8,19 +8,24 @@ export type AuditFinding = {
   category?: string | null;
 };
 
-const GENERIC_CATEGORIES = new Set(["security", "vulnerability"]);
-
 function normalizedFindingType(finding: AuditFinding): string {
-  const category = finding.category != null &&
-    !GENERIC_CATEGORIES.has(String(finding.category).toLowerCase().trim())
-    ? finding.category : null;
-  const raw = [finding.title, category]
-    .filter((value) => value != null && String(value).trim())
-    .join(" ")
-    .replace(/^\s*\[[^\]]+candidate\]\s*/i, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  const normalizeLabel = (value: unknown): string =>
+    String(value ?? "")
+      .replace(/^\\s*\\[[^\\]]+candidate\\]\\s*/i, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
+  const title = normalizeLabel(finding.title);
+  const category = normalizeLabel(finding.category);
+  const genericTitle = /^(?:potential )?(?:external call )?(?:security )?(?:issue|finding|vulnerability|bug)$/.test(title);
+  const genericCategory = /^(?:security|general|unknown|other)$/.test(category);
+  // Prefer an informative title; use a specific category only when the title is generic.
+  // Broad categories must not change the identity of an otherwise identical finding.
+  const raw = genericTitle && category && !genericCategory
+    ? category
+    : title || (genericCategory ? "" : category);
+
   // Conservative aliases let independent engines describe the same vulnerability
   // differently without collapsing unrelated findings into a generic "security" type.
   if (/reentranc/.test(raw)) return "reentrancy";
@@ -31,7 +36,6 @@ function normalizedFindingType(finding: AuditFinding): string {
   if (/unprotected.*initializer|initializer.*unprotected|access control/.test(raw)) return "access control";
   return raw || "unknown";
 }
-
 function findingRange(finding: AuditFinding): [number, number] | null {
   const start = Number(finding.line_start);
   if (!Number.isInteger(start) || start < 1) return null;
