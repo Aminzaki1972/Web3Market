@@ -202,7 +202,7 @@ async function run(sb:any,a:any,r:any){
     return;
   }
   
-  const allFileRows=await collectPages(async (from,to)=>await sb.from("code_audit_files").select("path,line_count,size_bytes,selected_tier").eq("audit_id",a.id).range(from,to));
+  const allFileRows=await collectPages<{path:string;line_count:number}>(async (from,to)=>await sb.from("code_audit_files").select("path,line_count,size_bytes,selected_tier").eq("audit_id",a.id).range(from,to));
   const totalScannedFiles=allFileRows.length;
   const totalLines=allFileRows.reduce((n:number,x:any)=>n+Number(x.line_count||0),0);
   const totalBytes=allFileRows.reduce((n:number,x:any)=>n+Number(x.size_bytes||0),0);
