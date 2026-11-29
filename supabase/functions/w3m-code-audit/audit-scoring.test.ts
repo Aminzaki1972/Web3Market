@@ -195,3 +195,36 @@ Deno.test("unverified scanner candidates are never upgraded by the evidence guar
   ]);
   assertEquals(findings[0].status, "needs_verification");
 });
+
+
+Deno.test("confirmed AI findings require an explicit valid end line", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 12, evidence: "External call before state update" },
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 12, line_end: 0, evidence: "External call before state update" },
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 12, line_end: 11, evidence: "External call before state update" },
+  ]);
+  assertEquals(findings.map((finding) => finding.status), [
+    "needs_verification", "needs_verification", "needs_verification",
+  ]);
+});
+
+Deno.test("confirmed AI findings reject non-repository and traversal file paths", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { status: "confirmed", file_path: "/etc/passwd", line_start: 1, line_end: 1, evidence: "Evidence text" },
+    { status: "confirmed", file_path: "contracts/../secrets.txt", line_start: 1, line_end: 1, evidence: "Evidence text" },
+    { status: "confirmed", file_path: "https://example.com/Vault.sol", line_start: 1, line_end: 1, evidence: "Evidence text" },
+  ]);
+  assertEquals(findings.map((finding) => finding.status), [
+    "needs_verification", "needs_verification", "needs_verification",
+  ]);
+});
+
+Deno.test("confirmed AI findings reject placeholder evidence", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 1, line_end: 1, evidence: "TBD" },
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 1, line_end: 1, evidence: "Static-analysis candidate" },
+  ]);
+  assertEquals(findings.map((finding) => finding.status), [
+    "needs_verification", "needs_verification",
+  ]);
+});
