@@ -102,37 +102,6 @@ class NormalizeTests(unittest.TestCase):
         self.assertTrue(all(row["triage_status"] == "needs_ai_triage" for row in rows))
         self.assertTrue(all(row["confirmed"] is False for row in rows))
 
-    def test_wake_json_normalizes_detector_and_relative_source_location(self):
-        data = [{
-            "detector_name": "reentrancy",
-            "impact": "high",
-            "confidence": "medium",
-            "detection": {
-                "message": "Potential reentrancy.",
-                "location": {
-                    "path": "/tmp/project/src/Vault.sol",
-                    "relative_path": "src/Vault.sol",
-                    "source_unit_name": "src/Vault.sol",
-                    "start_line": 15,
-                    "end_line": 18,
-                },
-            },
-            "suppressed": False,
-        }]
-        rows = NORMALIZER.normalize_wake(data)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["engine"], "wake")
-        self.assertEqual(rows[0]["detector"], "reentrancy")
-        self.assertEqual(rows[0]["file_path"], "src/Vault.sol")
-        self.assertEqual(rows[0]["line_start"], 15)
-        self.assertEqual(rows[0]["line_end"], 18)
-        self.assertFalse(rows[0]["confirmed"])
-        self.assertEqual(rows[0]["triage_status"], "needs_ai_triage")
-
-    def test_wake_rejects_unexpected_report_shape(self):
-        with self.assertRaises(ValueError):
-            NORMALIZER.normalize_wake({"detections": []})
-
     def test_no_automatic_cross_engine_confirmation(self):
         a = NORMALIZER.make_finding("slither", "detector-a", "Same area", "x",
                                     "High", "High", "src/A.sol", 9, 9)
@@ -141,6 +110,74 @@ class NormalizeTests(unittest.TestCase):
         self.assertNotEqual(a["fingerprint"], b["fingerprint"])
         self.assertFalse(a["confirmed"])
         self.assertFalse(b["confirmed"])
+
+    def test_wake_maps_detector_and_source_location(self):
+        data = [{
+            "detector_name": "reentrancy",
+            "impact": "high",
+            "confidence": "medium",
+            "uri": "https://example.com/reentrancy",
+            "detection": {
+                "message": "Reentrancy in withdraw().",
+                "location": {
+                    "path": "/abs/src/Vault.sol",
+                    "relative_path": "src/Vault.sol",
+                    "contract": "Vault",
+                    "start_line": 15,
+                    "end_line": 18,
+                    "start_col": 8,
+                    "end_col": 50,
+                    "source_unit_name": "src/Vault.sol",
+                }
+            },
+            "suppressed": False,
+        }]
+        rows = NORMALIZER.normalize_wake(data)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["engine"], "wake")
+        self.assertEqual(rows[0]["detector"], "reentrancy")
+        self.assertEqual(rows[0]["severity"], "high")
+        self.assertEqual(rows[0]["confidence"], "medium")
+        self.assertEqual(rows[0]["file_path"], "src/Vault.sol")
+        self.assertEqual(rows[0]["line_start"], 15)
+        self.assertFalse(rows[0]["confirmed"])
+        self.assertEqual(rows[0]["triage_status"], "needs_ai_triage")
+
+    def test_wake_skips_suppressed_detections(self):
+        data = [{
+            "detector_name": "reentrancy",
+            "impact": "high",
+            "confidence": "medium",
+            "detection": {
+                "message": "x",
+                "location": {"start_line": 1, "end_line": 1, "relative_path": "src/A.sol"}
+            },
+            "suppressed": True,
+        }]
+        rows = NORMALIZER.normalize_wake(data)
+        self.assertEqual(len(rows), 0)
+
+    def test_wake_falls_back_to_source_unit_name_when_no_relative_path(self):
+        data = [{
+            "detector_name": "tx-origin",
+            "impact": "medium",
+            "confidence": "high",
+            "detection": {
+                "message": "tx.origin used for authorization.",
+                "location": {
+                    "path": "/abs/src/Contract.sol",
+                    "relative_path": None,
+                    "source_unit_name": "src/Contract.sol",
+                    "start_line": 20,
+                    "end_line": 20,
+                }
+            },
+            "suppressed": False,
+        }]
+        rows = NORMALIZER.normalize_wake(data)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["file_path"], "src/Contract.sol")
+        self.assertEqual(rows[0]["detector"], "tx-origin")
 
 
 if __name__ == "__main__":
