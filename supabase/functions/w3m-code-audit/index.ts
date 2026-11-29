@@ -202,13 +202,13 @@ async function run(sb:any,a:any,r:any){
     return;
   }
   
+  const allFileRows=await collectPages(async (from,to)=>await sb.from("code_audit_files").select("path,line_count,size_bytes,selected_tier").eq("audit_id",a.id).range(from,to));
   const totalScannedFiles=allFileRows.length;
   const totalLines=allFileRows.reduce((n:number,x:any)=>n+Number(x.line_count||0),0);
   const totalBytes=allFileRows.reduce((n:number,x:any)=>n+Number(x.size_bytes||0),0);
   const badgeEvidence=buildTrustBadgeCompletionEvidence({eligibleFiles:candidateCount,persistedFileCount:totalScannedFiles,preSkippedOversized,totalFileBatches,batchStats});
   const totalOversized=badgeEvidence.oversized_files;
   const totalUnreadable=badgeEvidence.unreadable_files;
-  const allFileRows=await collectPages(async (from,to)=>await sb.from("code_audit_files").select("path,line_count,size_bytes,selected_tier").eq("audit_id",a.id).range(from,to));
   const s=out.category_scores||{};
   const validExecutiveScore=(v:any)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=100;
   const aiFitApplicable=Boolean(progressState.ai_evidence_detected);
