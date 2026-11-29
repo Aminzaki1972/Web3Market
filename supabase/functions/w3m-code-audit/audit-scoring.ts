@@ -219,7 +219,7 @@ export function validateConfirmedFindingSourceLocations<
   T extends AuditFinding & { evidence?: string | null },
 >(
   findings: T[],
-  sourceFiles: Array<{ path: string; content?: string; line_count?: number }>,
+  sourceFiles: Array<{ path: string; content?: string; line_count?: number | null }>,
 ): T[] {
   const normalizePath = (value: unknown) =>
     String(value || "").replaceAll("\\", "/").replace(/^\.\/+/, "").toLowerCase();
