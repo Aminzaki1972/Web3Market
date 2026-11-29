@@ -179,8 +179,8 @@ export function planAuditFindingPersistence<T extends AuditFinding>(
 
 /**
  * A model-supplied "confirmed" label is not sufficient on its own.
- * Keep it confirmed only when it includes a concrete source location and
- * non-placeholder evidence; otherwise retain it for review without scoring it.
+ * This validates required evidence metadata, not exploitability; source-level
+ * proof still requires independent review.
  */
 export function normalizeConfirmedFindingEvidence<T extends AuditFinding & { evidence?: string | null }>(
   findings: T[],
@@ -188,14 +188,17 @@ export function normalizeConfirmedFindingEvidence<T extends AuditFinding & { evi
   return (findings || []).map((finding) => {
     if (String(finding.status || "").toLowerCase() !== "confirmed") return finding;
     const evidence = String(finding.evidence || "").trim();
-    const filePath = String(finding.file_path || "").trim();
+    const filePath = String(finding.file_path || "").trim().replace(/\\/g, "/");
     const start = Number(finding.line_start);
-    const endValue = Number(finding.line_end);
-    const end = Number.isInteger(endValue) && endValue >= start ? endValue : start;
-    const hasValidLocation = Boolean(filePath) && Number.isInteger(start) && start >= 1 &&
+    const end = Number(finding.line_end);
+    const hasRepoRelativePath = Boolean(filePath) && !filePath.startsWith("/") &&
+      !/^[a-z][a-z0-9+.-]*:\/\//i.test(filePath) &&
+      !filePath.split("/").some((part) => part === ".." || part === ".");
+    const hasValidLocation = hasRepoRelativePath && Number.isInteger(start) && start >= 1 &&
       Number.isInteger(end) && end >= start;
     const normalizedEvidence = evidence.toLowerCase();
-    const isPlaceholder = !evidence || /^(?:n\/?a|none|unknown|not provided|not available|insufficient evidence|static-analysis candidate)\.?$/i.test(normalizedEvidence);
+    const isPlaceholder = !evidence ||
+      /^(?:n\/?a|none|unknown|not provided|not available|insufficient evidence|static-analysis candidate|tbd|todo)\.?$/i.test(normalizedEvidence);
     return hasValidLocation && !isPlaceholder
       ? finding
       : { ...finding, status: "needs_verification" } as T;
