@@ -215,22 +215,23 @@ export function validateConfirmedFindingSourceLocations<
   T extends AuditFinding & { evidence?: string | null },
 >(
   findings: T[],
-  sourceFiles: Array<{ path: string; content: string }>,
+  sourceFiles: Array<{ path: string; content?: string; line_count?: number }>,
 ): T[] {
   const sourceByPath = new Map(
     (sourceFiles || []).map((file) => [
-      String(file.path || "").replace(/\\\\/g, "/").replace(/^\.\\//, "").toLowerCase(),
-      String(file.content || ""),
+      String(file.path || "").replace(/\\/g, "/").replace(/^\.\\//, "").toLowerCase(),
+      typeof file.line_count === "number" && Number.isInteger(file.line_count)
+        ? file.line_count
+        : String(file.content || "").split(/\r?\n/).length,
     ]),
   );
   return (findings || []).map((finding) => {
     if (String(finding.status || "").toLowerCase() !== "confirmed") return finding;
     const path = String(finding.file_path || "").replace(/\\\\/g, "/").replace(/^\.\\//, "").toLowerCase();
-    const source = sourceByPath.get(path);
+    const lineCount = sourceByPath.get(path);
     const start = Number(finding.line_start);
     const end = Number(finding.line_end);
-    const lineCount = source === undefined ? 0 : source.split(/\\r?\\n/).length;
-    const sourceRangeExists = source !== undefined &&
+    const sourceRangeExists = lineCount !== undefined &&
       Number.isInteger(start) && start >= 1 &&
       Number.isInteger(end) && end >= start && end <= lineCount;
     return sourceRangeExists
