@@ -4,7 +4,6 @@ export type AuditFinding = {
   file_path?: string | null;
   line_start?: number | string | null;
   line_end?: number | string | null;
-  line_end?: number | string | null;
   title?: string | null;
   category?: string | null;
 };
