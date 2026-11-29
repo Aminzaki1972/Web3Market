@@ -233,7 +233,7 @@ Deno.test("confirmed AI findings reject placeholder evidence", () => {
 Deno.test("confirmed findings must reference a file and line range in the analyzed source snapshot", () => {
   const sourceFiles = [{
     path: "contracts/Vault.sol",
-    content: "pragma solidity ^0.8.20;\\ncontract Vault {\\n  function withdraw() external {}\\n}",
+    line_count: 4,
   }];
   const findings = validateConfirmedFindingSourceLocations([
     { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 2, line_end: 3, evidence: "Source evidence" },
