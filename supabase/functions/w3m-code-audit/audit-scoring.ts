@@ -217,9 +217,11 @@ export function validateConfirmedFindingSourceLocations<
   findings: T[],
   sourceFiles: Array<{ path: string; content?: string; line_count?: number }>,
 ): T[] {
+  const normalizePath = (value: unknown) =>
+    String(value || "").replaceAll("\\", "/").replace(/^\.\/+/, "").toLowerCase();
   const sourceByPath = new Map(
     (sourceFiles || []).map((file) => [
-      String(file.path || "").replace(/\\/g, "/").replace(/^\.\\//, "").toLowerCase(),
+      normalizePath(file.path),
       typeof file.line_count === "number" && Number.isInteger(file.line_count)
         ? file.line_count
         : String(file.content || "").split(/\r?\n/).length,
@@ -227,7 +229,7 @@ export function validateConfirmedFindingSourceLocations<
   );
   return (findings || []).map((finding) => {
     if (String(finding.status || "").toLowerCase() !== "confirmed") return finding;
-    const path = String(finding.file_path || "").replace(/\\\\/g, "/").replace(/^\.\\//, "").toLowerCase();
+    const path = normalizePath(finding.file_path);
     const lineCount = sourceByPath.get(path);
     const start = Number(finding.line_start);
     const end = Number(finding.line_end);
