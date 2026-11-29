@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize Slither and Aderyn reports without asserting that a detector is a confirmed bug."""
+"""Normalize Slither, Wake, and Aderyn reports without auto-confirming findings."""
 from __future__ import annotations
 
 import argparse
@@ -220,16 +220,63 @@ def normalize_aderyn(data: Any) -> list[dict[str, Any]]:
     return findings
 
 
+def normalize_wake(data: Any) -> list[dict[str, Any]]:
+    """Normalize Wake 4.x JSON detections while preserving source locations."""
+    if not isinstance(data, list):
+        raise ValueError("Wake JSON report must be a list of detections")
+
+    findings: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def visit(detection: Any, detector: str, impact: Any, certainty: Any) -> None:
+        if not isinstance(detection, dict):
+            return
+        location = detection.get("location")
+        location = location if isinstance(location, dict) else {}
+        # Wake 4.21 exports relative_path, source_unit_name and line bounds
+        # under detection.location. Prefer repository-relative paths.
+        file_path = first_text(location, ("relative_path", "source_unit_name", "path"))
+        if not file_path:
+            file_path = first_text(location, ("path",))
+        start = location.get("start_line", location.get("source_start_line"))
+        end = location.get("end_line", start)
+        message = first_text(detection, ("message",))
+        item = make_finding(
+            "wake", detector, detector.replace("-", " ").title(),
+            message, impact, certainty, file_path, start, end,
+        )
+        # Suppressed detections remain visible as candidates but are not
+        # elevated; all Wake findings require AI or human triage.
+        if item["fingerprint"] not in seen:
+            seen.add(item["fingerprint"])
+            findings.append(item)
+        children = detection.get("subdetections")
+        if isinstance(children, list):
+            for child in children:
+                visit(child, detector, impact, certainty)
+
+    for row in data:
+        if not isinstance(row, dict):
+            continue
+        detector = first_text(row, ("detector_name", "detector", "name")) or "unspecified"
+        visit(row.get("detection", row), detector,
+              row.get("impact"), row.get("confidence"))
+    return findings
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--slither", required=True)
     parser.add_argument("--aderyn", default=None)
+    parser.add_argument("--wake", default=None)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--audit-id", default=None)
     parser.add_argument("--slither-exit", type=int, default=0)
     parser.add_argument("--aderyn-exit", type=int, default=0)
+    parser.add_argument("--wake-exit", type=int, default=0)
     parser.add_argument("--aderyn-status", choices=("completed", "unsupported_evm_target", "failed", "retired"), default="completed")
+    parser.add_argument("--wake-status", choices=("completed", "failed", "not_run"), default=None)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
@@ -237,13 +284,16 @@ def main() -> None:
         parser.error("--aderyn is required unless --aderyn-status is retired")
     slither_data = read_json(args.slither)
     aderyn_data = read_json(args.aderyn) if args.aderyn else {}
-    findings = normalize_slither(slither_data) + normalize_aderyn(aderyn_data)
+    wake_data = read_json(args.wake) if args.wake else []
+    wake_status = args.wake_status or ("completed" if args.wake else "not_run")
+    findings = normalize_slither(slither_data) + normalize_aderyn(aderyn_data) + normalize_wake(wake_data)
     # Put the most actionable candidates first so downstream AI prompts and
     # bounded database persistence do not get crowded out by informational noise.
     findings = prioritize_findings(findings)
     by_engine = {
         "slither": sum(1 for item in findings if item["engine"] == "slither"),
         "aderyn": sum(1 for item in findings if item["engine"] == "aderyn"),
+        "wake": sum(1 for item in findings if item["engine"] == "wake"),
     }
     # Shared file/line is a review correlation hint only, never automatic deduplication.
     groups: dict[str, list[str]] = {}
@@ -264,6 +314,7 @@ def main() -> None:
         "engines": {
             "slither": {"version": "0.11.6", "status": "completed", "process_exit_code": args.slither_exit},
             "aderyn": {"version": "retired" if args.aderyn_status == "retired" else "0.6.8", "status": args.aderyn_status, "process_exit_code": -1 if args.aderyn_status == "retired" else args.aderyn_exit},
+            "wake": {"version": "4.21.0" if args.wake else "not_run", "status": wake_status, "process_exit_code": args.wake_exit if args.wake else -1},
         },
         "summary": {
             "finding_candidates": len(findings),

@@ -1,0 +1,190 @@
+version: 2.1
+
+jobs:
+  w3m-wake-fixture-validation:
+    docker:
+      - image: cimg/python:3.11
+    resource_class: small
+    working_directory: ~/project
+    steps:
+      - checkout
+      - run:
+          name: Install Deno 2.1.4
+          command: |
+            set -euo pipefail
+            curl -fsSL https://deno.land/install.sh | sh -s v2.1.4
+            echo 'export PATH="$HOME/.deno/bin:$PATH"' >> "$BASH_ENV"
+            export PATH="$HOME/.deno/bin:$PATH"
+            deno --version
+      - run:
+          name: Install pinned Solidity analysis tools
+          command: |
+            set -euo pipefail
+            python3 -m pip install --user "slither-analyzer==0.11.6"
+            python3 -m venv "$HOME/wake-venv"
+            "$HOME/wake-venv/bin/pip" install --disable-pip-version-check "eth-wake==4.21.0"
+            "$HOME/wake-venv/bin/wake" --version
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
+      - run:
+          name: Run W3M Deno dispatcher tests and type check
+          command: |
+            set -euo pipefail
+            deno test supabase/functions/w3m-code-audit/github-static-analysis.test.ts
+            deno test supabase/functions/w3m-code-audit/audit-scoring.test.ts
+            deno check supabase/functions/w3m-code-audit/index.ts
+      - run:
+          name: Run W3M Python normalizer unit tests
+          command: |
+            set -euo pipefail
+            python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
+            python3 - \<<'PY'
+            from pathlib import Path
+
+            config = Path(".circleci/config.yml").read_text(encoding="utf-8")
+            required = (
+                'name: Run Slither and Wake fixture smoke tests',
+                '"$HOME/wake-venv/bin/wake" detect --export json all src',
+                'WAKE_REPORT="$PWD/.wake/detections.json"',
+                '--wake "$WAKE_REPORT"',
+                '--wake-status completed',
+                'path: wake-fixture-report.json',
+            )
+            missing = [item for item in required if item not in config]
+            if missing:
+                raise SystemExit(
+                    "CircleCI Wake fixture/artifact configuration is incomplete: "
+                    + repr(missing)
+                )
+            print("Wake fixture execution and normalized artifact guard passed.")
+            PY
+      - run:
+          name: Run Slither and Wake fixture smoke tests
+          command: |
+            set -euo pipefail
+            ROOT="$PWD"
+            solc-select install 0.8.20
+            solc-select use 0.8.20
+            solc --version
+
+            cd "$ROOT/tests/w3m-contract-analysis/fixtures"
+            set +e
+            slither src/VulnerableVaultFixture.sol --fail-none --json "$ROOT/slither-fixture.json" > "$ROOT/slither-fixture.stdout.log" 2> "$ROOT/slither-fixture.stderr.log"
+            SLITHER_CODE=$?
+            set -e
+            if [ ! -s "$ROOT/slither-fixture.json" ]; then
+              cat "$ROOT/slither-fixture.stderr.log"
+              echo "Slither did not produce a fixture report."
+              exit 1
+            fi
+            python3 -m json.tool "$ROOT/slither-fixture.json" > /dev/null
+            python3 - "$ROOT/slither-fixture.json" "$SLITHER_CODE" \<<'PY'
+            import json, sys
+            with open(sys.argv[1], encoding="utf-8") as handle:
+                report = json.load(handle)
+            if report.get("success") is not True or report.get("error") is not None:
+                raise SystemExit(f"Slither fixture report failed: {report.get('error')}")
+            checks = {row.get("check") for row in report.get("results", {}).get("detectors", [])}
+            expected = {"arbitrary-send-eth", "reentrancy-eth"}
+            missing = expected - checks
+            if missing:
+                raise SystemExit(f"Slither missed expected fixture detectors: {sorted(missing)}")
+            print(f"Slither fixture passed; exit={sys.argv[2]}, detector types={len(checks)}")
+            PY
+
+            set +e
+            "$HOME/wake-venv/bin/wake" detect --export json all src > "$ROOT/wake-fixture.stdout.log" 2> "$ROOT/wake-fixture.stderr.log"
+            WAKE_CODE=$?
+            set -e
+            if [ "$WAKE_CODE" -ne 0 ] && [ "$WAKE_CODE" -ne 3 ]; then
+              cat "$ROOT/wake-fixture.stderr.log"
+              echo "Wake fixture scan failed with exit $WAKE_CODE."
+              exit 1
+            fi
+            WAKE_REPORT="$PWD/.wake/detections.json"
+            if [ ! -s "$WAKE_REPORT" ]; then
+              echo "Wake did not produce .wake/detections.json."
+              exit 1
+            fi
+            python3 -m json.tool "$WAKE_REPORT" > /dev/null
+            python3 "$ROOT/scripts/w3m-contract-analysis/normalize.py" \
+              --slither "$ROOT/slither-fixture.json" \
+              --wake "$WAKE_REPORT" \
+              --wake-exit "$WAKE_CODE" \
+              --wake-status completed \
+              --repository "w3m-fixture/solidity" \
+              --commit "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+              --aderyn-status retired \
+              --output "$ROOT/wake-fixture-report.json"
+            python3 - "$ROOT/wake-fixture-report.json" \<<'PY'
+            import json, sys
+            with open(sys.argv[1], encoding="utf-8") as handle:
+                report = json.load(handle)
+            wake = report["engines"]["wake"]
+            assert wake["version"] == "4.21.0", wake
+            assert wake["status"] == "completed", wake
+            assert wake["process_exit_code"] in (0, 3), wake
+            assert all(
+                row["confirmed"] is False and row["triage_status"] == "needs_ai_triage"
+                for row in report["findings"] if row["engine"] == "wake"
+            )
+            wake_rows = [row for row in report["findings"] if row.get("engine") == "wake"]
+            slither_rows = [row for row in report["findings"] if row.get("engine") == "slither"]
+            expected_wake = {"reentrancy", "unchecked-return-value", "unsafe-delegatecall", "tx-origin"}
+            actual_wake = {row.get("detector") for row in wake_rows}
+            missing_wake = expected_wake - actual_wake
+            if missing_wake:
+                raise SystemExit(f"Normalized report missed Wake fixture detectors: {sorted(missing_wake)}")
+            if not slither_rows:
+                raise SystemExit("Normalized report contains no Slither candidates.")
+            if report.get("summary", {}).get("confirmed_vulnerabilities") != 0:
+                raise SystemExit("Fixture candidates must never be auto-confirmed.")
+            if not all(row.get("confirmed") is False and row.get("triage_status") == "needs_ai_triage" for row in wake_rows):
+                raise SystemExit("Wake candidates must remain unconfirmed and require triage.")
+            correlations = report.get("cross_engine_correlations", [])
+            shared = [
+                row for row in correlations
+                if set(row.get("engines", [])) >= {"slither", "wake"}
+                and row.get("location") == "src/VulnerableVaultFixture.sol:15"
+            ]
+            if not shared:
+                raise SystemExit("Expected Slither/Wake correlation at VulnerableVaultFixture.sol:15 was not produced.")
+            if report.get("schema_version") != "w3m.static-analysis.v1":
+                raise SystemExit("Unexpected normalized report schema.")
+            print(
+                "End-to-end normalized fixture passed; "
+                f"Slither={len(slither_rows)}, Wake={len(wake_rows)}, "
+                f"cross-engine-correlations={len(correlations)}"
+            )
+            PY
+      - run:
+          name: Verify Solidity 0.6.12 compiler resolution and Slither
+          command: |
+            set -euo pipefail
+            ROOT="$PWD"
+            FIXTURE="$ROOT/tests/w3m-contract-analysis/fixtures/src/LegacyTxOriginFixture.sol"
+            EMPTY_CONFIG="$(mktemp)"
+            SOLC_VERSION="$(python3 scripts/w3m-contract-analysis/resolve_solc.py "$FIXTURE" "$EMPTY_CONFIG")"
+            test "$SOLC_VERSION" = "0.6.12"
+            solc-select install "$SOLC_VERSION"
+            solc-select use "$SOLC_VERSION"
+            slither "$FIXTURE" --fail-none --json "$ROOT/legacy-solc06-slither.json" > "$ROOT/legacy-solc06.stdout.log" 2> "$ROOT/legacy-solc06.stderr.log"
+            python3 - "$ROOT/legacy-solc06-slither.json" \<<'PY'
+            import json, sys
+            with open(sys.argv[1], encoding="utf-8") as handle:
+                report = json.load(handle)
+            if report.get("success") is not True or report.get("error") is not None:
+                raise SystemExit(f"Solidity 0.6 Slither report failed: {report.get('error')}")
+            checks = {row.get("check") for row in report.get("results", {}).get("detectors", [])}
+            if "tx-origin" not in checks:
+                raise SystemExit(f"Slither missed tx-origin fixture detector: {sorted(checks)}")
+            print("Solidity 0.6.12 compiler + Slither fixture passed.")
+            PY
+      - store_artifacts:
+          path: wake-fixture-report.json
+      - store_artifacts:
+          path: slither-fixture.json
+
+workflows:
+  w3m-fixture-validation:
+    jobs:
+      - w3m-wake-fixture-validation
