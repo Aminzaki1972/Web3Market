@@ -9,13 +9,24 @@ export type AuditFinding = {
 };
 
 function normalizedFindingType(finding: AuditFinding): string {
-  const raw = [finding.title, finding.category]
-    .filter((value) => value != null && String(value).trim())
-    .join(" ")
-    .replace(/^\s*\[[^\]]+candidate\]\s*/i, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  const normalizeLabel = (value: unknown): string =>
+    String(value ?? "")
+      .replace(/^\\s*\\[[^\\]]+candidate\\]\\s*/i, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
+  const title = normalizeLabel(finding.title);
+  const category = normalizeLabel(finding.category);
+  const genericTitle = /^(?:potential )?(?:external call )?(?:security )?(?:issue|finding|vulnerability|bug)$/.test(title);
+  const genericCategory = /^(?:security|general|unknown|other)$/.test(category);
+  // Prefer the finding title when it is informative. Use category as a fallback
+  // only for generic titles; appending broad categories such as "security" changes
+  // the identity of an otherwise identical finding across retries.
+  const raw = genericTitle && category && !genericCategory
+    ? category
+    : title || (genericCategory ? "" : category);
+
   // Conservative aliases let independent engines describe the same vulnerability
   // differently without collapsing unrelated findings into a generic "security" type.
   if (/reentranc/.test(raw)) return "reentrancy";
