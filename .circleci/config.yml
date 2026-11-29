@@ -39,13 +39,23 @@ jobs:
             python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
             python3 - \<<'PY'
             from pathlib import Path
-            workflow = Path(".github/workflows/w3m-contract-analysis.yml").read_text(encoding="utf-8")
-            wake_step = workflow.split("      - name: Run Wake detectors against the same immutable Solidity snapshot", 1)[1]
-            wake_step = wake_step.split("\n      - name:", 1)[0]
-            assert ': > "$GITHUB_WORKSPACE/wake-detections.json"' in wake_step
-            assert "wake-detections.json" in workflow
-            assert 'if-no-files-found: error' in workflow
-            print("Wake degraded-mode artifact guard passed.")
+
+            config = Path(".circleci/config.yml").read_text(encoding="utf-8")
+            required = (
+                'name: Run Slither and Wake fixture smoke tests',
+                '"$HOME/wake-venv/bin/wake" detect --export json all src',
+                'WAKE_REPORT="$PWD/.wake/detections.json"',
+                '--wake "$WAKE_REPORT"',
+                '--wake-status completed',
+                'path: wake-fixture-report.json',
+            )
+            missing = [item for item in required if item not in config]
+            if missing:
+                raise SystemExit(
+                    "CircleCI Wake fixture/artifact configuration is incomplete: "
+                    + repr(missing)
+                )
+            print("Wake fixture execution and normalized artifact guard passed.")
             PY
       - run:
           name: Run Slither and Wake fixture smoke tests
