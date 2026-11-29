@@ -102,6 +102,37 @@ class NormalizeTests(unittest.TestCase):
         self.assertTrue(all(row["triage_status"] == "needs_ai_triage" for row in rows))
         self.assertTrue(all(row["confirmed"] is False for row in rows))
 
+    def test_wake_json_normalizes_detector_and_relative_source_location(self):
+        data = [{
+            "detector_name": "reentrancy",
+            "impact": "high",
+            "confidence": "medium",
+            "detection": {
+                "message": "Potential reentrancy.",
+                "location": {
+                    "path": "/tmp/project/src/Vault.sol",
+                    "relative_path": "src/Vault.sol",
+                    "source_unit_name": "src/Vault.sol",
+                    "start_line": 15,
+                    "end_line": 18,
+                },
+            },
+            "suppressed": False,
+        }]
+        rows = NORMALIZER.normalize_wake(data)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["engine"], "wake")
+        self.assertEqual(rows[0]["detector"], "reentrancy")
+        self.assertEqual(rows[0]["file_path"], "src/Vault.sol")
+        self.assertEqual(rows[0]["line_start"], 15)
+        self.assertEqual(rows[0]["line_end"], 18)
+        self.assertFalse(rows[0]["confirmed"])
+        self.assertEqual(rows[0]["triage_status"], "needs_ai_triage")
+
+    def test_wake_rejects_unexpected_report_shape(self):
+        with self.assertRaises(ValueError):
+            NORMALIZER.normalize_wake({"detections": []})
+
     def test_no_automatic_cross_engine_confirmation(self):
         a = NORMALIZER.make_finding("slither", "detector-a", "Same area", "x",
                                     "High", "High", "src/A.sol", 9, 9)
