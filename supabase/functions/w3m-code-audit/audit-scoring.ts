@@ -175,3 +175,69 @@ export function planAuditFindingPersistence<T extends AuditFinding>(
   }
   return { inserts, updates };
 }
+
+
+/**
+ * A model-supplied "confirmed" label is not sufficient on its own.
+ * This validates required evidence metadata, not exploitability; source-level
+ * proof still requires independent review.
+ */
+export function normalizeConfirmedFindingEvidence<T extends AuditFinding & { evidence?: string | null }>(
+  findings: T[],
+): T[] {
+  return (findings || []).map((finding) => {
+    if (String(finding.status || "").toLowerCase() !== "confirmed") return finding;
+    const evidence = String(finding.evidence || "").trim();
+    const filePath = String(finding.file_path || "").trim().replace(/\\/g, "/");
+    const start = Number(finding.line_start);
+    const end = Number(finding.line_end);
+    const hasRepoRelativePath = Boolean(filePath) && !filePath.startsWith("/") &&
+      !/^[a-z][a-z0-9+.-]*:\/\//i.test(filePath) &&
+      !filePath.split("/").some((part) => part === ".." || part === ".");
+    const hasValidLocation = hasRepoRelativePath && Number.isInteger(start) && start >= 1 &&
+      Number.isInteger(end) && end >= start;
+    const normalizedEvidence = evidence.toLowerCase();
+    const isPlaceholder = !evidence ||
+      /^(?:n\/?a|none|unknown|not provided|not available|insufficient evidence|static-analysis candidate|tbd|todo)\.?$/i.test(normalizedEvidence);
+    return hasValidLocation && !isPlaceholder
+      ? finding
+      : { ...finding, status: "needs_verification" } as T;
+  });
+}
+
+
+/**
+ * Verify that a confirmed finding points to a file and line range present in
+ * the exact source snapshot supplied to the AI. This is location validation,
+ * not proof that the described behavior is exploitable.
+ */
+export function validateConfirmedFindingSourceLocations<
+  T extends AuditFinding & { evidence?: string | null },
+>(
+  findings: T[],
+  sourceFiles: Array<{ path: string; content?: string; line_count?: number }>,
+): T[] {
+  const normalizePath = (value: unknown) =>
+    String(value || "").replaceAll("\\", "/").replace(/^\.\/+/, "").toLowerCase();
+  const sourceByPath = new Map(
+    (sourceFiles || []).map((file) => [
+      normalizePath(file.path),
+      typeof file.line_count === "number" && Number.isInteger(file.line_count)
+        ? file.line_count
+        : String(file.content || "").split(/\r?\n/).length,
+    ]),
+  );
+  return (findings || []).map((finding) => {
+    if (String(finding.status || "").toLowerCase() !== "confirmed") return finding;
+    const path = normalizePath(finding.file_path);
+    const lineCount = sourceByPath.get(path);
+    const start = Number(finding.line_start);
+    const end = Number(finding.line_end);
+    const sourceRangeExists = lineCount !== undefined &&
+      Number.isInteger(start) && start >= 1 &&
+      Number.isInteger(end) && end >= start && end <= lineCount;
+    return sourceRangeExists
+      ? finding
+      : { ...finding, status: "needs_verification" } as T;
+  });
+}
