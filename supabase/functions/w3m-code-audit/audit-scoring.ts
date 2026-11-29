@@ -204,3 +204,37 @@ export function normalizeConfirmedFindingEvidence<T extends AuditFinding & { evi
       : { ...finding, status: "needs_verification" } as T;
   });
 }
+
+
+/**
+ * Verify that a confirmed finding points to a file and line range present in
+ * the exact source snapshot supplied to the AI. This is location validation,
+ * not proof that the described behavior is exploitable.
+ */
+export function validateConfirmedFindingSourceLocations<
+  T extends AuditFinding & { evidence?: string | null },
+>(
+  findings: T[],
+  sourceFiles: Array<{ path: string; content: string }>,
+): T[] {
+  const sourceByPath = new Map(
+    (sourceFiles || []).map((file) => [
+      String(file.path || "").replace(/\\\\/g, "/").replace(/^\.\\//, "").toLowerCase(),
+      String(file.content || ""),
+    ]),
+  );
+  return (findings || []).map((finding) => {
+    if (String(finding.status || "").toLowerCase() !== "confirmed") return finding;
+    const path = String(finding.file_path || "").replace(/\\\\/g, "/").replace(/^\.\\//, "").toLowerCase();
+    const source = sourceByPath.get(path);
+    const start = Number(finding.line_start);
+    const end = Number(finding.line_end);
+    const lineCount = source === undefined ? 0 : source.split(/\\r?\\n/).length;
+    const sourceRangeExists = source !== undefined &&
+      Number.isInteger(start) && start >= 1 &&
+      Number.isInteger(end) && end >= start && end <= lineCount;
+    return sourceRangeExists
+      ? finding
+      : { ...finding, status: "needs_verification" } as T;
+  });
+}
