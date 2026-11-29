@@ -11,7 +11,7 @@ import { githubApiGet } from "./github-api.ts";
 import { dispatchStaticAnalysis, retrieveStaticAnalysisReport } from "./github-static-analysis.ts";
 import { hasSolidityFiles } from "./audit-analysis-policy.ts";
 import { accumulateAiEvidence, synthesizeChunkSummaries } from "./audit-summary.ts";
-import { applyFindingPenalty, deduplicateAuditFindings, planAuditFindingPersistence } from "./audit-scoring.ts";
+import { applyFindingPenalty, deduplicateAuditFindings, normalizeConfirmedFindingEvidence, planAuditFindingPersistence, validateConfirmedFindingSourceLocations } from "./audit-scoring.ts";
 const allowedOrigins=new Set(["https://web3market.xyz","https://www.web3market.xyz","https://web3market.pages.dev"]);
 function corsHeaders(req:Request){const origin=req.headers.get("Origin")||"";const trusted=allowedOrigins.has(origin);const headers:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin"};if(trusted)headers["Access-Control-Allow-Origin"]=origin;return headers;}
 const json=(req:Request,x:any,s=200)=>new Response(JSON.stringify(x),{status:s,headers:{...corsHeaders(req),"Content-Type":"application/json"}});
@@ -215,7 +215,7 @@ async function run(sb:any,a:any,r:any){
   const sc={security:Number(s.security)||0,architecture:Number(s.architecture)||0,code_quality:Number(s.code_quality)||0,dependencies:Number(s.dependencies)||0,testing:Number(s.testing)||0,documentation:Number(s.documentation)||0,web3:Number(s.web3)||0,scalability:s.scalability,ai_fit:aiFitApplicable?s.ai_fit:null};
   const web3=allCandidates.some((f:any)=>/\.(sol|rs)$/i.test(f.path))||/web3|blockchain|wallet|smart contract/i.test(m.description||"");
   let score=web3?sc.security*.30+sc.architecture*.20+sc.code_quality*.15+sc.dependencies*.10+sc.testing*.10+sc.documentation*.05+sc.web3*.10:sc.security*.35+sc.architecture*.25+sc.code_quality*.15+sc.dependencies*.10+sc.testing*.10+sc.documentation*.05;
-  const aiFindings=Array.isArray(out.findings)?out.findings.slice(0,100):[];
+  const aiFindings=validateConfirmedFindingSourceLocations(normalizeConfirmedFindingEvidence(Array.isArray(out.findings)?out.findings.slice(0,100):[]),allFileRows);
   const staticContractFindings=hasSolidity?analyzeSmartContracts(files):[];
   const scannerFindings=(Array.isArray(staticAnalysisReport?.findings)?staticAnalysisReport.findings:[]).map((f:any)=>({severity:f.severity,category:"static_analysis_"+String(f.engine||"unknown"),title:"["+String(f.engine||"Static")+" candidate] "+String(f.title||f.detector||"Static-analysis finding"),status:"needs_verification",file_path:String(f.file_path||""),line_start:Number(f.line_start||1),line_end:Number(f.line_end||f.line_start||1),evidence:String(f.description||"Static-analysis candidate; requires AI/human review."),description:String(f.description||"Static-analysis candidate; not a confirmed vulnerability."),recommendation:"Review this independent scanner candidate against the exact source and exploit preconditions.",confidence:f.confidence==="high"?80:f.confidence==="medium"?60:f.confidence==="low"?40:50}));
   const findings=deduplicateAuditFindings([...aiFindings,...staticContractFindings,...scannerFindings]).slice(0,150);
