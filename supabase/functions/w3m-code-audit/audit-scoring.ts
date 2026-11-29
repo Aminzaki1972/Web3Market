@@ -175,3 +175,29 @@ export function planAuditFindingPersistence<T extends AuditFinding>(
   }
   return { inserts, updates };
 }
+
+
+/**
+ * A model-supplied "confirmed" label is not sufficient on its own.
+ * Keep it confirmed only when it includes a concrete source location and
+ * non-placeholder evidence; otherwise retain it for review without scoring it.
+ */
+export function normalizeConfirmedFindingEvidence<T extends AuditFinding & { evidence?: string | null }>(
+  findings: T[],
+): T[] {
+  return (findings || []).map((finding) => {
+    if (String(finding.status || "").toLowerCase() !== "confirmed") return finding;
+    const evidence = String(finding.evidence || "").trim();
+    const filePath = String(finding.file_path || "").trim();
+    const start = Number(finding.line_start);
+    const endValue = Number(finding.line_end);
+    const end = Number.isInteger(endValue) && endValue >= start ? endValue : start;
+    const hasValidLocation = Boolean(filePath) && Number.isInteger(start) && start >= 1 &&
+      Number.isInteger(end) && end >= start;
+    const normalizedEvidence = evidence.toLowerCase();
+    const isPlaceholder = !evidence || /^(?:n\/?a|none|unknown|not provided|not available|insufficient evidence|static-analysis candidate)\.?$/i.test(normalizedEvidence);
+    return hasValidLocation && !isPlaceholder
+      ? finding
+      : { ...finding, status: "needs_verification" } as T;
+  });
+}
