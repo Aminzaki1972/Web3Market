@@ -8,8 +8,13 @@ export type AuditFinding = {
   category?: string | null;
 };
 
+const GENERIC_CATEGORIES = new Set(["security", "vulnerability"]);
+
 function normalizedFindingType(finding: AuditFinding): string {
-  const raw = [finding.title, finding.category]
+  const category = finding.category != null &&
+    !GENERIC_CATEGORIES.has(String(finding.category).toLowerCase().trim())
+    ? finding.category : null;
+  const raw = [finding.title, category]
     .filter((value) => value != null && String(value).trim())
     .join(" ")
     .replace(/^\s*\[[^\]]+candidate\]\s*/i, "")
