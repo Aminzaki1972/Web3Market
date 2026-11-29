@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { applyFindingPenalty, auditFindingKey, deduplicateAuditFindings, normalizeConfirmedFindingEvidence, planAuditFindingPersistence } from "./audit-scoring.ts";
+import { applyFindingPenalty, auditFindingKey, deduplicateAuditFindings, normalizeConfirmedFindingEvidence, planAuditFindingPersistence, validateConfirmedFindingSourceLocations } from "./audit-scoring.ts";
 
 Deno.test("approved severity weights are applied to confirmed findings", () => {
   const result = applyFindingPenalty(100, [
@@ -226,5 +226,21 @@ Deno.test("confirmed AI findings reject placeholder evidence", () => {
   ]);
   assertEquals(findings.map((finding) => finding.status), [
     "needs_verification", "needs_verification",
+  ]);
+});
+
+
+Deno.test("confirmed findings must reference a file and line range in the analyzed source snapshot", () => {
+  const sourceFiles = [{
+    path: "contracts/Vault.sol",
+    content: "pragma solidity ^0.8.20;\\ncontract Vault {\\n  function withdraw() external {}\\n}",
+  }];
+  const findings = validateConfirmedFindingSourceLocations([
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 2, line_end: 3, evidence: "Source evidence" },
+    { status: "confirmed", file_path: "contracts/Missing.sol", line_start: 1, line_end: 1, evidence: "Source evidence" },
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 2, line_end: 9, evidence: "Source evidence" },
+  ], sourceFiles);
+  assertEquals(findings.map((finding) => finding.status), [
+    "confirmed", "needs_verification", "needs_verification",
   ]);
 });
