@@ -11,7 +11,7 @@ export type AuditFinding = {
 function normalizedFindingType(finding: AuditFinding): string {
   const normalizeLabel = (value: unknown): string =>
     String(value ?? "")
-      .replace(/^\\s*\\[[^\\]]+candidate\\]\\s*/i, "")
+      .replace(/^\s*\[[^\]]+candidate\]\s*/i, "")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, " ")
       .trim();
