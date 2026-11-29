@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { applyFindingPenalty, auditFindingKey, deduplicateAuditFindings, planAuditFindingPersistence } from "./audit-scoring.ts";
+import { applyFindingPenalty, auditFindingKey, deduplicateAuditFindings, normalizeConfirmedFindingEvidence, planAuditFindingPersistence, validateConfirmedFindingSourceLocations } from "./audit-scoring.ts";
 
 Deno.test("approved severity weights are applied to confirmed findings", () => {
   const result = applyFindingPenalty(100, [
@@ -168,4 +168,79 @@ Deno.test("retry persistence never downgrades a stronger stored status or severi
   assertEquals(plan.updates.length, 1);
   assertEquals(plan.updates[0].finding.severity, "high");
   assertEquals(plan.updates[0].finding.status, "confirmed");
+});
+
+
+Deno.test("confirmed AI findings without concrete evidence are downgraded for review", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 12, line_end: 14, title: "Reentrancy", evidence: "" },
+    { severity: "high", status: "confirmed", file_path: "", line_start: 12, line_end: 14, title: "Reentrancy", evidence: "External call before state update" },
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 0, line_end: 0, title: "Reentrancy", evidence: "External call before state update" },
+  ]);
+  assertEquals(findings.map((finding) => finding.status), [
+    "needs_verification", "needs_verification", "needs_verification",
+  ]);
+});
+
+Deno.test("confirmed AI findings with evidence and a valid source location remain confirmed", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { severity: "high", status: "confirmed", file_path: "contracts/Vault.sol", line_start: 12, line_end: 14, title: "Reentrancy", evidence: "The external call occurs before the balance is reduced." },
+  ]);
+  assertEquals(findings[0].status, "confirmed");
+});
+
+Deno.test("unverified scanner candidates are never upgraded by the evidence guard", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { severity: "high", status: "needs_verification", file_path: "contracts/Vault.sol", line_start: 12, line_end: 14, title: "Wake candidate", evidence: "Possible external call risk" },
+  ]);
+  assertEquals(findings[0].status, "needs_verification");
+});
+
+
+Deno.test("confirmed AI findings require an explicit valid end line", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 12, evidence: "External call before state update" },
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 12, line_end: 0, evidence: "External call before state update" },
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 12, line_end: 11, evidence: "External call before state update" },
+  ]);
+  assertEquals(findings.map((finding) => finding.status), [
+    "needs_verification", "needs_verification", "needs_verification",
+  ]);
+});
+
+Deno.test("confirmed AI findings reject non-repository and traversal file paths", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { status: "confirmed", file_path: "/etc/passwd", line_start: 1, line_end: 1, evidence: "Evidence text" },
+    { status: "confirmed", file_path: "contracts/../secrets.txt", line_start: 1, line_end: 1, evidence: "Evidence text" },
+    { status: "confirmed", file_path: "https://example.com/Vault.sol", line_start: 1, line_end: 1, evidence: "Evidence text" },
+  ]);
+  assertEquals(findings.map((finding) => finding.status), [
+    "needs_verification", "needs_verification", "needs_verification",
+  ]);
+});
+
+Deno.test("confirmed AI findings reject placeholder evidence", () => {
+  const findings = normalizeConfirmedFindingEvidence([
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 1, line_end: 1, evidence: "TBD" },
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 1, line_end: 1, evidence: "Static-analysis candidate" },
+  ]);
+  assertEquals(findings.map((finding) => finding.status), [
+    "needs_verification", "needs_verification",
+  ]);
+});
+
+
+Deno.test("confirmed findings must reference a file and line range in the analyzed source snapshot", () => {
+  const sourceFiles = [{
+    path: "contracts/Vault.sol",
+    line_count: 4,
+  }];
+  const findings = validateConfirmedFindingSourceLocations([
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 2, line_end: 3, evidence: "Source evidence" },
+    { status: "confirmed", file_path: "contracts/Missing.sol", line_start: 1, line_end: 1, evidence: "Source evidence" },
+    { status: "confirmed", file_path: "contracts/Vault.sol", line_start: 2, line_end: 9, evidence: "Source evidence" },
+  ], sourceFiles);
+  assertEquals(findings.map((finding) => finding.status), [
+    "confirmed", "needs_verification", "needs_verification",
+  ]);
 });
