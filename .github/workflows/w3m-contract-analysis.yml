@@ -417,7 +417,7 @@ jobs:
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
         run: |
-          echo "::notice::Aderyn is retired and is not executed. The report will explicitly mark this engine as retired; Slither remains the active scanner."
+          echo "::notice::Aderyn is retired and is not executed. The report will explicitly mark this engine as retired; Slither and Wake are the active scanners."
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
