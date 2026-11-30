@@ -41,6 +41,7 @@ const validReport = () => ({
   engines: {
     slither: { version: "0.11.6", status: "completed", process_exit_code: 255 },
     aderyn: { version: "retired", status: "retired", process_exit_code: -1 },
+    wake: { version: "4.21.0", status: "completed", process_exit_code: 3 },
   },
   findings: [{
     fingerprint: "abc123",
@@ -114,6 +115,27 @@ Deno.test("rejects Aderyn metadata that claims it executed", () => {
     status: "completed",
     process_exit_code: 0,
   };
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo",
+    commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("rejects a report when Wake did not complete", () => {
+  const report: any = validReport();
+  report.engines.wake.status = "failed";
+  report.engines.wake.process_exit_code = 1;
+  assertThrows(() => validateStaticAnalysisReport(report, {
+    repository: "owner/repo",
+    commitSha: "a".repeat(40),
+    auditId: "123e4567-e89b-42d3-a456-426614174000",
+  }));
+});
+
+Deno.test("rejects a report with a missing Wake engine result", () => {
+  const report: any = validReport();
+  delete report.engines.wake;
   assertThrows(() => validateStaticAnalysisReport(report, {
     repository: "owner/repo",
     commitSha: "a".repeat(40),
