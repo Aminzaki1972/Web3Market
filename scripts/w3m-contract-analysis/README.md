@@ -1,15 +1,15 @@
 # W3M Slither contract analysis layer
 
-This is the isolated Solidity static-analysis step for W3M AI Code Audit, currently using Slither as its active scanner.
+This is the isolated Solidity static-analysis step for W3M AI Code Audit. Slither 0.11.6 and Wake 4.21.0 are active independent scanners; Aderyn is retired.
 
 ## Current scope
 
 - GitHub Actions runs Slither on a public GitHub repository at an immutable 40-character commit SHA.
 - Aderyn is retired upstream and is not installed or executed. The normalized report explicitly marks Aderyn as `retired`; it does not fabricate an empty successful result.
 - The target repository is cloned without credentials. No customer secrets, Supabase keys, wallet keys, or deployment credentials are passed to the analysis job.
-- Slither is pinned to version 0.11.6. Aderyn is recorded as retired and has no active version.
+- Slither is pinned to version 0.11.6 and Wake to version 4.21.0. Both must complete for a Solidity scan artifact to be accepted. Aderyn is recorded as retired and has no active version.
 - Raw reports and logs are retained as a 14-day GitHub Actions artifact.
-- `normalize.py` converts Slither JSON into the versioned `w3m.static-analysis.v1` envelope and records the retired Aderyn status.
+- `normalize.py` converts Slither JSON and Wake detections JSON into the versioned `w3m.static-analysis.v1` envelope and records the retired Aderyn status. Wake candidates retain detector IDs, source locations, and descriptions.
 - Each candidate is explicitly marked `confirmed: false` and `triage_status: needs_ai_triage`. Shared file/line locations are correlation hints only; they are not automatically merged.
 
 ## Run it
@@ -30,7 +30,7 @@ python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
 
 ## Server-side integration (feature branch; not live)
 
-- The branch-only audit worker dispatches the scanner for `smart_contract` and `complete` audits when the pinned repository snapshot contains Solidity files.
+- The audit worker dispatches the scanner for `smart_contract` and `complete` audits when the pinned repository snapshot contains Solidity files.
 - The worker persists dispatch/polling state in the existing `analysis_progress` JSON field; no database migration is required.
 - The server-only dispatcher correlates the run with the W3M audit UUID and immutable repository commit, then downloads and validates the artifact outside the scanner job.
 - Candidate findings are passed to Gemini alongside the matching source chunk and are also preserved as `needs_verification` findings. Scanner output is never automatically marked confirmed.
@@ -38,7 +38,9 @@ python3 -m unittest discover -s tests/w3m-contract-analysis -p 'test_*.py' -v
 - The GitHub token is read only from the Supabase Edge Function environment and is never included in workflow inputs, scanner environment variables, logs, or artifacts.
 - Dispatch targets the trusted control repository `Aminzaki1972/Web3Market`; the customer repository is only the scan target.
 - The workflow must be merged to the control repository default branch before API dispatch can work. The helper uses `main` as the fixed workflow ref.
-- This integration remains branch-only. End-to-end dispatch, artifact retrieval, Gemini triage, and persistence still require tests after the workflow is available on `main`. Do not deploy or advertise the live integration as enabled yet.
+- The workflow now runs both Slither and Wake against the same immutable customer-repository commit. Missing Wake output, unsupported Wake exit codes, or failed Wake execution fail the scanner job; they cannot be reported as a clean scan.
+- The server-side artifact validator requires Wake 4.21.0 to report `completed` with exit code 0 (no findings) or 3 (findings emitted), in addition to successful Slither metadata. The normalizer keeps all scanner findings unconfirmed for AI/human triage.
+- The integration is not live until this branch is merged to `main`, the workflow dispatch succeeds, and a real external Solidity audit proves Wake findings are present in the retrieved report.
 
 ## Limitations
 

@@ -371,11 +371,53 @@ jobs:
           echo "exit_code=$MAX_EXIT" >> "$GITHUB_OUTPUT"
           echo "Slither analyzed $ANALYZED_CONTRACTS contract(s) across ${#SOL_FILES[@]} Solidity file(s); findings: $(python3 -c 'import json; print(len(json.load(open("slither.json"))["results"]["detectors"]))')"
 
+      - name: Install pinned Wake analyzer
+        if: steps.source.outputs.has_solidity == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/wake-venv"
+          "$RUNNER_TEMP/wake-venv/bin/pip" install --disable-pip-version-check "eth-wake==4.21.0"
+          "$RUNNER_TEMP/wake-venv/bin/wake" --version
+
+      - name: Run Wake across the pinned Solidity repository snapshot
+        if: steps.source.outputs.has_solidity == 'true'
+        id: wake
+        shell: bash
+        working-directory: target
+        run: |
+          set -euo pipefail
+          if [ -d src ]; then
+            WAKE_SOURCE_ROOT=src
+          elif [ -d contracts ]; then
+            WAKE_SOURCE_ROOT=contracts
+          else
+            WAKE_SOURCE_ROOT=.
+          fi
+          set +e
+          "$RUNNER_TEMP/wake-venv/bin/wake" detect --export json all "$WAKE_SOURCE_ROOT" > "$GITHUB_WORKSPACE/wake.stdout.log" 2> "$GITHUB_WORKSPACE/wake.stderr.log"
+          CODE=$?
+          set -e
+          if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 3 ]; then
+            cat "$GITHUB_WORKSPACE/wake.stderr.log"
+            echo "Wake failed on the pinned customer repository snapshot (exit $CODE)."
+            exit 1
+          fi
+          REPORT="$GITHUB_WORKSPACE/target/.wake/detections.json"
+          if [ ! -s "$REPORT" ]; then
+            cat "$GITHUB_WORKSPACE/wake.stderr.log"
+            echo "Wake did not produce .wake/detections.json; refusing a clean result."
+            exit 1
+          fi
+          python3 -m json.tool "$REPORT" > /dev/null
+          echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Wake completed on $WAKE_SOURCE_ROOT; exit=$CODE"
+
       - name: Record Aderyn retirement in the report
         if: steps.source.outputs.has_solidity == 'true'
         shell: bash
         run: |
-          echo "::notice::Aderyn is retired and is not executed. The report will explicitly mark this engine as retired; Slither remains the active scanner."
+          echo "::notice::Aderyn is retired and is not executed. The report will explicitly mark this engine as retired; Slither and Wake are the active scanners."
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
@@ -426,10 +468,21 @@ jobs:
           TARGET_SHA: ${{ steps.target.outputs.sha }}
           AUDIT_ID: ${{ steps.target.outputs.audit_id }}
           SLITHER_EXIT: ${{ steps.slither.outputs.exit_code }}
+          WAKE_EXIT: ${{ steps.wake.outputs.exit_code }}
           ADERYN_STATUS: retired
         run: |
           set -euo pipefail
-          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py             --slither slither.json             --repository "$TARGET_REPOSITORY"             --commit "$TARGET_SHA"             --audit-id "$AUDIT_ID"             --slither-exit "$SLITHER_EXIT"             --aderyn-status "$ADERYN_STATUS"             --output w3m-contract-analysis.json
+          python3 w3m-tools/scripts/w3m-contract-analysis/normalize.py \
+            --slither slither.json \
+            --wake "$GITHUB_WORKSPACE/target/.wake/detections.json" \
+            --repository "$TARGET_REPOSITORY" \
+            --commit "$TARGET_SHA" \
+            --audit-id "$AUDIT_ID" \
+            --slither-exit "$SLITHER_EXIT" \
+            --wake-exit "$WAKE_EXIT" \
+            --wake-status completed \
+            --aderyn-status "$ADERYN_STATUS" \
+            --output w3m-contract-analysis.json
           python3 -m json.tool w3m-contract-analysis.json > /dev/null
 
       - name: Upload raw and normalized reports
@@ -442,5 +495,8 @@ jobs:
             w3m-contract-analysis.json
             slither.stdout.log
             slither.stderr.log
+            target/.wake/detections.json
+            wake.stdout.log
+            wake.stderr.log
           if-no-files-found: error
           retention-days: 14
