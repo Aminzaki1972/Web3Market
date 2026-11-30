@@ -42,7 +42,7 @@ export type StaticAnalysisReport = {
   commit_sha: string;
   audit_id: string;
   analysis_scope: "solidity_static_analysis";
-  engines: Record<"slither" | "aderyn", { version: string; status: string; process_exit_code: number }>;
+  engines: Record<"slither" | "aderyn" | "wake", { version: string; status: string; process_exit_code: number }>;
   findings: Array<Record<string, unknown>>;
 };
 
@@ -76,6 +76,15 @@ export function validateStaticAnalysisReport(
       aderyn.status !== "retired" ||
       aderyn.process_exit_code !== -1) {
     throw new Error("Static-analysis report must identify Aderyn as retired and not executed.");
+  }
+
+  const wake = report.engines?.wake;
+  if (!wake ||
+      wake.version !== "4.21.0" ||
+      wake.status !== "completed" ||
+      ![0, 3].includes(wake.process_exit_code) ||
+      !Number.isInteger(wake.process_exit_code)) {
+    throw new Error("Static-analysis report does not prove a completed Wake 4.21.0 run.");
   }
   if (!Array.isArray(report.findings) ||
       report.findings.some((item: any) => !item || typeof item !== "object" ||
