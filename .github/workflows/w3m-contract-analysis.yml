@@ -1,5 +1,5 @@
 name: W3M Slither Contract Analysis
-run-name: W3M Static Analysis ${{ github.event.inputs.audit_id }}
+run-name: W3M Static Analysis ${{ github.event.inputs.audit_id || github.run_id }}
 
 on:
   push:
@@ -30,7 +30,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: w3m-contract-analysis-${{ inputs.audit_id || github.run_id }}
+  group: w3m-contract-analysis-${{ github.event.inputs.audit_id || github.run_id }}
   cancel-in-progress: false
 
 jobs:
