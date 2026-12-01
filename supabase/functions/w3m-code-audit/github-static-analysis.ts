@@ -36,6 +36,41 @@ export function validateStaticAnalysisTarget(input: StaticAnalysisTarget): Stati
   return { owner, repo, commitSha, auditId };
 }
 
+export function matchStaticAnalysisRun(
+  runs: any[],
+  target: { auditId: string; dispatchedAt?: string },
+): any | null {
+  const exact = runs.find((run: any) =>
+    run?.display_title === "W3M Static Analysis " + target.auditId &&
+    run?.event === "workflow_dispatch" &&
+    run?.head_branch === CONTROL_WORKFLOW_REF &&
+    String(run?.path || "").endsWith(WORKFLOW_FILE)
+  );
+  if (exact) return exact;
+  if (!target.dispatchedAt) return null;
+  const dispatchedMs = Date.parse(target.dispatchedAt);
+  if (!Number.isFinite(dispatchedMs)) return null;
+  const candidates = runs.filter((run: any) => {
+    const createdMs = Date.parse(String(run?.created_at || ""));
+    return run?.event === "workflow_dispatch" &&
+      run?.head_branch === CONTROL_WORKFLOW_REF &&
+      String(run?.path || "").endsWith(WORKFLOW_FILE) &&
+      Number.isFinite(createdMs) &&
+      createdMs >= dispatchedMs - 120_000 &&
+      createdMs <= dispatchedMs + 15 * 60_000;
+  }).sort((a: any, b: any) =>
+    Math.abs(Date.parse(String(a.created_at)) - dispatchedMs) -
+    Math.abs(Date.parse(String(b.created_at)) - dispatchedMs)
+  );
+  if (candidates.length === 1) return candidates[0];
+  if (candidates.length > 1) {
+    const firstDistance = Math.abs(Date.parse(String(candidates[0].created_at)) - dispatchedMs);
+    const secondDistance = Math.abs(Date.parse(String(candidates[1].created_at)) - dispatchedMs);
+    if (secondDistance - firstDistance > 5_000) return candidates[0];
+  }
+  return null;
+}
+
 export type StaticAnalysisReport = {
   schema_version: "w3m.static-analysis.v1";
   repository: string;
@@ -134,44 +169,16 @@ export async function retrieveStaticAnalysisReport(
       if (runs.length < 100) break;
     }
 
-    // Prefer an explicit run name where the Actions API exposes it.
-    matched = allRuns.find((run: any) =>
-      run?.display_title === "W3M Static Analysis " + target.auditId &&
-      run?.event === "workflow_dispatch" &&
-      run?.head_branch === CONTROL_WORKFLOW_REF &&
-      String(run?.path || "").endsWith(WORKFLOW_FILE)
-    ) || null;
-
-    // Some GitHub responses expose the workflow name instead of run-name.
-    // Correlate those runs using the persisted dispatch timestamp and workflow path.
+    // GitHub's Actions API may expose the workflow name instead of run-name.
+    // The matcher uses the persisted dispatch timestamp and refuses ambiguous matches.
+    matched = matchStaticAnalysisRun(allRuns, {
+      auditId: target.auditId,
+      dispatchedAt: options.dispatchedAt,
+    });
     if (!matched && options.dispatchedAt) {
       const dispatchedMs = Date.parse(options.dispatchedAt);
-      if (Number.isFinite(dispatchedMs)) {
-        const candidates = allRuns.filter((run: any) => {
-          const createdMs = Date.parse(String(run?.created_at || ""));
-          return run?.event === "workflow_dispatch" &&
-            run?.head_branch === CONTROL_WORKFLOW_REF &&
-            String(run?.path || "").endsWith(WORKFLOW_FILE) &&
-            Number.isFinite(createdMs) &&
-            createdMs >= dispatchedMs - 120_000 &&
-            createdMs <= dispatchedMs + 15 * 60_000;
-        }).sort((a: any, b: any) =>
-          Math.abs(Date.parse(String(a.created_at)) - dispatchedMs) -
-          Math.abs(Date.parse(String(b.created_at)) - dispatchedMs)
-        );
-
-        if (candidates.length === 1) {
-          matched = candidates[0];
-        } else if (candidates.length > 1) {
-          const firstDistance = Math.abs(Date.parse(String(candidates[0].created_at)) - dispatchedMs);
-          const secondDistance = Math.abs(Date.parse(String(candidates[1].created_at)) - dispatchedMs);
-          // Never attach an audit to one of two nearly simultaneous dispatches.
-          if (secondDistance - firstDistance > 5_000) matched = candidates[0];
-        }
-
-        if (!matched && Date.now() - dispatchedMs > 10 * 60_000) {
-          throw new Error("GitHub accepted the static-analysis dispatch but no uniquely matching workflow run appeared within 10 minutes. Check GitHub Actions availability and repository usage limits.");
-        }
+      if (Number.isFinite(dispatchedMs) && Date.now() - dispatchedMs > 10 * 60_000) {
+        throw new Error("GitHub accepted the static-analysis dispatch but no uniquely matching workflow run appeared within 10 minutes. Check GitHub Actions availability and repository usage limits.");
       }
     }
   }
