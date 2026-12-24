@@ -36,6 +36,41 @@ export function validateStaticAnalysisTarget(input: StaticAnalysisTarget): Stati
   return { owner, repo, commitSha, auditId };
 }
 
+export function matchStaticAnalysisRun(
+  runs: any[],
+  target: { auditId: string; dispatchedAt?: string },
+): any | null {
+  const exact = runs.find((run: any) =>
+    run?.display_title === "W3M Static Analysis " + target.auditId &&
+    run?.event === "workflow_dispatch" &&
+    run?.head_branch === CONTROL_WORKFLOW_REF &&
+    String(run?.path || "").endsWith(WORKFLOW_FILE)
+  );
+  if (exact) return exact;
+  if (!target.dispatchedAt) return null;
+  const dispatchedMs = Date.parse(target.dispatchedAt);
+  if (!Number.isFinite(dispatchedMs)) return null;
+  const candidates = runs.filter((run: any) => {
+    const createdMs = Date.parse(String(run?.created_at || ""));
+    return run?.event === "workflow_dispatch" &&
+      run?.head_branch === CONTROL_WORKFLOW_REF &&
+      String(run?.path || "").endsWith(WORKFLOW_FILE) &&
+      Number.isFinite(createdMs) &&
+      createdMs >= dispatchedMs - 120_000 &&
+      createdMs <= dispatchedMs + 15 * 60_000;
+  }).sort((a: any, b: any) =>
+    Math.abs(Date.parse(String(a.created_at)) - dispatchedMs) -
+    Math.abs(Date.parse(String(b.created_at)) - dispatchedMs)
+  );
+  if (candidates.length === 1) return candidates[0];
+  if (candidates.length > 1) {
+    const firstDistance = Math.abs(Date.parse(String(candidates[0].created_at)) - dispatchedMs);
+    const secondDistance = Math.abs(Date.parse(String(candidates[1].created_at)) - dispatchedMs);
+    if (secondDistance - firstDistance > 5_000) return candidates[0];
+  }
+  return null;
+}
+
 export type StaticAnalysisReport = {
   schema_version: "w3m.static-analysis.v1";
   repository: string;
@@ -97,7 +132,7 @@ export function validateStaticAnalysisReport(
 
 export async function retrieveStaticAnalysisReport(
   targetInput: StaticAnalysisTarget,
-  options: { token: string; maxRunPages?: number },
+  options: { token: string; maxRunPages?: number; dispatchedAt?: string; runId?: number },
 ): Promise<{ state: "pending" | "completed"; runId?: number; report?: StaticAnalysisReport }> {
   const target = validateStaticAnalysisTarget(targetInput);
   const token = String(options.token || "").trim();
@@ -105,39 +140,74 @@ export async function retrieveStaticAnalysisReport(
   const [controlOwner, controlRepo] = CONTROL_REPOSITORY.split("/");
   const headers = {
     "Accept": "application/vnd.github+json",
-    "Authorization": `Bearer ${token}`,
+    "Authorization": "Bearer " + token,
     "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "Web3Market-W3M-Code-Audit",
   };
-  const base = `${GITHUB_API}/repos/${encodeURIComponent(controlOwner)}/${encodeURIComponent(controlRepo)}`;
+  const base = GITHUB_API + "/repos/" + encodeURIComponent(controlOwner) + "/" + encodeURIComponent(controlRepo);
   let matched: any = null;
-  const pages = Math.min(5, Math.max(1, options.maxRunPages ?? 3));
-  for (let page = 1; page <= pages && !matched; page++) {
-    const url = `${base}/actions/workflows/${WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=100&page=${page}`;
-    const response = await fetch(url, { headers });
-    if (!response.ok) throw new Error(`Unable to inspect static-analysis workflow runs (HTTP ${response.status}).`);
-    const payload = await response.json();
-    const runs = Array.isArray(payload?.workflow_runs) ? payload.workflow_runs : [];
-    matched = runs.find((run: any) =>
-      run?.display_title === `W3M Static Analysis ${target.auditId}` &&
-      run?.head_branch && run?.workflow_id
-    ) || null;
-    if (runs.length < 100) break;
-  }
-  if (!matched) return { state: "pending" };
-  if (matched.status !== "completed") return { state: "pending", runId: Number(matched.id) };
-  if (matched.conclusion !== "success") {
-    throw new Error(`Static-analysis workflow ended with conclusion: ${String(matched.conclusion || "unknown")}.`);
+
+  // Prefer a run ID already persisted by an earlier polling attempt.
+  if (Number.isSafeInteger(options.runId) && Number(options.runId) > 0) {
+    const response = await fetch(base + "/actions/runs/" + Number(options.runId), { headers });
+    if (response.ok) matched = await response.json();
+    else if (response.status !== 404) {
+      throw new Error("Unable to inspect static-analysis workflow run (HTTP " + response.status + ").");
+    }
   }
 
-  const artifactsResponse = await fetch(`${base}/actions/runs/${Number(matched.id)}/artifacts?per_page=100`, { headers });
-  if (!artifactsResponse.ok) throw new Error(`Unable to list static-analysis artifacts (HTTP ${artifactsResponse.status}).`);
+  if (!matched) {
+    const pages = Math.min(5, Math.max(1, options.maxRunPages ?? 3));
+    const allRuns: any[] = [];
+    for (let page = 1; page <= pages; page++) {
+      const url = base + "/actions/workflows/" + WORKFLOW_FILE + "/runs?event=workflow_dispatch&per_page=100&page=" + page;
+      const response = await fetch(url, { headers });
+      if (!response.ok) throw new Error("Unable to inspect static-analysis workflow runs (HTTP " + response.status + ").");
+      const payload = await response.json();
+      const runs = Array.isArray(payload?.workflow_runs) ? payload.workflow_runs : [];
+      allRuns.push(...runs);
+      if (runs.length < 100) break;
+    }
+
+    // GitHub's Actions API may expose the workflow name instead of run-name.
+    // The matcher uses the persisted dispatch timestamp and refuses ambiguous matches.
+    matched = matchStaticAnalysisRun(allRuns, {
+      auditId: target.auditId,
+      dispatchedAt: options.dispatchedAt,
+    });
+    if (!matched && options.dispatchedAt) {
+      const dispatchedMs = Date.parse(options.dispatchedAt);
+      if (Number.isFinite(dispatchedMs) && Date.now() - dispatchedMs > 10 * 60_000) {
+        throw new Error("GitHub accepted the static-analysis dispatch but no uniquely matching workflow run appeared within 10 minutes. Check GitHub Actions availability and repository usage limits.");
+      }
+    }
+  }
+
+  if (!matched) return { state: "pending" };
+  const runId = Number(matched.id);
+  if (!Number.isSafeInteger(runId) || runId <= 0) {
+    throw new Error("GitHub returned a static-analysis workflow run without a valid run ID.");
+  }
+  if (matched.status !== "completed") return { state: "pending", runId };
+  if (matched.conclusion !== "success") {
+    if (matched.conclusion === "startup_failure") {
+      throw new Error(
+        "GitHub Actions could not start the static-analysis runner (startup_failure, run #" + runId +
+        "). No scanner job ran. Check repository Actions availability, account billing/usage limits, and hosted-runner availability before retrying. " +
+        "https://github.com/" + controlOwner + "/" + controlRepo + "/actions/runs/" + runId
+      );
+    }
+    throw new Error("Static-analysis workflow run #" + runId + " ended with conclusion: " + String(matched.conclusion || "unknown") + ".");
+  }
+
+  const artifactsResponse = await fetch(base + "/actions/runs/" + runId + "/artifacts?per_page=100", { headers });
+  if (!artifactsResponse.ok) throw new Error("Unable to list static-analysis artifacts (HTTP " + artifactsResponse.status + ").");
   const artifactPayload = await artifactsResponse.json();
   const artifact = (Array.isArray(artifactPayload?.artifacts) ? artifactPayload.artifacts : [])
     .find((item: any) => item?.name?.startsWith("w3m-contract-analysis-") && !item?.expired);
   if (!artifact) throw new Error("Workflow completed without a Solidity static-analysis artifact; this is not a clean scan.");
-  const downloadResponse = await fetch(`${base}/actions/artifacts/${Number(artifact.id)}/zip`, { headers });
-  if (!downloadResponse.ok) throw new Error(`Unable to download static-analysis artifact (HTTP ${downloadResponse.status}).`);
+  const downloadResponse = await fetch(base + "/actions/artifacts/" + Number(artifact.id) + "/zip", { headers });
+  if (!downloadResponse.ok) throw new Error("Unable to download static-analysis artifact (HTTP " + downloadResponse.status + ").");
   const zip = await JSZip.loadAsync(await downloadResponse.arrayBuffer());
   const reportFile = Object.values(zip.files).find((entry: any) =>
     !entry.dir && entry.name.split("/").pop() === "w3m-contract-analysis.json"
@@ -150,11 +220,11 @@ export async function retrieveStaticAnalysisReport(
     throw new Error("Normalized static-analysis report is not valid JSON.");
   }
   const report = validateStaticAnalysisReport(parsed, {
-    repository: `${target.owner}/${target.repo}`,
+    repository: target.owner + "/" + target.repo,
     commitSha: target.commitSha,
     auditId: target.auditId,
   });
-  return { state: "completed", runId: Number(matched.id), report };
+  return { state: "completed", runId, report };
 }
 
 export async function dispatchStaticAnalysis(

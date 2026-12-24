@@ -4,6 +4,11 @@ jobs:
   w3m-wake-fixture-validation:
     docker:
       - image: cimg/python:3.11
+      - image: postgres:16
+        environment:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
     resource_class: small
     working_directory: ~/project
     steps:
@@ -31,7 +36,16 @@ jobs:
             set -euo pipefail
             deno test supabase/functions/w3m-code-audit/github-static-analysis.test.ts
             deno test supabase/functions/w3m-code-audit/audit-scoring.test.ts
+            deno test supabase/functions/w3m-code-audit/audit-progress.test.ts
+            deno test supabase/functions/w3m-code-audit/audit-pagination.test.ts
+            deno test supabase/functions/w3m-code-audit/audit-findings.test.ts
+            deno test supabase/functions/w3m-code-audit/audit-persistence.test.ts
+            deno test supabase/functions/w3m-code-audit/trust-badge-evidence.test.ts
+            deno test supabase/functions/w3m-trust-badge/eligibility.test.ts
             deno check supabase/functions/w3m-code-audit/index.ts
+            deno check supabase/functions/w3m-trust-badge/index.ts
+            deno check supabase/functions/w3m-trust-badge-approve/index.ts
+            deno check js/trust-badges.js
       - run:
           name: Run W3M Python normalizer unit tests
           command: |
@@ -57,6 +71,20 @@ jobs:
                 )
             print("Wake fixture execution and normalized artifact guard passed.")
             PY
+      - run:
+          name: Run trust-badge migration integration test on disposable PostgreSQL
+          command: |
+            set -euo pipefail
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+            for attempt in $(seq 1 30); do
+              if pg_isready -h 127.0.0.1 -p 5432 -U postgres; then
+                break
+              fi
+              sleep 2
+            done
+            pg_isready -h 127.0.0.1 -p 5432 -U postgres
+            PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/trust-badge-approval-migration.test.sql
       - run:
           name: Run Slither and Wake fixture smoke tests
           command: |

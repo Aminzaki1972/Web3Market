@@ -83,7 +83,7 @@ async function run(sb:any,a:any,r:any){
       if(error)throw Error("Unable to persist static-analysis dispatch state: "+String(error.message||error));
       return;
     }
-    const result=await retrieveStaticAnalysisReport(target,{token});
+    const result=await retrieveStaticAnalysisReport(target,{token,dispatchedAt:String(stage.dispatched_at||""),runId:Number(stage.run_id||0)||undefined});
     staticAnalysisRunId=result.runId;
     if(result.state!=="completed"||!result.report){
       const nextProgress={...progressState,status:"queued",static_analysis:{...stage,state:"pending",run_id:result.runId||stage.run_id||null,last_checked_at:new Date().toISOString()},updated_at:new Date().toISOString()};

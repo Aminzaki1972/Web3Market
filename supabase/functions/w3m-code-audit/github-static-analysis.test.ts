@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { validateStaticAnalysisReport, validateStaticAnalysisTarget } from "./github-static-analysis.ts";
+import { matchStaticAnalysisRun, validateStaticAnalysisReport, validateStaticAnalysisTarget } from "./github-static-analysis.ts";
 
 Deno.test("accepts a valid immutable target and normalizes repository suffix", () => {
   const target = validateStaticAnalysisTarget({
@@ -159,3 +159,40 @@ Deno.test("accepts an explicitly retired Aderyn engine without claiming it ran",
   assertEquals(result.engines.aderyn.process_exit_code, -1);
   assertEquals(result.engines.aderyn.version, "retired");
 });
+
+const dispatchAt = "2026-11-30T15:21:58.000Z";
+const run = (id: number, createdAt: string, displayTitle = "W3M Slither Contract Analysis") => ({
+  id,
+  created_at: createdAt,
+  display_title: displayTitle,
+  event: "workflow_dispatch",
+  head_branch: "main",
+  path: ".github/workflows/w3m-contract-analysis.yml",
+});
+
+Deno.test("matches a workflow_dispatch run by its persisted dispatch timestamp", () => {
+  const match = matchStaticAnalysisRun([
+    run(292, "2026-11-30T15:22:01Z"),
+    run(293, "2026-11-30T15:23:06Z"),
+    run(294, "2026-11-30T15:36:06Z"),
+  ], { auditId: "123e4567-e89b-42d3-a456-426614174000", dispatchedAt: dispatchAt });
+  assertEquals(match?.id, 292);
+});
+
+Deno.test("prefers an explicit audit run name when present", () => {
+  const auditId = "123e4567-e89b-42d3-a456-426614174000";
+  const match = matchStaticAnalysisRun([
+    run(292, "2026-11-30T15:22:01Z"),
+    run(293, "2026-11-30T15:23:06Z", "W3M Static Analysis " + auditId),
+  ], { auditId, dispatchedAt: dispatchAt });
+  assertEquals(match?.id, 293);
+});
+
+Deno.test("does not guess when two workflow runs are equally close", () => {
+  const match = matchStaticAnalysisRun([
+    run(292, "2026-11-30T15:22:00Z"),
+    run(293, "2026-11-30T15:22:02Z"),
+  ], { auditId: "123e4567-e89b-42d3-a456-426614174000", dispatchedAt: dispatchAt });
+  assertEquals(match, null);
+});
+
